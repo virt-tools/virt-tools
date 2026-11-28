@@ -545,6 +545,7 @@ node tests/green_screen_size_planner.test.cjs
 node tests/moonrise_moonset_calculator.test.cjs
 node tests/sauna_heater_size_calculator.test.cjs
 node tests/propane_tank_runtime_calculator.test.cjs
+node tests/solar_hot_water_sizing.test.cjs
 
 python3 -m unittest discover -s tests -p 'test_*.py'
 
