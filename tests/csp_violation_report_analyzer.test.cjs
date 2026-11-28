@@ -200,9 +200,9 @@ assert.match(C.hintFor('made-up-src'), /No built-in hint/);
 
 // ---- Catalog contract.
 const catalog = JSON.parse(fs.readFileSync(path.join(root, 'frontend/assets/tool-catalog.json'), 'utf8'));
-assert.equal(catalog.tools.length, 2545, 'catalog records');
-assert.equal(catalog.tools.filter(function(tool){ return tool.listed; }).length, 2284, 'public tools');
-assert.equal(catalog.tools.filter(function(tool){ return tool.category === 'Security'; }).length, 58, 'Security count');
+assert.equal(catalog.tools.length, 2546, 'catalog records');
+assert.equal(catalog.tools.filter(function(tool){ return tool.listed; }).length, 2285, 'public tools');
+assert.equal(catalog.tools.filter(function(tool){ return tool.category === 'Security'; }).length, 59, 'Security count');
 const record = catalog.tools.find(function(tool){ return tool.slug === slug; });
 assert.ok(record, 'catalog record exists');
 assert.equal(record.name, 'CSP Violation Report Analyzer');
