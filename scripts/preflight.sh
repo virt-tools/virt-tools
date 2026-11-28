@@ -548,6 +548,7 @@ node tests/propane_tank_runtime_calculator.test.cjs
 node tests/solar_hot_water_sizing.test.cjs
 node tests/exponential_horn_calculator.test.cjs
 node tests/defensible_space_planner.test.cjs
+node tests/smoke_alarm_audibility_calculator.test.cjs
 
 python3 -m unittest discover -s tests -p 'test_*.py'
 
