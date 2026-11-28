@@ -43,9 +43,9 @@ for (const source of record.sources) {
 assert.ok(record.sources.some((source) => source.url === 'https://en.wikipedia.org/wiki/Amplitude_modulation'), 'amplitude modulation source');
 assert.ok(record.sources.some((source) => source.url === 'https://en.wikipedia.org/wiki/Peak_envelope_power'), 'peak envelope power source');
 
-assert.equal(catalog.tools.length, 2546, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2285, 'public tools');
-assert.equal(catalog.tools.filter((tool) => tool.category === 'Communications Engineering').length, 58, 'Communications Engineering count');
+assert.equal(catalog.tools.length, 2547, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2286, 'public tools');
+assert.equal(catalog.tools.filter((tool) => tool.category === 'Communications Engineering').length, 59, 'Communications Engineering count');
 
 // The slug, name, aliases and tags must not be shared with another record.
 for (const tool of catalog.tools) {
