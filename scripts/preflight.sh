@@ -551,6 +551,7 @@ node tests/defensible_space_planner.test.cjs
 node tests/smoke_alarm_audibility_calculator.test.cjs
 node tests/hibernation_swap_planner.test.cjs
 node tests/ci_test_shard_planner.test.cjs
+node tests/mpls_label_stack_decoder.test.cjs
 
 python3 -m unittest discover -s tests -p 'test_*.py'
 
