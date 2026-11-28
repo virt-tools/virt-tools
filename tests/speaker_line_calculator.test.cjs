@@ -277,9 +277,9 @@ assert.equal(new Set(record.tags).size, record.tags.length, 'tags are internally
 for (const tag of ['audio', '70v', 'constant-voltage', 'distributed-audio', 'speaker-taps', 'amplifier-loading']) {
   assert.ok(record.tags.includes(tag), 'new tag present: ' + tag);
 }
-assert.equal(catalog.tools.length, 2539, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2278, 'public tools');
-assert.equal(catalog.tools.filter((tool) => tool.category === 'Audio').length, 58, 'audio records');
+assert.equal(catalog.tools.length, 2540, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2279, 'public tools');
+assert.equal(catalog.tools.filter((tool) => tool.category === 'Audio').length, 59, 'audio records');
 
 // ---- Page contract: shared assets, labelled controls, no storage or network.
 const markupIds = new Set([...html.matchAll(/\sid="([^"]+)"/g)].map((match) => match[1]));
