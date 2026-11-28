@@ -539,6 +539,7 @@ node tests/time_dilation_calculator.test.cjs
 node tests/msgpack_encoder_decoder.test.cjs
 node tests/centrifuge_rcf_rpm_converter.test.cjs
 node tests/jam_sugar_setting_calculator.test.cjs
+node tests/lacp_bond_capacity_planner.test.cjs
 
 python3 -m unittest discover -s tests -p 'test_*.py'
 
