@@ -572,6 +572,7 @@ node tests/tonearm_cartridge_resonance.test.cjs
 node tests/kubernetes_taint_toleration_checker.test.cjs
 node tests/vrrp_hsrp_virtual_mac_resolver.test.cjs
 node tests/multipath_delay_spread_analyzer.test.cjs
+node tests/whole_body_vibration.test.cjs
 
 python3 -m unittest discover -s tests -p 'test_*.py'
 
