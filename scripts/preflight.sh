@@ -557,6 +557,7 @@ node tests/rs485_termination_bias_calculator.test.cjs
 node tests/fip_calculator.test.cjs
 node tests/shaker_cabinet_door_calculator.test.cjs
 node tests/date_serial_converter.test.cjs
+node tests/utf_7_encoder_decoder.test.cjs
 
 python3 -m unittest discover -s tests -p 'test_*.py'
 
