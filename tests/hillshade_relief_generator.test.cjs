@@ -213,9 +213,9 @@ const pageDirs = fs.readdirSync(path.join(root, 'frontend/tools'), { withFileTyp
   .filter((entry) => entry.isDirectory()).length;
 assert.equal(catalog.tools.filter((tool) => tool.listed !== false).length, pageDirs,
   'every listed tool record has a page');
-assert.equal(catalog.tools.length, 2558, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2297, 'public tools');
-assert.equal(catalog.tools.filter((tool) => tool.category === 'Geography').length, 58, 'Geography count');
+assert.equal(catalog.tools.length, 2559, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2298, 'public tools');
+assert.equal(catalog.tools.filter((tool) => tool.category === 'Geography').length, 59, 'Geography count');
 const record = catalog.tools.find((tool) => tool.slug === slug);
 assert.ok(record, 'catalog record missing');
 assert.equal(record.name, 'Hillshade Relief Generator');
