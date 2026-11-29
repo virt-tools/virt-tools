@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<script src="/assets/theme-init.js"></script>
+<title>Hugepage Pool Planner - Virtual Tools</title>
+<meta name="description" content="Size a Linux hugetlb pool: turn a 2 MiB pool request and a 1 GiB page count into page counts, the memory reserved out of RAM, what is left for the rest of the system, and the page-table entries saved. Runs locally.">
+<link rel="stylesheet" href="/assets/style.css">
+<style>
+[hidden]{display:none!important}
+.grid3{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:12px;margin:10px 0}
+label.f{font-size:13px;opacity:.85;display:block;margin-bottom:4px}
+.field{background:var(--bg,#14181f);border:1px solid var(--border,#2a2f3a);border-radius:8px;padding:10px;min-width:0}
+.field:focus-within{border-color:var(--accent,#6ea8fe);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent,#6ea8fe) 18%,transparent)}
+.field input{box-sizing:border-box;width:100%;min-width:0;min-height:44px;background:transparent;color:var(--text,#e6e6e6);border:none;font-family:ui-monospace,monospace;font-size:17px;padding:2px 0;outline:none}
+.field .unit{font-size:11px;color:var(--text-dim,#9aa3b2);margin-top:4px;line-height:1.35}
+.actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:12px 0 4px}
+.actions button{font:inherit;font-weight:600;padding:10px 22px;border-radius:8px;border:1px solid var(--border,#2a2f3a);background:var(--bg-elev,#171a21);color:var(--text,#e6e6e6);cursor:pointer;min-height:44px}
+.actions button.primary{background:var(--accent,#6ea8fe);border-color:var(--accent,#6ea8fe);color:#0b1017;padding:10px 24px}
+.actions button:hover{filter:brightness(1.08)}
+.actions button:focus-visible{outline:3px solid var(--accent,#6ea8fe);outline-offset:2px}
+.out{background:var(--bg-elev,#171a21);border:1px solid var(--border,#2a2f3a);border-radius:10px;padding:16px;margin:14px 0}
+.out .label{text-align:center;font-size:12px;letter-spacing:.05em;text-transform:uppercase;color:var(--text-dim,#9aa3b2)}
+.out .big{font-size:clamp(1.65rem,6vw,2.3rem);font-weight:800;text-align:center;padding:2px 0 4px;overflow-wrap:anywhere;color:var(--accent,#6ea8fe)}
+.out .sub{text-align:center;color:var(--text-dim,#9aa3b2);font-size:13px;margin:0 0 12px;line-height:1.45;overflow-wrap:anywhere}
+.out .row{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:6px 0;border-bottom:1px solid var(--border,#2a2f3a);font-size:14px}
+.out .row:last-of-type{border-bottom:none}
+.out .row .k{color:var(--text-dim,#9aa3b2)}
+.out .row .v{font-family:ui-monospace,monospace;font-weight:700;color:var(--accent,#6ea8fe);text-align:right;overflow-wrap:anywhere}
+.warn{font-size:13px;margin:8px 0;padding:9px 11px;border-radius:8px;border:1px solid var(--border,#2a2f3a);background:var(--bg,#14181f);line-height:1.45}
+.warn div + div{margin-top:6px}
+.err{color:var(--bad,#f87171);font-size:13px;margin:6px 0;min-height:1.2em;line-height:1.4}
+.note{color:var(--text-dim,#9aa3b2);font-size:.85rem;margin:10px 0 0;line-height:1.5}
+@media (max-width:360px){.out .row{display:block}.out .row .v{display:block;text-align:left;margin-top:2px}}
+</style>
+</head>
+<body>
+<div id="site-header"></div>
+<main>
+<div class="tool-header">
+<h1>Hugepage Pool Planner</h1>
+<p>A hugetlb pool is reserved out of RAM before anyone uses it and cannot be swapped out. Enter the pool you want and see the page counts, the memory it takes, what is left for the rest of the system, and the page-table entries it saves.</p>
+</div>
+<div class="panel">
+<form id="hpp-form" novalidate>
+<div class="grid3">
+<div class="field"><label class="f" for="in-ram">Physical RAM</label><input type="text" id="in-ram" inputmode="decimal" autocomplete="off" value="64" aria-describedby="ram-help"><div class="unit" id="ram-help">GiB, 0.5 to 16,384, as shown by free -g</div></div>
+<div class="field"><label class="f" for="in-pool">2 MiB pool request</label><input type="text" id="in-pool" inputmode="decimal" autocomplete="off" value="8192" aria-describedby="pool-help"><div class="unit" id="pool-help">MiB, 0 for none; rounds up to whole 2 MiB pages</div></div>
+<div class="field"><label class="f" for="in-pages">1 GiB pages</label><input type="text" id="in-pages" inputmode="numeric" autocomplete="off" value="0" aria-describedby="pages-help"><div class="unit" id="pages-help">page count, 0 for none; a separate pool</div></div>
+</div>
+<div class="err" id="err" role="alert" aria-live="polite"></div>
+<div class="actions"><button type="submit" class="primary">Plan the pool</button><button type="button" id="reset">Reset</button></div>
+</form>
+<div class="out" id="out" aria-live="polite"><span style="color:var(--text-dim,#9aa3b2)">Enter the RAM and the pool you want to see the reservation.</span></div>
+<p class="warn" id="warn" hidden></p>
+<p class="note">HugeTLB pages are a separate pool: pages are pre-allocated, reserved inside the kernel, cannot be used for anything else and cannot be swapped out. A 2 MiB request is rounded up to whole pages because each 2 MiB page is indivisible, and <code>vm.nr_hugepages</code> counts those pages of the default size. 1 GiB pages form their own pool and on x86-64 are normally reserved at boot with <code>default_hugepagesz=1G hugepagesz=1G hugepages=N</code>; boot-time allocation is the reliable way because memory has not fragmented yet. The page-table figures compare the entries the same memory needs with 4 KiB pages against one entry per huge page, at 8 bytes per entry on 4-level x86-64 paging: PMD and PUD structures, the kernel's own bookkeeping and the vmemmap are not counted, so treat the saving as an order of magnitude. Everything runs in the browser with no storage, uploads or network access.</p>
+</div>
+</main>
+<script src="/assets/app.js"></script>
+<script>
+/* hugepage-pool-core:start */
+var HugepagePoolCore = (function(){
+  "use strict";
+  var DEFAULTS = { ramGiB: "64", pool2Mib: "8192", pages1G: "0" };
+  var LIMITS = { ramGiB: [0.5, 16384], pool2Mib: [0, 1048576], pages1G: [0, 8192] };
+  var MIB_PER_GIB = 1024, PAGE_2M_MIB = 2, PAGE_1G_MIB = 1024;
+  var KIB = 1024, MIB = 1048576, PAGE_4K_BYTES = 4096, PTE_BYTES = 8;
+  var TIGHT_MIB = 2048;
+  var MESSAGES = {
+    missingRam: "Enter the system's physical RAM.",
+    ram: "Physical RAM must be a number from 0.5 to 16,384 GiB.",
+    missingPool: "Enter the size of the 2 MiB pool, or 0 for none.",
+    pool: "The 2 MiB pool must be a number from 0 to 1,048,576 MiB.",
+    missingPages: "Enter the number of 1 GiB pages, or 0 for none.",
+    pages: "The 1 GiB page count must be a whole number from 0 to 8,192.",
+    empty: "Enter a 2 MiB pool size or a 1 GiB page count: a pool of zero reserves nothing.",
+    tight: "Only {left} would be left for the rest of the system. Huge pages are reserved up front and cannot be swapped out, so check that the workload, page cache and the kernel still fit.",
+    gigantic: "1 GiB pages form their own pool. On x86-64 they are normally reserved at boot with default_hugepagesz=1G hugepagesz=1G hugepages={pages}, and vm.nr_hugepages sizes only the default, usually 2 MiB, pool."
+  };
+  function fail(message){
+    throw new Error(message);
+  }
+  function raw(input, key){
+    var value = input == null ? undefined : input[key];
+    if (value === undefined) return null;
+    return String(value).trim();
+  }
+  function parseDecimal(value, missing, message, minimum, maximum){
+    if (!value) fail(missing);
+    if (!/^(?:\d+(?:[.,]\d+)?|[.,]\d+)$/.test(value)) fail(message);
+    var parsed = Number(value.replace(",", "."));
+    if (!isFinite(parsed) || parsed < minimum || parsed > maximum) fail(message);
+    return parsed;
+  }
+  function parseWhole(value, missing, message, minimum, maximum){
+    if (!value) fail(missing);
+    if (!/^\d+$/.test(value)) fail(message);
+    var parsed = Number(value);
+    if (!isFinite(parsed) || parsed < minimum || parsed > maximum) fail(message);
+    return parsed;
+  }
+  function round(value, places){
+    var factor = Math.pow(10, places);
+    var rounded = Math.round(value * factor) / factor;
+    return rounded === 0 ? 0 : rounded;
+  }
+  function fixed(value, digits){
+    return Number(value).toFixed(digits).replace(/(\.\d*?)0+$/, "$1").replace(/\.$/, "");
+  }
+  function group(value){
+    return String(value).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+  }
+  function memoryText(mib){
+    if (mib >= MIB_PER_GIB) return fixed(mib / MIB_PER_GIB, 2) + " GiB";
+    return fixed(mib, 2) + " MiB";
+  }
+  function leftText(mib){
+    if (mib >= MIB_PER_GIB) return fixed(Math.floor(mib / MIB_PER_GIB * 100) / 100, 2) + " GiB";
+    return fixed(Math.floor(mib * 100) / 100, 2) + " MiB";
+  }
+  function percentText(percent, reservedMib){
+    if (percent === 0 && reservedMib > 0) return "<0.1%";
+    return fixed(percent, 1) + "%";
+  }
+  function bytesText(bytes){
+    if (bytes >= MIB) return fixed(bytes / MIB, 2) + " MiB";
+    if (bytes >= KIB) return fixed(bytes / KIB, 2) + " KiB";
+    return fixed(bytes, 0) + " B";
+  }
+  function fill(template, values){
+    return template.replace(/\{(\w+)\}/g, function(match, key){
+      return values[key] === undefined ? match : values[key];
+    });
+  }
+  function calculate(input){
+    var options = input || {};
+    var text = {};
+    var fields = ["ramGiB", "pool2Mib", "pages1G"];
+    for (var index = 0; index < fields.length; index += 1){
+      var key = fields[index];
+      var value = raw(options, key);
+      text[key] = value == null ? String(DEFAULTS[key]) : value;
+    }
+    var ramGiB = parseDecimal(text.ramGiB, MESSAGES.missingRam, MESSAGES.ram, LIMITS.ramGiB[0], LIMITS.ramGiB[1]);
+    var pool2Mib = parseDecimal(text.pool2Mib, MESSAGES.missingPool, MESSAGES.pool, LIMITS.pool2Mib[0], LIMITS.pool2Mib[1]);
+    var pages1G = parseWhole(text.pages1G, MESSAGES.missingPages, MESSAGES.pages, LIMITS.pages1G[0], LIMITS.pages1G[1]);
+    if (pool2Mib === 0 && pages1G === 0) fail(MESSAGES.empty);
+    var ramMib = round(ramGiB * MIB_PER_GIB, 2);
+    var pages2M = Math.ceil(round(pool2Mib / PAGE_2M_MIB, 6));
+    var reserved2Mib = pages2M * PAGE_2M_MIB;
+    var reserved1Gib = pages1G * PAGE_1G_MIB;
+    var reservedMib = reserved2Mib + reserved1Gib;
+    if (reservedMib > ramMib) fail("The pools reserve " + memoryText(reservedMib) + ", more than the " + fixed(ramGiB, 2) + " GiB of RAM.");
+    var remainingMib = round(ramMib - reservedMib, 2);
+    var percent = round(reservedMib / ramMib * 100, 1);
+    var reservedBytes = reservedMib * MIB;
+    var entries4K = reservedBytes / PAGE_4K_BYTES;
+    var entriesMixed = pages2M + pages1G;
+    var pteBytes4K = entries4K * PTE_BYTES;
+    var pteBytesMixed = entriesMixed * PTE_BYTES;
+    var warnings = [];
+    if (remainingMib < TIGHT_MIB) warnings.push(fill(MESSAGES.tight, { left: leftText(remainingMib) }));
+    if (pages1G > 0) warnings.push(fill(MESSAGES.gigantic, { pages: group(pages1G) }));
+    return {
+      ramGiB: round(ramGiB, 2),
+      ramMib: round(ramMib, 2),
+      pool2Mib: round(pool2Mib, 2),
+      pages2M: pages2M,
+      reserved2Mib: reserved2Mib,
+      pages1G: pages1G,
+      reserved1Gib: reserved1Gib,
+      reservedMib: reservedMib,
+      reservedGiB: round(reservedMib / MIB_PER_GIB, 2),
+      percent: percent,
+      remainingMib: remainingMib,
+      remainingGiB: round(remainingMib / MIB_PER_GIB, 2),
+      slackMib: round(reserved2Mib - pool2Mib, 2),
+      entries4K: entries4K,
+      entriesMixed: entriesMixed,
+      pteBytes4K: pteBytes4K,
+      pteBytesMixed: pteBytesMixed,
+      pteSavedBytes: pteBytes4K - pteBytesMixed,
+      sysctl: "sysctl -w vm.nr_hugepages=" + pages2M,
+      bootLine: pages1G > 0 ? "default_hugepagesz=1G hugepagesz=1G hugepages=" + pages1G : "",
+      warnings: warnings
+    };
+  }
+  return {
+    calculate: calculate, DEFAULTS: DEFAULTS, LIMITS: LIMITS, MESSAGES: MESSAGES,
+    PAGE_2M_MIB: PAGE_2M_MIB, PAGE_1G_MIB: PAGE_1G_MIB, PTE_BYTES: PTE_BYTES,
+    TIGHT_MIB: TIGHT_MIB, fixed: fixed, group: group, memoryText: memoryText, bytesText: bytesText,
+    leftText: leftText, percentText: percentText
+  };
+})();
+/* hugepage-pool-core:end */
+(function(){
+"use strict";
+var els = {
+  ramGiB: document.getElementById("in-ram"), pool2Mib: document.getElementById("in-pool"),
+  pages1G: document.getElementById("in-pages"), err: document.getElementById("err"),
+  out: document.getElementById("out"), warn: document.getElementById("warn"), reset: document.getElementById("reset")
+};
+function clear(node){ while (node.firstChild) node.removeChild(node.firstChild); }
+function addRow(parent, label, value){
+  var row = document.createElement("div"); row.className = "row";
+  var key = document.createElement("span"); key.className = "k"; key.textContent = label;
+  var val = document.createElement("span"); val.className = "v"; val.textContent = value;
+  row.appendChild(key); row.appendChild(val); parent.appendChild(row);
+}
+function placeholder(message){
+  var span = document.createElement("span");
+  span.style.color = "var(--text-dim,#9aa3b2)"; span.textContent = message;
+  els.out.appendChild(span);
+}
+function render(result){
+  clear(els.out);
+  var label = document.createElement("div"); label.className = "label";
+  label.textContent = "Memory reserved by hugetlb";
+  var big = document.createElement("div"); big.className = "big";
+  big.textContent = HugepagePoolCore.memoryText(result.reservedMib);
+  var sub = document.createElement("div"); sub.className = "sub";
+  sub.textContent = HugepagePoolCore.percentText(result.percent, result.reservedMib) + " of " +
+    HugepagePoolCore.fixed(result.ramGiB, 2) + " GiB of RAM; " +
+    HugepagePoolCore.leftText(result.remainingMib) + " left for the rest of the system";
+  els.out.appendChild(label); els.out.appendChild(big); els.out.appendChild(sub);
+  addRow(els.out, "2 MiB pool", result.pages2M
+    ? HugepagePoolCore.group(result.pages2M) + " pages, " + HugepagePoolCore.memoryText(result.reserved2Mib)
+    : "none");
+  addRow(els.out, "1 GiB pool", result.pages1G
+    ? HugepagePoolCore.group(result.pages1G) + " pages, " + HugepagePoolCore.memoryText(result.reserved1Gib)
+    : "none");
+  addRow(els.out, "Page-table entries", HugepagePoolCore.group(result.entriesMixed) + " instead of " + HugepagePoolCore.group(result.entries4K));
+  addRow(els.out, "Page-table memory", HugepagePoolCore.bytesText(result.pteBytesMixed) + " instead of " + HugepagePoolCore.bytesText(result.pteBytes4K));
+  if (result.slackMib > 0){
+    addRow(els.out, "Rounded up to whole pages", HugepagePoolCore.fixed(result.slackMib, 2) + " MiB over the request");
+  }
+  if (result.pages1G > 0){
+    addRow(els.out, "Boot command line", result.bootLine);
+  }
+  addRow(els.out, "Set the default pool", result.sysctl);
+  if (result.warnings.length){
+    els.warn.hidden = false;
+    clear(els.warn);
+    result.warnings.forEach(function(text){
+      var line = document.createElement("div"); line.textContent = text; els.warn.appendChild(line);
+    });
+  } else {
+    els.warn.hidden = true; clear(els.warn);
+  }
+}
+function run(){
+  var result;
+  try {
+    result = HugepagePoolCore.calculate({
+      ramGiB: els.ramGiB.value, pool2Mib: els.pool2Mib.value, pages1G: els.pages1G.value
+    });
+  } catch (error){
+    els.err.textContent = error.message; els.warn.hidden = true; clear(els.out);
+    placeholder("Check the RAM, the 2 MiB pool request and the 1 GiB page count.");
+    return;
+  }
+  els.err.textContent = ""; render(result);
+}
+[els.ramGiB, els.pool2Mib, els.pages1G].forEach(function(input){
+  input.addEventListener("input", run);
+});
+document.getElementById("hpp-form").addEventListener("submit", function(event){
+  event.preventDefault(); run();
+});
+els.reset.addEventListener("click", function(){
+  var defaults = HugepagePoolCore.DEFAULTS;
+  els.ramGiB.value = String(defaults.ramGiB);
+  els.pool2Mib.value = String(defaults.pool2Mib);
+  els.pages1G.value = String(defaults.pages1G);
+  run(); els.ramGiB.focus();
+});
+run();
+})();
+</script>
+</body>
+</html>
