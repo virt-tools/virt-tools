@@ -563,6 +563,7 @@ node tests/electrical_conductivity_converter.test.cjs
 node tests/maple_sap_to_syrup_yield.test.cjs
 node tests/netbios_name_codec.test.cjs
 node tests/midi_tick_calculator.test.cjs
+node tests/broadcast_safe_area_planner.test.cjs
 
 python3 -m unittest discover -s tests -p 'test_*.py'
 
