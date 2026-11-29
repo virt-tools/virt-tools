@@ -555,6 +555,7 @@ node tests/mpls_label_stack_decoder.test.cjs
 node tests/caa_policy_checker.test.cjs
 node tests/rs485_termination_bias_calculator.test.cjs
 node tests/fip_calculator.test.cjs
+node tests/shaker_cabinet_door_calculator.test.cjs
 
 python3 -m unittest discover -s tests -p 'test_*.py'
 
