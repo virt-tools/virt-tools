@@ -574,6 +574,7 @@ node tests/vrrp_hsrp_virtual_mac_resolver.test.cjs
 node tests/multipath_delay_spread_analyzer.test.cjs
 node tests/whole_body_vibration.test.cjs
 node tests/wbgt_calculator.test.cjs
+node tests/critical_power_calculator.test.cjs
 
 python3 -m unittest discover -s tests -p 'test_*.py'
 
