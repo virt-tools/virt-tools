@@ -576,6 +576,7 @@ node tests/whole_body_vibration.test.cjs
 node tests/wbgt_calculator.test.cjs
 node tests/critical_power_calculator.test.cjs
 node tests/two_stroke_premix_calculator.test.cjs
+node tests/bech32_encoder_decoder.test.cjs
 
 python3 -m unittest discover -s tests -p 'test_*.py'
 
