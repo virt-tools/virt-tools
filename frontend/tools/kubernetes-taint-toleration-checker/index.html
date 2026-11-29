@@ -1,0 +1,378 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="description" content="Check whether a pod can land on a tainted Kubernetes node: match each taint against the pod's tolerations with the documented key, operator and effect rules, and see which taints block scheduling, evict a running pod or only discourage the scheduler.">
+<script src="/assets/theme-init.js"></script>
+<title>Kubernetes Taint &amp; Toleration Checker &mdash; virt.tools</title><link rel="stylesheet" href="/assets/style.css">
+<style>
+.kt-shell{max-width:960px;margin:0 auto}.lead,.hint{color:var(--text-secondary,#8b949e)}
+.panel,.result{background:var(--surface,#161b22);border:1px solid var(--border,#30363d);border-radius:10px;padding:1rem;margin:1rem 0}
+.fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.6rem 1rem;margin-top:.8rem}
+.field{display:flex;flex-direction:column;gap:.3rem}.field label{font-size:.85rem;color:var(--text-secondary,#8b949e)}
+.field .hint{font-size:.78rem;margin:0}
+textarea{box-sizing:border-box;width:100%;min-height:9.5rem;background:var(--background,#0d1117);color:var(--text,#c9d1d9);border:1px solid var(--border,#30363d);border-radius:6px;padding:.5rem .6rem;font:inherit;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:.9rem;line-height:1.45;resize:vertical}
+.actions{display:flex;flex-wrap:wrap;gap:.6rem;margin-top:1rem}
+button{border:1px solid var(--border,#30363d);border-radius:6px;background:var(--surface-raised,#21262d);color:var(--text,#c9d1d9);padding:.58rem .85rem;min-height:44px;font:inherit;font-size:1rem;cursor:pointer}
+.primary{border-color:var(--accent,#58a6ff);background:var(--accent-soft,#1e3a5f)}
+button:focus-visible,textarea:focus-visible{outline:2px solid var(--accent,#58a6ff);outline-offset:2px}
+.status{min-height:1.4rem;margin:.6rem 0}.error{color:#f85149}
+#error[hidden]{display:none}
+.verdict{font-size:1.35rem;font-weight:700;margin:.2rem 0 .1rem}
+.rows{margin:.8rem 0 0;display:grid;gap:.45rem}
+.row{display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:.8rem;align-items:baseline;border-bottom:1px solid var(--border,#30363d);padding:.38rem 0}
+.row dt{font-weight:600;min-width:12rem}.row dd{margin:0}
+.row .value{font:600 1rem ui-monospace,SFMono-Regular,Consolas,monospace}
+.table-wrap{overflow-x:auto;margin-top:.9rem}
+table{border-collapse:collapse;width:100%;font-size:.92rem}
+th,td{text-align:left;padding:.45rem .5rem;border-bottom:1px solid var(--border,#30363d);vertical-align:top}
+th{font-size:.82rem;color:var(--text-secondary,#8b949e);font-weight:600;white-space:nowrap}
+tbody tr:last-child td{border-bottom:0}
+td code{font-size:.9em}
+ul{margin:.5rem 0 0;padding-left:1.2rem}#warnings:empty{display:none}
+.explain li,.limits li{margin:.2rem 0}
+@media(max-width:720px){.fields{grid-template-columns:1fr}.actions>*{flex:1 1 10rem}.panel,.result{padding:.85rem}.row{grid-template-columns:1fr}.row dt{min-width:0}table{font-size:.85rem}th,td{padding:.4rem .35rem}th{white-space:normal}textarea{min-height:8rem}}
+</style></head>
+<body><div id="site-header"></div><main class="tool-container"><div class="kt-shell">
+<h1>Kubernetes Taint &amp; Toleration Checker</h1>
+<p class="lead">Paste the taints a node carries and the tolerations a pod declares, and see which taints the pod tolerates, which ones block it from being scheduled, which would evict it, and which only make the scheduler prefer another node. Everything runs in your browser; this page never contacts a cluster and nothing is stored.</p>
+
+<form id="kt-form" novalidate>
+<section class="panel" aria-labelledby="input-title">
+<h2 id="input-title">Node taints and pod tolerations</h2>
+<p class="hint">Taints use the <code>kubectl taint</code> form, one per line: <code>key=value:Effect</code> or <code>key:Effect</code>. Tolerations are a JSON array that mirrors the PodSpec <code>tolerations</code> field. Blank lines and lines starting with <code>#</code> are ignored.</p>
+<div class="fields">
+<div class="field">
+<label for="in-taints">Node taints</label>
+<textarea id="in-taints" spellcheck="false" autocomplete="off" aria-describedby="taints-hint"></textarea>
+<p class="hint" id="taints-hint">Example: <code>dedicated=gpu:NoSchedule</code>. The effect is required.</p>
+</div>
+<div class="field">
+<label for="in-tolerations">Pod tolerations (JSON)</label>
+<textarea id="in-tolerations" spellcheck="false" autocomplete="off" aria-describedby="tolerations-hint"></textarea>
+<p class="hint" id="tolerations-hint">Example: <code>[{"key":"dedicated","operator":"Exists","effect":"NoSchedule"}]</code></p>
+</div>
+</div>
+<div class="actions">
+<button id="calculate" class="primary" type="submit">Check scheduling</button>
+<button id="example" type="button">Load example</button>
+<button id="reset" type="button">Reset</button>
+</div>
+</section>
+</form>
+
+<section class="result" aria-labelledby="result-title">
+<h2 id="result-title">Taint filter result</h2>
+<p id="status" class="status" role="status" aria-live="polite"></p>
+<p id="error" class="status error" role="alert" hidden></p>
+<p id="verdict" class="verdict">&nbsp;</p>
+<p id="summary"></p>
+<dl class="rows">
+<div class="row"><dt>Taints on the node</dt><dd><span id="out-taints" class="value">not computed</span></dd></div>
+<div class="row"><dt>Tolerated</dt><dd><span id="out-tolerated" class="value">not computed</span></dd></div>
+<div class="row"><dt>Blocking scheduling</dt><dd><span id="out-blocking" class="value">not computed</span></dd></div>
+<div class="row"><dt>Soft discouragement</dt><dd><span id="out-soft" class="value">not computed</span></dd></div>
+<div class="row"><dt>Eviction if running</dt><dd><span id="out-evicting" class="value">not computed</span></dd></div>
+<div class="row"><dt>Unused tolerations</dt><dd><span id="out-unused" class="value">not computed</span></dd></div>
+</dl>
+<div class="table-wrap" id="table-wrap" hidden>
+<table>
+<thead><tr><th scope="col">Taint</th><th scope="col">Effect</th><th scope="col">Tolerated by</th><th scope="col">What it does here</th></tr></thead>
+<tbody id="taint-rows"></tbody>
+</table>
+</div>
+<ul id="warnings"></ul>
+<h3>How this is evaluated</h3>
+<ul id="explanation" class="explain"><li>Check a node and pod to see the reasoning.</li></ul>
+<h3>What this does not do</h3>
+<ul id="limits" class="limits">
+<li>It models the taint filter only. The scheduler also weighs CPU and memory requests, node affinity, topology spread, volume zones and cordoning, so a passing result here does not guarantee a placement.</li>
+<li>Only the <code>Equal</code> and <code>Exists</code> operators are read. The alpha <code>Gt</code> and <code>Lt</code> numeric operators are refused rather than guessed.</li>
+<li>It does not add the tolerations that Kubernetes and controllers inject themselves, such as the <code>not-ready</code> and <code>unreachable</code> tolerations on a pod or the pressure tolerations on a DaemonSet.</li>
+<li>Eviction with <code>NoExecute</code> is eventual rather than a timer you can predict here: <code>tolerationSeconds</code> is reported, but the control plane's poll interval also matters.</li>
+<li>Nothing is saved and no account is needed: reloading the page clears the fields.</li>
+</ul>
+</section>
+</div></main><script src="/assets/tools.js"></script><script src="/assets/app.js"></script>
+<script>
+/* kubernetes-toleration-core:start */
+const KubernetesTolerationCore=(()=>{'use strict';
+const EFFECTS=['NoSchedule','PreferNoSchedule','NoExecute'];
+const OPERATORS=['Equal','Exists'];
+const FIELDS=['key','operator','value','effect','tolerationSeconds'];
+const DEFAULTS={
+  taints:'dedicated=gpu:NoSchedule\ndedicated=gpu:NoExecute',
+  tolerations:'[\n  {"key": "dedicated", "operator": "Equal", "value": "gpu", "effect": "NoSchedule"}\n]'
+};
+function clip(text){return text.length>40?text.slice(0,40)+'...':text;}
+function show(text){return text.length>60?text.slice(0,60)+'...':text;}
+function typeName(value){
+  if(value===null)return 'null';
+  if(Array.isArray(value))return 'an array';
+  return typeof value==='object'?'an object':'"'+String(value)+'"';
+}
+function labelNameOk(name){return name.length>=1&&name.length<=63&&/^[A-Za-z0-9]([-A-Za-z0-9_.]*[A-Za-z0-9])?$/.test(name);}
+function validateKey(key,label){
+  const text=String(key);
+  if(text.trim()==='')throw Error(label+' has no key; use a label-style key such as dedicated=gpu:NoSchedule.');
+  if(text.length>317)throw Error(label+' key is longer than the 317 characters a prefixed label key allows.');
+  const parts=text.split('/');
+  if(parts.length>2)throw Error(label+' key "'+clip(text)+'" contains more than one "/".');
+  let name=text;
+  if(parts.length===2){
+    const prefix=parts[0];name=parts[1];
+    if(prefix.length===0||prefix.length>253||!/^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$/.test(prefix))
+      throw Error(label+' key prefix "'+clip(prefix)+'" is not a DNS subdomain: lowercase letters, digits, "-" and "." only.');
+  }
+  if(!labelNameOk(name))throw Error(label+' key name "'+clip(name)+'" must be 1 to 63 characters of letters, digits, "-", "_" or ".", starting and ending with a letter or digit.');
+}
+function validateValue(value,label){
+  if(value.length>63)throw Error(label+' value is longer than the 63 characters a label value allows.');
+  if(value!==''&&!labelNameOk(value))throw Error(label+' value "'+clip(value)+'" must be empty or 1 to 63 characters of letters, digits, "-", "_" or ".", starting and ending with a letter or digit.');
+}
+function parseTaints(raw){
+  const text=String(raw===undefined||raw===null?'':raw);
+  const lines=text.split(/\r?\n/);
+  const out=[],seen={};
+  for(let index=0;index<lines.length;index+=1){
+    const trimmed=lines[index].trim();
+    if(trimmed===''||trimmed.charAt(0)==='#')continue;
+    const label='Taint line '+(index+1);
+    const colon=trimmed.lastIndexOf(':');
+    if(colon<0)throw Error(label+' must end with :NoSchedule, :PreferNoSchedule or :NoExecute; got "'+show(trimmed)+'".');
+    const effect=trimmed.slice(colon+1);
+    if(EFFECTS.indexOf(effect)<0)throw Error(label+' has unknown effect "'+clip(effect)+'"; use NoSchedule, PreferNoSchedule or NoExecute.');
+    const head=trimmed.slice(0,colon);
+    const equals=head.indexOf('=');
+    const key=equals<0?head:head.slice(0,equals);
+    const value=equals<0?'':head.slice(equals+1);
+    validateKey(key,label);
+    validateValue(value,label);
+    const signature=key+'='+value+':'+effect;
+    if(seen[signature])throw Error(label+' repeats the taint "'+show(signature)+'"; list each taint once.');
+    seen[signature]=true;
+    out.push({key:key,value:value,effect:effect});
+  }
+  if(out.length>200)throw Error('List at most 200 taints; got '+out.length+'.');
+  return out;
+}
+function stringField(entry,field,label){
+  const value=entry[field];
+  if(value===undefined||value===null)return '';
+  if(typeof value!=='string')throw Error(label+' field "'+field+'" must be a string; got '+typeName(value)+'.');
+  return value;
+}
+function normalizeToleration(entry,index){
+  const label='Toleration '+(index+1);
+  if(entry===null||typeof entry!=='object'||Array.isArray(entry))throw Error(label+' must be a JSON object; got '+typeName(entry)+'.');
+  for(const field of Object.keys(entry)){
+    if(FIELDS.indexOf(field)<0)throw Error(label+' has unknown field "'+clip(field)+'"; allowed fields are key, operator, value, effect and tolerationSeconds.');
+  }
+  const key=stringField(entry,'key',label);
+  const operator=stringField(entry,'operator',label)||'Equal';
+  const value=stringField(entry,'value',label);
+  const effect=stringField(entry,'effect',label);
+  if(OPERATORS.indexOf(operator)<0)throw Error(label+' operator must be "Equal" or "Exists"; got "'+clip(operator)+'".');
+  if(effect!==''&&EFFECTS.indexOf(effect)<0)throw Error(label+' effect must be empty (all effects), NoSchedule, PreferNoSchedule or NoExecute; got "'+clip(effect)+'".');
+  if(key===''){
+    if(operator!=='Exists')throw Error(label+' has an empty key, which only works with operator "Exists".');
+  }else{
+    validateKey(key,label);
+  }
+  if(operator==='Exists'&&value!=='')throw Error(label+' uses operator "Exists", so it cannot carry value "'+clip(value)+'".');
+  if(value!=='')validateValue(value,label);
+  let seconds=null;
+  if(entry.tolerationSeconds!==undefined){
+    const raw=entry.tolerationSeconds;
+    if(typeof raw!=='number'||!Number.isInteger(raw)||raw<0)throw Error(label+' tolerationSeconds must be a non-negative whole number.');
+    if(effect!=='NoExecute')throw Error(label+' sets tolerationSeconds but its effect is '+(effect===''?'empty':'"'+effect+'"')+'; tolerationSeconds only applies to effect "NoExecute".');
+    seconds=raw;
+  }
+  return {key:key,operator:operator,value:value,effect:effect,tolerationSeconds:seconds};
+}
+function parseTolerations(raw){
+  const text=String(raw===undefined||raw===null?'':raw).trim();
+  if(text==='')return [];
+  let data;
+  try{data=JSON.parse(text);}catch(error){throw Error('The tolerations must be a JSON array of objects, and this text could not be parsed as JSON.');}
+  if(!Array.isArray(data))throw Error('The tolerations must be a JSON array such as [{"key":"dedicated","operator":"Exists","effect":"NoSchedule"}]; got '+typeName(data)+'.');
+  if(data.length>200)throw Error('List at most 200 tolerations; got '+data.length+'.');
+  return data.map((entry,index)=>normalizeToleration(entry,index));
+}
+function tolerates(toleration,taint){
+  if(toleration.effect!==''&&toleration.effect!==taint.effect)return false;
+  if(toleration.key==='')return true;
+  if(toleration.key!==taint.key)return false;
+  if(toleration.operator==='Exists')return true;
+  return toleration.value===taint.value;
+}
+function describeToleration(toleration,index){
+  const parts=['#'+(index+1)];
+  parts.push(toleration.key===''?'(any key)':toleration.key);
+  if(toleration.operator==='Exists')parts.push('Exists');
+  else parts.push('='+(toleration.value===''?'(empty)':toleration.value));
+  parts.push(toleration.effect===''?'(any effect)':toleration.effect);
+  return parts.join(' ');
+}
+function rowNote(row,toleration){
+  if(row.tolerated){
+    if(row.effect==='NoExecute'){
+      if(toleration&&toleration.tolerationSeconds!==null)return 'The pod stays for '+toleration.tolerationSeconds+' s after this taint appears, then is evicted.';
+      return 'The pod stays bound while this taint remains.';
+    }
+    if(row.effect==='PreferNoSchedule')return 'The preference is waived for this pod.';
+    return 'No longer blocks new pods on this node.';
+  }
+  if(row.effect==='NoSchedule')return 'Blocks new pods from this node.';
+  if(row.effect==='PreferNoSchedule')return 'The scheduler tries to place the pod elsewhere, but may still use this node.';
+  return 'The pod would be evicted if it runs here, and is not scheduled here.';
+}
+function evaluate(raw){
+  const state=Object.assign({},DEFAULTS,raw||{});
+  const taints=parseTaints(state.taints);
+  const tolerations=parseTolerations(state.tolerations);
+  const used=[];
+  for(let i=0;i<tolerations.length;i+=1)used.push(false);
+  const rows=[],warnings=[];
+  for(const taint of taints){
+    let match=null,matchIndex=-1;
+    for(let i=0;i<tolerations.length;i+=1){
+      if(tolerates(tolerations[i],taint)){match=tolerations[i];matchIndex=i;used[i]=true;break;}
+    }
+    rows.push({
+      taint:taint,effect:taint.effect,tolerated:!!match,
+      tolerationIndex:match?matchIndex:null,
+      tolerationLabel:match?describeToleration(match,matchIndex):'none',
+      note:rowNote({taint:taint,effect:taint.effect,tolerated:!!match},match)
+    });
+  }
+  let tolerated=0,blocking=0,soft=0,evicting=0;
+  for(const row of rows){
+    if(row.tolerated)tolerated+=1;
+    else if(row.effect==='NoSchedule')blocking+=1;
+    else if(row.effect==='PreferNoSchedule')soft+=1;
+    else evicting+=1;
+  }
+  let unused=0;
+  for(let i=0;i<used.length;i+=1)if(!used[i])unused+=1;
+  let status,verdict,summary;
+  if(taints.length===0){
+    status='schedulable';
+    verdict='Schedulable';
+    summary='The node carries no taints, so the taint filter does not repel this pod.';
+  }else if(blocking>0||evicting>0){
+    status='blocked';
+    verdict='Not schedulable';
+    const reasons=[];
+    if(blocking>0)reasons.push(blocking+' NoSchedule taint'+(blocking===1?' is':'s are')+' not tolerated');
+    if(evicting>0)reasons.push(evicting+' NoExecute taint'+(evicting===1?' is':'s are')+' not tolerated');
+    summary='The scheduler would reject this node: '+reasons.join(' and ')+'. '+
+      (evicting>0?'A pod already running here would also be evicted.':'A pod already running here keeps running.');
+  }else if(soft>0){
+    status='discouraged';
+    verdict='Schedulable, but only as a fallback';
+    summary='Every hard taint is tolerated, but '+soft+' PreferNoSchedule taint'+(soft===1?' is not':'s are not')+
+      ' tolerated, so the scheduler tries to place the pod on another node and uses this one only when it has no better option.';
+  }else{
+    status='schedulable';
+    verdict='Schedulable';
+    summary='Every taint on the node is tolerated, so the taint filter does not exclude this pod.';
+  }
+  for(let i=0;i<tolerations.length;i+=1){
+    const toleration=tolerations[i];
+    if(!used[i])warnings.push('Toleration '+(i+1)+' ('+describeToleration(toleration,i)+') matches none of the taints on this node.');
+    if(toleration.key===''&&toleration.effect==='')warnings.push('Toleration '+(i+1)+' has an empty key and an empty effect, so it tolerates every taint the node carries.');
+    else if(toleration.effect==='')warnings.push('Toleration '+(i+1)+' has an empty effect, so it matches every effect on the key "'+toleration.key+'".');
+    if(toleration.effect==='NoExecute'&&toleration.tolerationSeconds===null&&used[i])
+      warnings.push('Toleration '+(i+1)+' sets no tolerationSeconds, so the pod stays bound to the node indefinitely while that NoExecute taint remains.');
+  }
+  const explanation=[
+    'A toleration matches a taint when the keys are equal and the effects are equal, and either its operator is Exists or its value equals the taint value. An empty effect matches every effect, and an empty key with operator Exists matches every key and value.',
+    'Kubernetes applies the taints as a filter: start with every taint on the node, ignore the ones the pod tolerates, then read the effects of what is left.',
+    'An untolerated NoSchedule taint stops new pods from being scheduled here; an untolerated NoExecute taint both keeps new pods away and evicts a running pod; an untolerated PreferNoSchedule taint only makes the scheduler prefer another node.',
+    'A tolerated NoExecute taint keeps a running pod bound. The optional tolerationSeconds limits that stay after the taint appears, after which the pod is evicted.'
+  ];
+  if(taints.length===0)explanation.push('With no taints there is nothing to tolerate, so an empty toleration list is also valid.');
+  return {
+    status:status,verdict:verdict,summary:summary,rows:rows,warnings:warnings,explanation:explanation,
+    taints:taints,tolerations:tolerations,
+    counts:{taints:taints.length,tolerations:tolerations.length,tolerated:tolerated,blocking:blocking,soft:soft,evicting:evicting,unused:unused}
+  };
+}
+return {EFFECTS,OPERATORS,FIELDS,DEFAULTS,evaluate,parseTaints,parseTolerations,normalizeToleration,tolerates,describeToleration,validateKey,validateValue};
+})();
+/* kubernetes-toleration-core:end */
+(()=>{'use strict';
+const $=id=>document.getElementById(id);
+function setStatus(message){$('status').textContent=message;}
+function setError(message){
+  const node=$('error');
+  if(message){node.textContent=message;node.hidden=false;return;}
+  node.textContent='';node.hidden=true;
+}
+function readForm(){return{taints:$('in-taints').value,tolerations:$('in-tolerations').value};}
+function writeForm(state){$('in-taints').value=state.taints;$('in-tolerations').value=state.tolerations;}
+function cell(text,className){
+  const node=document.createElement('td');
+  node.textContent=text;
+  if(className)node.className=className;
+  return node;
+}
+function taintText(taint){return taint.key+(taint.value===''?'':'='+taint.value)+':'+taint.effect;}
+function clearResult(){
+  $('verdict').textContent='';
+  $('summary').textContent='';
+  for(const id of ['out-taints','out-tolerated','out-blocking','out-soft','out-evicting','out-unused'])$(id).textContent='not computed';
+  $('taint-rows').replaceChildren();
+  $('warnings').replaceChildren();
+  $('explanation').replaceChildren();
+  $('table-wrap').hidden=true;
+}
+function render(state){
+  let result;
+  try{result=KubernetesTolerationCore.evaluate(state);}catch(error){
+    setStatus('');setError(error.message);clearResult();
+    return false;
+  }
+  setError('');
+  setStatus(result.counts.taints+' taint'+(result.counts.taints===1?'':'s')+' checked against '+result.counts.tolerations+' toleration'+(result.counts.tolerations===1?'':'s')+'.');
+  $('verdict').textContent=result.verdict;
+  $('summary').textContent=result.summary;
+  $('out-taints').textContent=String(result.counts.taints);
+  $('out-tolerated').textContent=String(result.counts.tolerated);
+  $('out-blocking').textContent=String(result.counts.blocking);
+  $('out-soft').textContent=String(result.counts.soft);
+  $('out-evicting').textContent=String(result.counts.evicting);
+  $('out-unused').textContent=String(result.counts.unused);
+  const body=$('taint-rows');
+  body.replaceChildren();
+  for(const row of result.rows){
+    const tr=document.createElement('tr');
+    tr.appendChild(cell(taintText(row.taint)));
+    tr.appendChild(cell(row.effect));
+    tr.appendChild(cell(row.tolerationLabel));
+    tr.appendChild(cell(row.note));
+    body.appendChild(tr);
+  }
+  $('table-wrap').hidden=result.rows.length===0;
+  const notes=$('warnings');
+  notes.replaceChildren();
+  for(const line of result.warnings){const item=document.createElement('li');item.textContent=line;notes.appendChild(item);}
+  const explain=$('explanation');
+  explain.replaceChildren();
+  for(const line of result.explanation){const item=document.createElement('li');item.textContent=line;explain.appendChild(item);}
+  return true;
+}
+$('kt-form').addEventListener('submit',event=>{event.preventDefault();render(readForm());});
+$('reset').addEventListener('click',()=>{writeForm(KubernetesTolerationCore.DEFAULTS);setError('');render(readForm());$('in-taints').focus();});
+$('example').addEventListener('click',()=>{
+  writeForm({
+    taints:'dedicated=gpu:NoSchedule\nnode.kubernetes.io/disk-pressure:NoSchedule\nspot=true:PreferNoSchedule',
+    tolerations:'[\n  {"key": "dedicated", "operator": "Equal", "value": "gpu", "effect": "NoSchedule"},\n  {"key": "node.kubernetes.io/disk-pressure", "operator": "Exists", "effect": "NoSchedule"}\n]'
+  });
+  setError('');render(readForm());$('in-taints').focus();
+});
+writeForm(KubernetesTolerationCore.DEFAULTS);
+render(readForm());
+})();
+</script></body></html>

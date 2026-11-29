@@ -569,6 +569,7 @@ node tests/duct_leakage_calculator.test.cjs
 node tests/seed_germination_rate_calculator.test.cjs
 node tests/dissolved_oxygen_saturation.test.cjs
 node tests/tonearm_cartridge_resonance.test.cjs
+node tests/kubernetes_taint_toleration_checker.test.cjs
 
 python3 -m unittest discover -s tests -p 'test_*.py'
 
