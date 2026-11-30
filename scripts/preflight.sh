@@ -607,6 +607,7 @@ node tests/electric_field_strength_converter.test.cjs
 node tests/mead_must_calculator.test.cjs
 node tests/twelve_tone_matrix.test.cjs
 node tests/asc_cdl_grade_calculator.test.cjs
+node tests/sine_bar_angle_calculator.test.cjs
 
 python3 -m unittest discover -s tests -p 'test_*.py'
 
