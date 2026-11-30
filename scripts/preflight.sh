@@ -604,6 +604,7 @@ node tests/model_railway_helix_planner.test.cjs
 node tests/fiscal_year_quarter_calculator.test.cjs
 node tests/mta_sts_policy_builder.test.cjs
 node tests/electric_field_strength_converter.test.cjs
+node tests/mead_must_calculator.test.cjs
 
 python3 -m unittest discover -s tests -p 'test_*.py'
 
