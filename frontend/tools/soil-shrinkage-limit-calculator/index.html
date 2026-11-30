@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <script src="/assets/theme-init.js"></script>
+  <title>Soil Shrinkage Limit Calculator — Virtual Tools</title>
+  <link rel="stylesheet" href="/assets/style.css">
+  <style>
+    .field { margin-bottom: 14px; }
+    .grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 18px; }
+    .panel input[type="text"] { font-family: ui-monospace, monospace; width: 130px; max-width: 100%; }
+    .hint { display: block; color: var(--text-dim); font-size: 0.78rem; margin-top: 3px; }
+    .verdict { font-size: 1.45rem; font-weight: 800; font-family: ui-monospace, monospace; margin-top: 4px; overflow-wrap: anywhere; }
+    .verdict.ok { color: var(--ok, #4ade80); }
+    .verdict.bad { color: var(--bad, #f87171); font-size: 1rem; font-weight: 600; }
+    .verdict-sub { color: var(--text-dim); font-size: 0.85rem; margin-top: -2px; }
+    .kv { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 8px 14px; margin-top: 14px; }
+    .kv dt { color: var(--text-dim); font-size: 0.85rem; }
+    .kv dd { margin: 0; font-family: ui-monospace, monospace; font-size: 0.95rem; overflow-wrap: anywhere; }
+    .note { margin-top: 14px; max-width: 820px; color: var(--text-dim); font-size: 0.85rem; line-height: 1.5; }
+    @media (max-width: 640px) {
+      .grid2 { grid-template-columns: minmax(0, 1fr); }
+    }
+    @media (max-width: 560px) {
+      .kv { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+      .kv dd { margin-bottom: 8px; }
+    }
+  </style>
+</head>
+<body>
+  <div id="site-header"></div>
+  <main>
+    <div class="tool-header">
+      <h1>Soil Shrinkage Limit Calculator</h1>
+      <p>A saturated soil pat shrinks as it dries until its water content reaches the shrinkage limit, below which the volume stops falling. Enter the wet and oven-dry mass and volume of one pat and the page returns the shrinkage limit, the shrinkage ratio, and the volumetric and linear shrinkage, all from the same four readings. The arithmetic follows ASTM D4943, with water at 1.000&nbsp;g/cm³.</p>
+    </div>
+
+    <div class="panel">
+      <div class="grid2">
+        <div class="field">
+          <label for="in-wet">Wet pat mass</label>
+          <input id="in-wet" type="text" inputmode="decimal" value="68.4" autocomplete="off">
+          <span class="hint">Mass of the soil pat when the dish was filled, in g.</span>
+        </div>
+        <div class="field">
+          <label for="in-dry">Oven-dry pat mass</label>
+          <input id="in-dry" type="text" inputmode="decimal" value="51.2" autocomplete="off">
+          <span class="hint">Mass of the same pat after drying to constant mass, in g.</span>
+        </div>
+        <div class="field">
+          <label for="in-vwet">Wet pat volume</label>
+          <input id="in-vwet" type="text" inputmode="decimal" value="32" autocomplete="off">
+          <span class="hint">Volume of the shrinkage dish, in cm³ (1 cm³ = 1 mL).</span>
+        </div>
+        <div class="field">
+          <label for="in-vdry">Dry pat volume</label>
+          <input id="in-vdry" type="text" inputmode="decimal" value="27.6" autocomplete="off">
+          <span class="hint">Volume of the oven-dry pat from the wax and water submersion, in cm³.</span>
+        </div>
+      </div>
+
+      <div id="result" aria-live="polite" aria-atomic="true">
+        <div class="verdict" id="verdict"></div>
+        <div class="verdict-sub" id="verdict-sub"></div>
+        <dl class="kv" id="kv"></dl>
+      </div>
+
+      <p class="note" id="note">The shrinkage limit is the initial water content less the water that filled the volume the pat lost: SL = w<sub>i</sub> − (V − V<sub>d</sub>)·ρ<sub>w</sub>/m<sub>s</sub>, where w<sub>i</sub> = (m<sub>w</sub> − m<sub>s</sub>)/m<sub>s</sub>, V is the wet volume, V<sub>d</sub> the dry volume and ρ<sub>w</sub> is taken as 1.000 g/cm³. The shrinkage ratio is R = m<sub>s</sub>/(V<sub>d</sub>·ρ<sub>w</sub>), so at that water density it is numerically the dry density in g/cm³; volumetric shrinkage is (V − V<sub>d</sub>)/V<sub>d</sub>, which equals R·(w<sub>i</sub> − SL), and linear shrinkage assumes isotropic shrinkage, L<sub>s</sub> = 100·[1 − (V<sub>d</sub>/V)<sup>1/3</sup>]. The calculation assumes the pat was saturated when the dish was filled. ASTM D4943 reports the shrinkage limit to the nearest whole number and the shrinkage ratio to two decimals; this page keeps two decimals in the limit so small differences stay visible.</p>
+    </div>
+  </main>
+
+  <script src="/assets/app.js"></script>
+  <script>
+  /* soil-shrinkage-core:start */
+  var SoilShrinkageCore = (function () {
+    var WATER_DENSITY = 1.0;
+    var LIMITS = { mass: [0.1, 5000], volume: [0.01, 5000] };
+    var DEFAULTS = { wet: "68.4", dry: "51.2", vwet: "32", vdry: "27.6" };
+
+    function round(value, dp) {
+      var factor = Math.pow(10, dp);
+      var scaled = value * factor;
+      return Math.round(scaled + (scaled < 0 ? -1e-9 : 1e-9)) / factor;
+    }
+
+    function num(value, label, lo, hi, unit) {
+      if (typeof value === "number") {
+        if (!isFinite(value) || !(value >= lo && value <= hi)) {
+          throw new Error(label + " must be between " + lo + " and " + hi + " " + unit + ".");
+        }
+        return value;
+      }
+      var text = String(value === undefined || value === null ? "" : value).trim().replace(/,/g, ".");
+      if (text === "") throw new Error(label + " is required.");
+      if (!/^-?(?:\d+(?:\.\d+)?|\.\d+)$/.test(text)) {
+        throw new Error(label + " must be a number between " + lo + " and " + hi + " " + unit + ".");
+      }
+      var n = Number(text);
+      if (!(n >= lo && n <= hi)) {
+        throw new Error(label + " must be between " + lo + " and " + hi + " " + unit + ".");
+      }
+      return n;
+    }
+
+    function pick(value, key) {
+      return value === undefined || value === null ? DEFAULTS[key] : value;
+    }
+
+    function build(raw) {
+      var input = raw || {};
+      var wet = num(pick(input.wet, "wet"), "Wet pat mass", LIMITS.mass[0], LIMITS.mass[1], "g");
+      var dry = num(pick(input.dry, "dry"), "Oven-dry pat mass", LIMITS.mass[0], LIMITS.mass[1], "g");
+      var vwet = num(pick(input.vwet, "vwet"), "Wet pat volume", LIMITS.volume[0], LIMITS.volume[1], "cm\u00b3");
+      var vdry = num(pick(input.vdry, "vdry"), "Dry pat volume", LIMITS.volume[0], LIMITS.volume[1], "cm\u00b3");
+
+      if (!(dry < wet)) throw new Error("Oven-dry pat mass must be less than the wet pat mass.");
+      if (!(vdry < vwet)) throw new Error("Dry pat volume must be less than the wet pat volume.");
+
+      var waterContent = (wet - dry) / dry * 100;
+      var volumeChange = vwet - vdry;
+      var waterLost = volumeChange * WATER_DENSITY / dry * 100;
+      var shrinkLimit = waterContent - waterLost;
+      if (!(shrinkLimit >= 0)) {
+        throw new Error("The volume change is larger than the water lost, so these readings cannot come from one saturated pat.");
+      }
+
+      var ratio = dry / (vdry * WATER_DENSITY);
+      var volumetric = volumeChange / vdry * 100;
+      var linear = 100 * (1 - Math.pow(vdry / vwet, 1 / 3));
+      var waterAtLimit = dry * shrinkLimit / 100;
+
+      return {
+        wetMass: round(wet, 2),
+        dryMass: round(dry, 2),
+        wetVolume: round(vwet, 2),
+        dryVolume: round(vdry, 2),
+        waterContent: round(waterContent, 2),
+        waterLost: round(waterLost, 2),
+        shrinkLimit: round(shrinkLimit, 2),
+        ratio: round(ratio, 3),
+        volumetric: round(volumetric, 2),
+        linear: round(linear, 2),
+        waterAtLimit: round(waterAtLimit, 2)
+      };
+    }
+
+    return {
+      WATER_DENSITY: WATER_DENSITY,
+      LIMITS: LIMITS,
+      DEFAULTS: DEFAULTS,
+      build: build,
+      round: round
+    };
+  })();
+  /* soil-shrinkage-core:end */
+
+  (function () {
+    var $ = function (id) { return document.getElementById(id); };
+    var wetEl = $("in-wet"), dryEl = $("in-dry"), vwetEl = $("in-vwet"), vdryEl = $("in-vdry");
+    var verdictEl = $("verdict"), subEl = $("verdict-sub"), kvEl = $("kv");
+
+    function fmt(value, dp) { return Number(value).toFixed(dp); }
+
+    function fail(message) {
+      verdictEl.textContent = "\u2717 " + message;
+      verdictEl.className = "verdict bad";
+      subEl.textContent = "";
+      kvEl.innerHTML = "";
+    }
+
+    function render() {
+      verdictEl.className = "verdict";
+      kvEl.innerHTML = "";
+      var result;
+      try {
+        result = SoilShrinkageCore.build({
+          wet: wetEl.value,
+          dry: dryEl.value,
+          vwet: vwetEl.value,
+          vdry: vdryEl.value
+        });
+      } catch (error) {
+        fail(error.message);
+        return;
+      }
+
+      verdictEl.textContent = fmt(result.shrinkLimit, 2) + " % shrinkage limit";
+      verdictEl.className = "verdict ok";
+      subEl.textContent = "Reported to the nearest whole number: " + Math.round(result.shrinkLimit) + " %";
+
+      var rows = "";
+      rows += "<dt>Initial water content (w\u1d62)</dt><dd>" + fmt(result.waterContent, 2) + " %</dd>";
+      rows += "<dt>Water lost above the limit</dt><dd>" + fmt(result.waterLost, 2) + " %</dd>";
+      rows += "<dt>Water mass at the limit</dt><dd>" + fmt(result.waterAtLimit, 2) + " g</dd>";
+      rows += "<dt>Shrinkage ratio (R)</dt><dd>" + fmt(result.ratio, 3) + " <span class='muted'>(also the dry density in g/cm\u00b3)</span></dd>";
+      rows += "<dt>Volumetric shrinkage</dt><dd>" + fmt(result.volumetric, 2) + " %</dd>";
+      rows += "<dt>Linear shrinkage (isotropic)</dt><dd>" + fmt(result.linear, 2) + " %</dd>";
+      kvEl.innerHTML = rows;
+    }
+
+    [wetEl, dryEl, vwetEl, vdryEl].forEach(function (el) {
+      el.addEventListener("input", render);
+      el.addEventListener("change", render);
+    });
+
+    render();
+  })();
+  </script>
+</body>
+</html>
