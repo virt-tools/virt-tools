@@ -321,8 +321,8 @@ for (const testCase of record.testCases) {
     assert.deepEqual(result[key], expected, testCase.name + ' ' + key);
   }
 }
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2316, 'public tools');
-assert.equal(catalog.tools.filter((tool) => tool.category === 'Time').length, 59, 'Time count');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2317, 'public tools');
+assert.equal(catalog.tools.filter((tool) => tool.category === 'Time').length, 60, 'Time count');
 
 const keyOwners = new Map();
 for (const tool of catalog.tools) {
