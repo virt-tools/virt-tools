@@ -1,0 +1,381 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<script src="/assets/theme-init.js"></script>
+<title>tmpfs Size &amp; Inode Planner — Virtual Tools</title>
+<meta name="description" content="Plan a Linux tmpfs mount from RAM, page size, size percentage or MiB, nr_inodes and directory mode, and compare it with the kernel's 50%-of-RAM size and half-of-RAM-pages inode defaults, with page rounding and headroom checks. Runs locally.">
+<link rel="stylesheet" href="/assets/style.css">
+<style>
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:12px;margin:10px 0}
+label.f{font-size:13px;opacity:.85;display:block;margin-bottom:4px}
+.field{background:var(--bg,#14181f);border:1px solid var(--border,#2a2f3a);border-radius:8px;padding:6px 10px}
+.field:focus-within{border-color:var(--accent,#6ea8fe);box-shadow:0 0 0 3px var(--accent-soft,rgba(110,168,254,.18))}
+.field input,.field select{box-sizing:border-box;width:100%;min-width:0;min-height:44px;background:transparent;color:var(--text,#e6e6e6);border:none;font-size:18px;font-family:ui-monospace,monospace;padding:2px 0;outline:none}
+.field select{font-size:15px;font-family:inherit}
+.field select option{background:var(--bg-elev,#171a21);color:var(--text,#e6e6e6)}
+.field .unit{font-size:11px;color:var(--text-dim,#9aa3b2);margin-top:4px}
+.out{background:var(--bg-elev,#171a21);border:1px solid var(--border,#2a2f3a);border-radius:10px;padding:16px;margin:14px 0}
+.headline{font-size:1.5rem;font-weight:800;text-align:center;line-height:1.25;margin:2px 0 4px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.sub{text-align:center;color:var(--text-dim,#9aa3b2);font-size:13px;margin:0 0 12px;line-height:1.45}
+.rows-wrap{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:7px 0;border-bottom:1px solid var(--border,#2a2f3a);font-size:14px}
+.rows-wrap:last-child{border-bottom:none}
+.rows-wrap .k{color:var(--text-dim,#9aa3b2);flex:0 0 auto;max-width:52%}
+.rows-wrap .v{font-weight:700;color:var(--accent,#6ea8fe);text-align:right;overflow-wrap:anywhere}
+.cmd{margin:12px 0 0}
+.cmd .lab{display:block;font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--text-dim,#9aa3b2);font-weight:700;margin-bottom:4px}
+.cmd code{display:block;background:var(--bg,#14181f);border:1px solid var(--border,#2a2f3a);border-radius:8px;padding:9px 11px;font-family:ui-monospace,monospace;font-size:13px;overflow-wrap:anywhere;color:var(--text,#e6e6e6)}
+.warns{margin:14px 0 0;padding-left:18px;font-size:13px;line-height:1.55;color:var(--text,#e6e6e6)}
+.warns li{margin-bottom:6px}
+.ok-note{margin:14px 0 0;font-size:13px;color:var(--text-dim,#9aa3b2)}
+.actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:14px 0 4px}
+.actions button{font:inherit;font-weight:600;padding:10px 22px;border-radius:8px;border:1px solid var(--accent,#6ea8fe);background:var(--accent,#6ea8fe);color:var(--on-accent,#0b1017);cursor:pointer;min-height:44px}
+.actions button.ghost{background:transparent;color:var(--text,#e6e6e6);border-color:var(--border,#2a2f3a)}
+.actions button:hover{filter:brightness(1.08)}
+.actions button:focus-visible{outline:3px solid var(--accent,#6ea8fe);outline-offset:2px}
+.err{color:var(--bad,#f87171);font-size:13px;margin:6px 0;min-height:1.2em}
+.ref{margin-top:16px;border-top:1px solid var(--border,#2a2f3a);padding-top:12px}
+.ref h2{font-size:.95rem;font-weight:700;margin:0 0 6px}
+.ref ul{margin:0;padding-left:18px;font-size:13px;line-height:1.6;color:var(--text,#e6e6e6)}
+.ref li{margin-bottom:6px}
+.note{color:var(--text-dim,#9aa3b2);font-size:.85rem;margin:12px 0 0;line-height:1.55}
+@media (max-width:420px){
+.out{padding:12px}
+.headline{font-size:1.15rem}
+.rows-wrap{font-size:13px;gap:8px}
+.rows-wrap .v{font-size:13px}
+}
+</style>
+</head>
+<body>
+<div id="site-header"></div>
+<main>
+<div class="tool-header">
+<h1>tmpfs Size &amp; Inode Planner</h1>
+<p>A tmpfs mount lives in virtual memory, so its two hard limits are the size ceiling and the inode count. Enter the host's RAM, the kernel page size and what you expect to store, and this page works out the equivalent mount options, compares them with the kernel defaults, and shows the headroom each limit leaves.</p>
+</div>
+<div class="panel">
+<form id="plan-form" novalidate>
+<div class="grid2">
+<div class="field"><label class="f" for="in-ram">Physical RAM</label><input id="in-ram" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" value="16"><div class="unit">GiB, from 0.5 to 4,096</div></div>
+<div class="field"><label class="f" for="in-page">Kernel page size</label><select id="in-page"><option value="4">4 KiB</option><option value="16">16 KiB</option><option value="64">64 KiB</option></select><div class="unit">size rounding and the inode default follow it</div></div>
+<div class="field"><label class="f" for="in-point">Mount point</label><input id="in-point" type="text" autocomplete="off" spellcheck="false" value="/tmp"><div class="unit">absolute path, no spaces or commas</div></div>
+</div>
+<div class="grid2">
+<div class="field"><label class="f" for="in-size-mode">Size basis</label><select id="in-size-mode"><option value="percent">Percent of RAM</option><option value="mib">Fixed size in MiB</option></select><div class="unit">what the size= option means</div></div>
+<div class="field"><label class="f" for="in-size">Planned size</label><input id="in-size" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" value="50"><div class="unit" id="size-unit">percent of physical RAM</div></div>
+<div class="field"><label class="f" for="in-mode">Root directory mode</label><input id="in-mode" type="text" inputmode="numeric" autocomplete="off" spellcheck="false" value="1777"><div class="unit">octal, one to four digits</div></div>
+</div>
+<div class="grid2">
+<div class="field"><label class="f" for="in-files">Expected files</label><input id="in-files" type="text" inputmode="numeric" autocomplete="off" spellcheck="false" value="250000"><div class="unit">files and directories, one inode each</div></div>
+<div class="field"><label class="f" for="in-avg">Average file size</label><input id="in-avg" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" value="16"><div class="unit">KiB per file</div></div>
+<div class="field"><label class="f" for="in-inodes">nr_inodes</label><input id="in-inodes" type="text" inputmode="numeric" autocomplete="off" spellcheck="false" value="" placeholder="2,097,152"><div class="unit">blank = kernel default, 0 = no limit</div></div>
+</div>
+<div class="err" id="err" role="alert" aria-live="polite"></div>
+<div class="actions"><button type="submit">Plan the mount</button><button type="button" class="ghost" id="reset">Reset</button></div>
+</form>
+<div class="out" id="out" aria-live="polite" aria-atomic="true"></div>
+<div class="ref">
+<h2>Reading the result</h2>
+<ul>
+<li><strong>Where the defaults come from.</strong> With neither <code>size=</code> nor <code>nr_blocks=</code> given, tmpfs uses <code>size=50%</code>. With no <code>nr_inodes=</code>, it allows half of the number of physical RAM pages (or the number of low-memory pages on a highmem machine, whichever is smaller). Both limits are removed by setting them to 0. The page computes those defaults from the RAM and page size you enter; it does not read the host.</li>
+<li><strong>Units and rounding.</strong> The kernel rounds <code>size=</code> up to whole pages, so a 4 KiB page system never gets a fractional final page. A <code>k</code>, <code>m</code> or <code>g</code> suffix means Ki, Mi or Gi, not SI. <code>size=</code> also accepts a <code>%</code> suffix, while <code>nr_inodes=</code> accepts the numeric suffixes but not <code>%</code>. The mount options above use a percentage when you plan by percentage and MiB or KiB otherwise.</li>
+<li><strong>Why file data is page-rounded.</strong> Each file's contents occupy whole pages, so the model rounds every expected file up to the next page before multiplying by the file count. A mount full of 1 KiB files on 4 KiB pages still pays 4 KiB per file, which is why the data figure can exceed the sum of the file sizes you had in mind.</li>
+<li><strong>What a large size= does not mean.</strong> <code>size=</code> is a ceiling, not a reservation: tmpfs uses physical memory and swap only for the contents it currently holds. A mount can still exhaust memory when it fills, because its pages compete with every other process. Since Linux 6.4, <code>noswap</code> can keep a mount out of swap; this page does not know whether your kernel supports it or whether swap exists.</li>
+<li><strong>What is not modeled.</strong> Inode metadata, directory blocks, extended attributes and per-file overhead are outside the arithmetic, so the inode figure counts one inode per file or directory and nothing else. File deletion, remounting and multiple tmpfs mounts sharing the same RAM are also not modeled.</li>
+<li><strong>What it is not.</strong> This page never mounts, remounts or reads anything: no shell, no filesystem access, no memory inspection. Treat the command and fstab line as text to review against your distribution's documentation, and test mount changes on a non-critical mount point.</li>
+</ul>
+</div>
+<p class="note">Everything runs locally in your browser with no storage, uploads or network access.</p>
+</div>
+</main>
+<script src="/assets/app.js"></script>
+<script>
+(function(){
+"use strict";
+/* tmpfs-core:start */
+var TmpfsCore = (function(){
+  var KIB = 1024, MIB = 1048576, GIB = 1073741824;
+  var PAGE_KIB = [4, 16, 64];
+
+  function number(raw, label, min, max, integer) {
+    var text = String(raw === null || raw === undefined ? "" : raw).trim().replace(/,/g, "");
+    var n = Number(text);
+    if (text === "" || !isFinite(n)) {
+      throw new Error("\"" + text + "\" is not a number for " + label + ".");
+    }
+    if (integer && Math.floor(n) !== n) {
+      throw new Error(label + " must be a whole number.");
+    }
+    if (n < min || n > max) {
+      throw new Error("Enter " + label + " from " + min + " to " + max + ".");
+    }
+    return n;
+  }
+
+  function roundToPage(bytes, pageBytes) {
+    return Math.ceil(bytes / pageBytes) * pageBytes;
+  }
+
+  function defaults(ramGiB, pageKiB) {
+    var pageBytes = pageKiB * KIB;
+    var ramBytes = ramGiB * GIB;
+    var pages = Math.floor(ramBytes / pageBytes);
+    return {
+      ramBytes: ramBytes,
+      pageBytes: pageBytes,
+      pages: pages,
+      sizeBytes: roundToPage(ramBytes / 2, pageBytes),
+      inodes: Math.floor(pages / 2)
+    };
+  }
+
+  function sizeOption(bytes) {
+    if (bytes % MIB === 0) return bytes / MIB + "m";
+    return bytes / KIB + "k";
+  }
+
+  function plan(input) {
+    var ram = number(input.ramGiB, "physical RAM (GiB)", 0.5, 4096);
+    var pageKiB = Number(input.pageKiB);
+    if (PAGE_KIB.indexOf(pageKiB) === -1) {
+      throw new Error("Choose a page size of 4, 16 or 64 KiB.");
+    }
+    var base = defaults(ram, pageKiB);
+    var basis = input.sizeMode === "mib" ? "mib" : "percent";
+    var sizeBytes, sizeForm;
+    if (basis === "percent") {
+      var percent = number(input.size, "a percentage of RAM", 1, 100);
+      sizeBytes = roundToPage(base.ramBytes * percent / 100, base.pageBytes);
+      sizeForm = percent + "%";
+    } else {
+      var mib = number(input.size, "a size in MiB", 1, 4194304);
+      sizeBytes = roundToPage(mib * MIB, base.pageBytes);
+      sizeForm = sizeOption(sizeBytes);
+    }
+    var files = number(input.files, "an expected file count", 0, 100000000, true);
+    var avgKiB = number(input.avgKiB, "an average file size (KiB)", 1, 1048576);
+    var rawInodes = String(input.inodes === null || input.inodes === undefined ? "" : input.inodes).trim();
+    var inodes = rawInodes === "" ? base.inodes : number(rawInodes, "nr_inodes", 0, 1000000000000, true);
+    var modeText = String(input.mode === null || input.mode === undefined ? "" : input.mode).trim();
+    if (!/^[0-7]{1,4}$/.test(modeText) || parseInt(modeText, 8) > 4095) {
+      throw new Error("Enter the root directory mode as one to four octal digits (0 to 7777).");
+    }
+    var point = String(input.mountPoint === null || input.mountPoint === undefined ? "" : input.mountPoint).trim();
+    if (point.length > 255 || !/^\/[^\s,\\]*$/.test(point)) {
+      throw new Error("Enter an absolute mount point without spaces, commas or backslashes.");
+    }
+    var perFile = roundToPage(avgKiB * KIB, base.pageBytes);
+    var dataBytes = perFile * files;
+    if (!isFinite(dataBytes) || dataBytes > Number.MAX_SAFE_INTEGER) {
+      throw new Error("Expected file data exceeds the exact integer range; reduce the file count or average size.");
+    }
+    var inodesLimited = inodes !== 0;
+    var headroom = inodesLimited ? inodes - files : null;
+    var warnings = [];
+    if (files > 0 && dataBytes > sizeBytes) {
+      warnings.push("Expected file data does not fit the planned size: the mount reaches its ceiling and writes fail with ENOSPC before the files are all stored.");
+    }
+    if (inodesLimited && files > inodes) {
+      warnings.push("nr_inodes is below the expected file count, so the kernel stops creating entries before the size ceiling matters.");
+    }
+    if (sizeBytes > base.ramBytes) {
+      warnings.push("The planned size exceeds physical RAM, so a full mount can only stay within the plan by pushing pages into swap.");
+    } else if (sizeBytes > base.ramBytes / 2) {
+      warnings.push("The planned size is above the kernel's 50%-of-RAM default; a mount that fills will compete with every other process for memory.");
+    }
+    return {
+      ramBytes: base.ramBytes,
+      pageBytes: base.pageBytes,
+      pages: base.pages,
+      defaultSizeBytes: base.sizeBytes,
+      defaultInodes: base.inodes,
+      basis: basis,
+      sizeBytes: sizeBytes,
+      sizeForm: sizeForm,
+      sizeOption: basis === "percent" ? sizeForm : sizeOption(sizeBytes),
+      inodes: inodes,
+      inodesExplicit: rawInodes !== "",
+      inodesLimited: inodesLimited,
+      files: files,
+      avgBytes: avgKiB * KIB,
+      perFileBytes: perFile,
+      dataBytes: dataBytes,
+      utilization: dataBytes / sizeBytes,
+      ramShare: sizeBytes / base.ramBytes,
+      dataFits: dataBytes <= sizeBytes,
+      inodeFits: !inodesLimited || files <= inodes,
+      inodeHeadroom: headroom,
+      mode: modeText,
+      mountPoint: point,
+      mountOptions: "size=" + (basis === "percent" ? sizeForm : sizeOption(sizeBytes)) +
+        ",nr_inodes=" + inodes + ",mode=" + modeText,
+      warnings: warnings
+    };
+  }
+
+  return {
+    plan: plan,
+    defaults: defaults,
+    roundToPage: roundToPage,
+    sizeOption: sizeOption,
+    PAGE_KIB: PAGE_KIB
+  };
+})();
+/* tmpfs-core:end */
+
+var form = document.getElementById("plan-form"),
+  errEl = document.getElementById("err"),
+  outEl = document.getElementById("out"),
+  ramInput = document.getElementById("in-ram"),
+  pageSelect = document.getElementById("in-page"),
+  pointInput = document.getElementById("in-point"),
+  modeInput = document.getElementById("in-mode"),
+  sizeMode = document.getElementById("in-size-mode"),
+  sizeInput = document.getElementById("in-size"),
+  sizeUnit = document.getElementById("size-unit"),
+  filesInput = document.getElementById("in-files"),
+  avgInput = document.getElementById("in-avg"),
+  inodesInput = document.getElementById("in-inodes");
+
+function el(tag, className, text) {
+  var node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+
+function fmtInt(n) {
+  return Number(n).toLocaleString("en-US");
+}
+
+function fmtBytes(bytes) {
+  var units = [[1099511627776, "TiB"], [1073741824, "GiB"], [1048576, "MiB"], [1024, "KiB"]];
+  for (var i = 0; i < units.length; i++) {
+    if (Math.abs(bytes) >= units[i][0]) return (bytes / units[i][0]).toFixed(2) + " " + units[i][1];
+  }
+  return fmtInt(bytes) + " B";
+}
+
+function row(host, key, value) {
+  var wrap = el("div", "rows-wrap");
+  wrap.appendChild(el("span", "k", key));
+  wrap.appendChild(el("span", "v", value));
+  host.appendChild(wrap);
+}
+
+function readInputs() {
+  return {
+    ramGiB: ramInput.value,
+    pageKiB: pageSelect.value,
+    mountPoint: pointInput.value,
+    mode: modeInput.value,
+    sizeMode: sizeMode.value,
+    size: sizeInput.value,
+    files: filesInput.value,
+    avgKiB: avgInput.value,
+    inodes: inodesInput.value
+  };
+}
+
+function updateDefaults() {
+  try {
+    var d = TmpfsCore.defaults(Number(ramInput.value.replace(/,/g, "")), Number(pageSelect.value));
+    inodesInput.placeholder = fmtInt(d.inodes);
+  } catch (e) {
+    /* keep the previous placeholder */
+  }
+}
+
+function render(r) {
+  outEl.replaceChildren();
+  outEl.appendChild(el("div", "headline",
+    fmtBytes(r.sizeBytes) + " · " + (r.inodesLimited ? fmtInt(r.inodes) + " inodes" : "no inode limit")));
+  outEl.appendChild(el("div", "sub",
+    (r.basis === "percent"
+      ? "size=" + r.sizeForm + " of " + fmtInt(Math.round(r.ramBytes / 1073741824 * 100) / 100) + " GiB RAM"
+      : "fixed size") +
+    ", rounded up to whole " + (r.pageBytes / 1024) + " KiB pages, mode " + r.mode));
+
+  row(outEl, "Kernel default size (size=50%)", fmtBytes(r.defaultSizeBytes));
+  row(outEl, "Kernel default nr_inodes", fmtInt(r.defaultInodes));
+  row(outEl, "Planned size", fmtBytes(r.sizeBytes) + " (" + fmtInt(r.sizeBytes) + " bytes)");
+  row(outEl, r.inodesExplicit ? "nr_inodes in the plan" : "nr_inodes (kernel default)",
+    r.inodesLimited ? fmtInt(r.inodes) : "0 — no limit");
+  row(outEl, "Expected file data", fmtBytes(r.dataBytes) + " at " + fmtBytes(r.perFileBytes) + " per file");
+  row(outEl, "Data utilisation", (r.utilization * 100).toFixed(1) + "%");
+  row(outEl, "Inode headroom", r.inodeHeadroom === null ? "unlimited"
+    : r.inodeHeadroom >= 0 ? fmtInt(r.inodeHeadroom) + " files" : fmtInt(-r.inodeHeadroom) + " files short");
+  row(outEl, "Share of physical RAM", (r.ramShare * 100).toFixed(1) + "%");
+
+  var opts = el("div", "cmd");
+  opts.appendChild(el("span", "lab", "Mount options"));
+  opts.appendChild(el("code", null, r.mountOptions));
+  outEl.appendChild(opts);
+
+  var cmd = el("div", "cmd");
+  cmd.appendChild(el("span", "lab", "mount command — review before running"));
+  cmd.appendChild(el("code", null,
+    "mount -t tmpfs -o " + r.mountOptions + " tmpfs " + r.mountPoint));
+  outEl.appendChild(cmd);
+
+  var fstab = el("div", "cmd");
+  fstab.appendChild(el("span", "lab", "Same mount in /etc/fstab"));
+  fstab.appendChild(el("code", null,
+    "tmpfs " + r.mountPoint + " tmpfs " + r.mountOptions + " 0 0"));
+  outEl.appendChild(fstab);
+
+  if (r.warnings.length) {
+    var list = el("ul", "warns");
+    r.warnings.forEach(function (text) { list.appendChild(el("li", null, text)); });
+    outEl.appendChild(list);
+  } else {
+    outEl.appendChild(el("p", "ok-note",
+      "No model warnings: the planned size and inode limit both cover the expected files."));
+  }
+}
+
+function update() {
+  errEl.textContent = "";
+  updateDefaults();
+  try {
+    render(TmpfsCore.plan(readInputs()));
+  } catch (error) {
+    outEl.replaceChildren();
+    errEl.textContent = error.message;
+  }
+}
+
+sizeMode.addEventListener("change", function () {
+  var percent = sizeMode.value === "percent";
+  sizeUnit.textContent = percent ? "percent of physical RAM" : "MiB, rounded up to whole pages";
+  sizeInput.value = percent ? "50" : "1024";
+  update();
+});
+
+[ramInput, pointInput, modeInput, sizeInput, filesInput, avgInput, inodesInput].forEach(function (input) {
+  input.addEventListener("input", update);
+});
+pageSelect.addEventListener("change", update);
+form.addEventListener("submit", function (event) { event.preventDefault(); update(); });
+
+document.getElementById("reset").addEventListener("click", function () {
+  ramInput.value = "16";
+  pageSelect.value = "4";
+  pointInput.value = "/tmp";
+  modeInput.value = "1777";
+  sizeMode.value = "percent";
+  sizeUnit.textContent = "percent of physical RAM";
+  sizeInput.value = "50";
+  filesInput.value = "250000";
+  avgInput.value = "16";
+  inodesInput.value = "";
+  update();
+});
+
+update();
+})();
+</script>
+</body>
+</html>
