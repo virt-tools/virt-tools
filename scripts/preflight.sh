@@ -588,6 +588,7 @@ node tests/yeast_pitch_rate_calculator.test.cjs
 node tests/mired_shift_calculator.test.cjs
 node tests/topojson_geojson_converter.test.cjs
 node tests/merv_rating_explainer.test.cjs
+node tests/carlson_trophic_state_index.test.cjs
 
 python3 -m unittest discover -s tests -p 'test_*.py'
 
