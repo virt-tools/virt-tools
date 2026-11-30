@@ -585,6 +585,7 @@ node tests/maya_long_count_converter.test.cjs
 node tests/email_header_trace_analyzer.test.cjs
 node tests/thermal_diffusivity_converter.test.cjs
 node tests/yeast_pitch_rate_calculator.test.cjs
+node tests/mired_shift_calculator.test.cjs
 
 python3 -m unittest discover -s tests -p 'test_*.py'
 

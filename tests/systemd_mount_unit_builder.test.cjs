@@ -37,7 +37,7 @@ assert.equal(record.testCases.length, 25);
 assert.equal(record.testCases.filter((t) => t.kind === 'golden').length, 7);
 assert.equal(record.testCases.filter((t) => t.kind === 'boundary').length, 3);
 assert.equal(record.testCases.filter((t) => t.kind === 'validation').length, 15);
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2321, 'public tools');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2322, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'System').length, 60, 'System count');
 
 function failure(input) {
