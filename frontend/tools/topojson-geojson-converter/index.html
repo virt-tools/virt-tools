@@ -1,0 +1,481 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<script src="/assets/theme-init.js"></script>
+<title>TopoJSON → GeoJSON Converter — Virtual Tools</title>
+<meta name="description" content="Decode a TopoJSON topology into a GeoJSON feature collection: unquantize and delta-decode its arcs, reverse negative arc indexes, join shared arcs, and report every object, position and warning.">
+<link rel="stylesheet" href="/assets/style.css">
+<style>
+[hidden]{display:none !important}
+label.f{font-size:13px;opacity:.85;display:block;margin-bottom:6px}
+textarea{box-sizing:border-box;width:100%;min-height:160px;max-height:340px;background:var(--bg,#14181f);border:1px solid var(--border,#2a2f3a);border-radius:8px;color:var(--text,#e6e6e6);font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px;line-height:1.5;padding:12px;resize:vertical;white-space:pre;overflow:auto}
+textarea:focus{outline:none;border-color:var(--accent,#6ea8fe);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent,#6ea8fe) 18%,transparent)}
+.help{color:var(--text-dim,#9aa3b2);font-size:12px;line-height:1.45;margin:6px 0 10px}
+.actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:14px 0 4px}
+.actions button{font:inherit;font-weight:600;padding:10px 18px;border-radius:8px;border:1px solid var(--border,#2a2f3a);background:var(--bg-elev,#171a21);color:var(--text,#e6e6e6);cursor:pointer;min-height:44px}
+.actions button.primary{background:var(--accent,#6ea8fe);border-color:var(--accent,#6ea8fe);color:#0b1017;padding:10px 24px}
+.actions button:hover{filter:brightness(1.08)}
+.actions button:focus-visible{outline:3px solid var(--accent,#6ea8fe);outline-offset:2px}
+.out{background:var(--bg-elev,#171a21);border:1px solid var(--border,#2a2f3a);border-radius:10px;padding:16px;margin:16px 0 0}
+.out .headline{font-size:15px;font-weight:700;margin:0 0 10px;overflow-wrap:anywhere}
+.out .row{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:6px 0;border-bottom:1px solid var(--border,#2a2f3a);font-size:14px}
+.out .row:last-of-type{border-bottom:none}
+.out .row .k{color:var(--text-dim,#9aa3b2)}
+.out .row .v{font-family:ui-monospace,monospace;font-weight:700;color:var(--accent,#6ea8fe);text-align:right;overflow-wrap:anywhere}
+.out .placeholder{color:var(--text-dim,#9aa3b2);font-size:13px;line-height:1.45;margin:0}
+.warn-box{margin:12px 0 0}
+.warn-box h2{font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--text-dim,#9aa3b2);margin:0 0 6px}
+.warn-box ul{margin:0;padding-left:18px;color:var(--text-dim,#9aa3b2);font-size:13px;line-height:1.5}
+.warn-box li{margin:0 0 4px;overflow-wrap:anywhere}
+.copy-row{display:flex;gap:10px;align-items:center;margin:14px 0 6px;flex-wrap:wrap}
+.copy-row button{font:inherit;font-size:13px;font-weight:600;padding:8px 14px;border-radius:8px;border:1px solid var(--border,#2a2f3a);background:transparent;color:var(--text,#e6e6e6);cursor:pointer;min-height:44px}
+.copy-row button:focus-visible{outline:3px solid var(--accent,#6ea8fe);outline-offset:2px}
+.copy-row span{color:var(--text-dim,#9aa3b2);font-size:12px}
+.err{color:var(--bad,#f87171);font-size:13px;margin:6px 0;min-height:1.2em;line-height:1.4}
+.note{color:var(--text-dim,#9aa3b2);font-size:.85rem;line-height:1.55;margin:16px 0 0}
+@media (max-width:360px){.out .row{display:block}.out .row .v{display:block;text-align:left;margin-top:2px}}
+</style>
+</head>
+<body>
+<div id="site-header"></div>
+<main>
+<div class="tool-header">
+<h1>TopoJSON → GeoJSON Converter</h1>
+<p>Turn a TopoJSON topology into a GeoJSON feature collection: decode its quantized, delta-encoded arcs, follow reversed arc indexes, and see every object, position and problem the conversion met.</p>
+</div>
+<div class="panel">
+<form id="convert-form" novalidate>
+<label class="f" for="source">TopoJSON topology</label>
+<textarea id="source" rows="9" spellcheck="false" autocomplete="off" aria-describedby="source-help" placeholder="{&quot;type&quot;: &quot;Topology&quot;, &quot;objects&quot;: … }"></textarea>
+<p class="help" id="source-help">Paste the whole topology document, including its objects and arcs. Nothing leaves this page.</p>
+<div class="err" id="convert-err" role="alert" aria-live="polite"></div>
+<div class="actions">
+<button type="submit" class="primary" id="run">Convert to GeoJSON</button>
+<button type="button" id="example">Load example</button>
+<button type="button" id="clear">Clear</button>
+</div>
+</form>
+<div class="out" id="convert-out" aria-live="polite" aria-atomic="true"><p class="placeholder">Paste a topology and press Convert to see the feature collection.</p></div>
+<p class="note" id="method">TopoJSON stores shared line work once as arcs and lets each geometry reference them by index, so this conversion is a decode, not a re-projection. When the topology carries a transform, every position is quantized: its first two elements are integers, each arc is delta-encoded from the previous position, and the absolute value is the accumulated integer times the matching scale element plus the translate element. A non-quantized topology holds absolute positions and no delta decoding is applied. A negative arc index means the arc at its ones' complement is walked backwards. Where an arc joins another in the same line or ring, the shared position is dropped once; if the two arcs do not actually meet, both positions are kept and a warning is raised. A polygon ring whose arcs leave it open has its first position repeated, and a ring that still has fewer than four positions is refused. Point and MultiPoint coordinates are transformed like arc positions but are not delta-encoded. Every member of the objects map becomes one Feature, its properties and id are carried across unchanged, and nested GeometryCollections stay nested. Positions are x, y (and optional further numbers) and may be projected or geographic, so no longitude or latitude range is enforced here, unlike the GeoJSON format's own recommendation. The bbox members are ignored, and so are any members the specification does not define as geometry. Everything runs in the browser with no storage, uploads or network access.</p>
+</div>
+</main>
+<script src="/assets/app.js"></script>
+<script>
+/* tjg-core:start */
+var TopoJsonCore = (function(){
+  "use strict";
+  var MAX_TEXT = 2000000;
+  var TYPES = { Point: 1, MultiPoint: 1, LineString: 1, MultiLineString: 1, Polygon: 1, MultiPolygon: 1, GeometryCollection: 1 };
+
+  function fail(message){ throw new Error(message); }
+  function isNumber(value){ return typeof value === "number" && isFinite(value); }
+  function isObject(value){ return !!value && typeof value === "object" && !Array.isArray(value); }
+
+  function formatNumber(value){
+    if (typeof value !== "number" || !isFinite(value)) return String(value);
+    if (value === 0) return "0";
+    return JSON.stringify(value);
+  }
+
+  function readPosition(position){
+    if (!Array.isArray(position) || position.length < 2 || !isNumber(position[0]) || !isNumber(position[1])){
+      fail("A position must hold at least two finite numbers.");
+    }
+    var out = [position[0], position[1]];
+    for (var i = 2; i < position.length; i += 1){
+      if (!isNumber(position[i])) fail("A position must hold at least two finite numbers.");
+      out.push(position[i]);
+    }
+    return out;
+  }
+
+  function readTransform(topology){
+    if (!Object.prototype.hasOwnProperty.call(topology, "transform") || topology.transform === null) return null;
+    var transform = topology.transform;
+    if (!isObject(transform) || !Array.isArray(transform.scale) || !Array.isArray(transform.translate) ||
+        transform.scale.length !== 2 || transform.translate.length !== 2 ||
+        !isNumber(transform.scale[0]) || !isNumber(transform.scale[1]) ||
+        !isNumber(transform.translate[0]) || !isNumber(transform.translate[1])){
+      fail("The transform needs two-element scale and translate arrays.");
+    }
+    return { scale: [transform.scale[0], transform.scale[1]], translate: [transform.translate[0], transform.translate[1]] };
+  }
+
+  function transformPosition(position, transform){
+    var out = readPosition(position);
+    if (!transform) return out;
+    if (Math.floor(out[0]) !== out[0] || Math.floor(out[1]) !== out[1]){
+      fail("A quantized topology needs integer positions.");
+    }
+    out[0] = out[0] * transform.scale[0] + transform.translate[0];
+    out[1] = out[1] * transform.scale[1] + transform.translate[1];
+    return out;
+  }
+
+  function decodeArcs(topology){
+    if (!Array.isArray(topology.arcs)) fail("The topology needs an arcs array.");
+    var transform = readTransform(topology);
+    var arcs = [];
+    for (var a = 0; a < topology.arcs.length; a += 1){
+      var arc = topology.arcs[a];
+      if (!Array.isArray(arc) || arc.length < 2) fail("Every arc needs at least two positions.");
+      var decoded = [];
+      var x = 0, y = 0;
+      for (var p = 0; p < arc.length; p += 1){
+        var position = readPosition(arc[p]);
+        var px = position[0], py = position[1];
+        if (transform){
+          x += px;
+          y += py;
+          px = x * transform.scale[0] + transform.translate[0];
+          py = y * transform.scale[1] + transform.translate[1];
+        }
+        var point = [px, py];
+        for (var extra = 2; extra < position.length; extra += 1) point.push(position[extra]);
+        decoded.push(point);
+      }
+      arcs.push(decoded);
+    }
+    return { arcs: arcs, transform: transform };
+  }
+
+  function arcIndex(index, count){
+    if (typeof index !== "number" || !isFinite(index) || Math.floor(index) !== index){
+      fail("An arc index must point at an arc in this topology.");
+    }
+    var resolved = index < 0 ? ~index : index;
+    if (resolved < 0 || resolved >= count) fail("An arc index must point at an arc in this topology.");
+    return { index: resolved, reverse: index < 0 };
+  }
+
+  function joinArcs(indexes, arcs, warnings){
+    if (!Array.isArray(indexes)) fail("A line or ring needs an arcs array.");
+    if (indexes.length === 0) fail("A line or ring needs at least one arc.");
+    var joined = [];
+    var gap = false;
+    for (var i = 0; i < indexes.length; i += 1){
+      var reference = arcIndex(indexes[i], arcs.length);
+      var points = [];
+      var source = arcs[reference.index];
+      for (var p = 0; p < source.length; p += 1) points.push(source[p].slice());
+      if (reference.reverse) points.reverse();
+      if (joined.length === 0){
+        joined = points;
+      } else {
+        var last = joined[joined.length - 1];
+        var first = points[0];
+        if (last[0] === first[0] && last[1] === first[1]){
+          for (var j = 1; j < points.length; j += 1) joined.push(points[j]);
+        } else {
+          gap = true;
+          for (var k = 0; k < points.length; k += 1) joined.push(points[k]);
+        }
+      }
+    }
+    if (gap) warnings.push("Two arcs in the same line or ring do not meet at a shared position, so both junction positions were kept.");
+    return joined;
+  }
+
+  function ringCoordinates(indexes, arcs, warnings){
+    var ring = joinArcs(indexes, arcs, warnings);
+    var first = ring[0];
+    var last = ring[ring.length - 1];
+    if (first[0] !== last[0] || first[1] !== last[1]){
+      ring.push(first.slice());
+      warnings.push("A polygon ring was not closed by its arcs, so its first position was repeated at the end.");
+    }
+    if (ring.length < 4) fail("A polygon ring needs at least four positions.");
+    return ring;
+  }
+
+  function geometryObject(geometry, arcs, warnings, stats){
+    if (!isObject(geometry)) fail("A geometry must be an object with a type.");
+    var type = geometry.type;
+    if (typeof type !== "string" || !Object.prototype.hasOwnProperty.call(TYPES, type)){
+      fail("The geometry type \"" + String(type) + "\" is not a TopoJSON type.");
+    }
+    if (Object.prototype.hasOwnProperty.call(geometry, "properties") &&
+        geometry.properties !== null && !isObject(geometry.properties)){
+      fail("The properties member must be a JSON object or null.");
+    }
+    var result;
+    if (type === "Point"){
+      result = { type: "Point", coordinates: transformPosition(geometry.coordinates, arcs.transform) };
+    } else if (type === "MultiPoint"){
+      if (!Array.isArray(geometry.coordinates)) fail("MultiPoint coordinates must be an array of positions.");
+      var points = [];
+      for (var m = 0; m < geometry.coordinates.length; m += 1) points.push(transformPosition(geometry.coordinates[m], arcs.transform));
+      result = { type: "MultiPoint", coordinates: points };
+    } else if (type === "LineString"){
+      result = { type: "LineString", coordinates: lineCoordinates(geometry.arcs, arcs.arcs, warnings) };
+    } else if (type === "MultiLineString"){
+      if (!Array.isArray(geometry.arcs)) fail("A MultiLineString needs an arcs array of line indexes.");
+      var lines = [];
+      for (var l = 0; l < geometry.arcs.length; l += 1) lines.push(lineCoordinates(geometry.arcs[l], arcs.arcs, warnings));
+      result = { type: "MultiLineString", coordinates: lines };
+    } else if (type === "Polygon"){
+      result = { type: "Polygon", coordinates: polygonCoordinates(geometry.arcs, arcs.arcs, warnings) };
+    } else if (type === "MultiPolygon"){
+      if (!Array.isArray(geometry.arcs)) fail("A MultiPolygon needs an arcs array of polygon indexes.");
+      var polygons = [];
+      for (var g = 0; g < geometry.arcs.length; g += 1) polygons.push(polygonCoordinates(geometry.arcs[g], arcs.arcs, warnings));
+      result = { type: "MultiPolygon", coordinates: polygons };
+    } else {
+      if (!Array.isArray(geometry.geometries)) fail("A GeometryCollection needs a geometries array.");
+      var members = [];
+      for (var n = 0; n < geometry.geometries.length; n += 1){
+        var member = geometry.geometries[n];
+        if (isObject(member) && Object.prototype.hasOwnProperty.call(member, "properties") && member.properties !== null){
+          var note = "A geometry inside a GeometryCollection carries its own properties, which a GeoJSON geometry cannot hold, so they were left out.";
+          if (warnings.indexOf(note) < 0) warnings.push(note);
+        }
+        members.push(geometryObject(member, arcs, warnings, stats));
+      }
+      return { type: "GeometryCollection", geometries: members };
+    }
+    stats.geometryCount += 1;
+    stats.coordinateCount += countPositions(result);
+    return result;
+  }
+
+  function countPositions(geometry){
+    if (geometry.type === "Point") return 1;
+    if (geometry.type === "MultiPoint") return geometry.coordinates.length;
+    if (geometry.type === "LineString") return geometry.coordinates.length;
+    if (geometry.type === "MultiLineString" || geometry.type === "Polygon"){
+      var total = 0;
+      for (var i = 0; i < geometry.coordinates.length; i += 1) total += geometry.coordinates[i].length;
+      return total;
+    }
+    if (geometry.type === "MultiPolygon"){
+      var sum = 0;
+      for (var p = 0; p < geometry.coordinates.length; p += 1){
+        for (var r = 0; r < geometry.coordinates[p].length; r += 1) sum += geometry.coordinates[p][r].length;
+      }
+      return sum;
+    }
+    return 0;
+  }
+
+  function lineCoordinates(indexes, arcs, warnings){
+    var line = joinArcs(indexes, arcs, warnings);
+    if (line.length < 2) fail("A joined line needs at least two positions.");
+    return line;
+  }
+
+  function polygonCoordinates(indexes, arcs, warnings){
+    if (!Array.isArray(indexes) || indexes.length === 0) fail("A polygon needs an arcs array of ring indexes.");
+    var rings = [];
+    for (var i = 0; i < indexes.length; i += 1) rings.push(ringCoordinates(indexes[i], arcs, warnings));
+    return rings;
+  }
+
+  function featureFrom(name, geometry, arcs, warnings, stats){
+    var body = geometryObject(geometry, arcs, warnings, stats);
+    var feature = { type: "Feature", properties: null, geometry: body };
+    if (Object.prototype.hasOwnProperty.call(geometry, "properties")) feature.properties = geometry.properties;
+    if (Object.prototype.hasOwnProperty.call(geometry, "id")){
+      if (!isNumber(geometry.id) && typeof geometry.id !== "string"){
+        fail("A geometry id must be a string or a finite number.");
+      }
+      feature.id = geometry.id;
+    }
+    return feature;
+  }
+
+  function topologyToGeoJson(topology, warnings){
+    if (!isObject(topology) || topology.type !== "Topology") fail("The root object must have type \"Topology\".");
+    if (!isObject(topology.objects)) fail("The topology needs an objects object.");
+    var arcs = decodeArcs(topology);
+    var names = Object.keys(topology.objects);
+    if (names.length === 0) warnings.push("The topology has no objects, so the output feature collection is empty.");
+    var stats = { geometryCount: 0, coordinateCount: 0 };
+    var features = [];
+    for (var i = 0; i < names.length; i += 1){
+      features.push(featureFrom(names[i], topology.objects[names[i]], arcs, warnings, stats));
+    }
+    return {
+      geojson: { type: "FeatureCollection", features: features },
+      featureCount: features.length,
+      geometryCount: stats.geometryCount,
+      coordinateCount: stats.coordinateCount,
+      arcCount: arcs.arcs.length,
+      quantized: arcs.transform !== null,
+      names: names
+    };
+  }
+
+  function solve(input){
+    var text = input && typeof input.text === "string" ? input.text : "";
+    if (text.length > MAX_TEXT) fail("The input is larger than 2 MB.");
+    if (text.trim() === "") fail("Paste a TopoJSON document first.");
+    var topology;
+    try {
+      topology = JSON.parse(text);
+    } catch (error){
+      fail("The input is not valid JSON.");
+    }
+    var warnings = [];
+    var result = topologyToGeoJson(topology, warnings);
+    return {
+      featureCount: result.featureCount,
+      geometryCount: result.geometryCount,
+      coordinateCount: result.coordinateCount,
+      arcCount: result.arcCount,
+      quantized: result.quantized,
+      objectNames: result.names,
+      warnings: warnings,
+      output: JSON.stringify(result.geojson, null, 2)
+    };
+  }
+
+  return {
+    MAX_TEXT: MAX_TEXT,
+    decodeArcs: decodeArcs,
+    formatNumber: formatNumber,
+    joinArcs: joinArcs,
+    solve: solve,
+    topologyToGeoJson: topologyToGeoJson,
+    transformPosition: transformPosition
+  };
+})();
+/* tjg-core:end */
+(function(){
+  "use strict";
+  var form = document.getElementById("convert-form");
+  var source = document.getElementById("source");
+  var output = document.getElementById("convert-out");
+  var errorBox = document.getElementById("convert-err");
+  var resultBox = null;
+
+  function row(label, value){
+    var line = document.createElement("div");
+    line.className = "row";
+    var key = document.createElement("span");
+    key.className = "k";
+    key.textContent = label;
+    var val = document.createElement("span");
+    val.className = "v";
+    val.textContent = value;
+    line.appendChild(key);
+    line.appendChild(val);
+    return line;
+  }
+
+  function clearResult(){
+    resultBox = null;
+    output.textContent = "";
+    var placeholder = document.createElement("p");
+    placeholder.className = "placeholder";
+    placeholder.textContent = "Paste a topology and press Convert to see the feature collection.";
+    output.appendChild(placeholder);
+  }
+
+  function show(result){
+    output.textContent = "";
+    var headline = document.createElement("p");
+    headline.className = "headline";
+    headline.textContent = result.featureCount === 1
+      ? "1 feature from " + result.objectNames.join(", ")
+      : result.featureCount + " features from " + result.objectNames.join(", ");
+    output.appendChild(headline);
+    output.appendChild(row("Features", String(result.featureCount)));
+    output.appendChild(row("Geometries", String(result.geometryCount)));
+    output.appendChild(row("Positions", String(result.coordinateCount)));
+    output.appendChild(row("Arcs", String(result.arcCount)));
+    output.appendChild(row("Quantized", result.quantized ? "yes, decoded" : "no"));
+
+    if (result.warnings.length){
+      var box = document.createElement("div");
+      box.className = "warn-box";
+      var title = document.createElement("h2");
+      title.textContent = "Warnings";
+      box.appendChild(title);
+      var list = document.createElement("ul");
+      result.warnings.forEach(function(message){
+        var item = document.createElement("li");
+        item.textContent = message;
+        list.appendChild(item);
+      });
+      box.appendChild(list);
+      output.appendChild(box);
+    }
+
+    var copyRow = document.createElement("div");
+    copyRow.className = "copy-row";
+    var copy = document.createElement("button");
+    copy.type = "button";
+    copy.textContent = "Copy GeoJSON";
+    var status = document.createElement("span");
+    status.setAttribute("role", "status");
+    copy.addEventListener("click", function(){
+      if (navigator.clipboard && navigator.clipboard.writeText){
+        navigator.clipboard.writeText(result.output).then(function(){
+          status.textContent = "Copied";
+        }, function(){
+          status.textContent = "Select the text below to copy it";
+        });
+      } else {
+        status.textContent = "Select the text below to copy it";
+      }
+    });
+    copyRow.appendChild(copy);
+    copyRow.appendChild(status);
+    output.appendChild(copyRow);
+
+    resultBox = document.createElement("textarea");
+    resultBox.id = "result";
+    resultBox.readOnly = true;
+    resultBox.spellcheck = false;
+    resultBox.setAttribute("aria-label", "GeoJSON output");
+    resultBox.value = result.output;
+    output.appendChild(resultBox);
+  }
+
+  form.addEventListener("submit", function(event){
+    event.preventDefault();
+    errorBox.textContent = "";
+    try {
+      show(TopoJsonCore.solve({ text: source.value }));
+    } catch (error){
+      clearResult();
+      errorBox.textContent = error.message;
+    }
+  });
+
+  document.getElementById("clear").addEventListener("click", function(){
+    source.value = "";
+    errorBox.textContent = "";
+    clearResult();
+    source.focus();
+  });
+
+  document.getElementById("example").addEventListener("click", function(){
+    source.value = JSON.stringify({
+      type: "Topology",
+      transform: { scale: [0.0005000500050005, 0.00010001000100010001], translate: [100, 0] },
+      objects: {
+        example: {
+          type: "GeometryCollection",
+          geometries: [
+            { type: "Point", properties: { prop0: "value0" }, coordinates: [4000, 5000] },
+            { type: "LineString", properties: { prop0: "value0", prop1: 0 }, arcs: [0] },
+            { type: "Polygon", properties: { prop0: "value0", prop1: { this: "that" } }, arcs: [[1]] }
+          ]
+        }
+      },
+      arcs: [
+        [[4000, 0], [1999, 9999], [2000, -9999], [2000, 9999]],
+        [[0, 0], [0, 9999], [2000, 0], [0, -9999], [-2000, 0]]
+      ]
+    }, null, 2);
+    errorBox.textContent = "";
+    clearResult();
+    source.focus();
+  });
+})();
+</script>
+</body>
+</html>
