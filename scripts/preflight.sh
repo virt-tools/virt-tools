@@ -541,6 +541,7 @@ node tests/centrifuge_rcf_rpm_converter.test.cjs
 node tests/jam_sugar_setting_calculator.test.cjs
 node tests/lacp_bond_capacity_planner.test.cjs
 node tests/tempo_marking_converter.test.cjs
+node tests/soprano_recorder_fingering_chart.test.cjs
 node tests/green_screen_size_planner.test.cjs
 node tests/moonrise_moonset_calculator.test.cjs
 node tests/sauna_heater_size_calculator.test.cjs
