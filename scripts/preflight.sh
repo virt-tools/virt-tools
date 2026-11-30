@@ -599,6 +599,7 @@ node tests/soil_shrinkage_limit_calculator.test.cjs
 node tests/superheterodyne_image_frequency.test.cjs
 node tests/netstring_encoder_decoder.test.cjs
 node tests/a_frame_tarp_calculator.test.cjs
+node tests/container_load_calculator.test.cjs
 
 python3 -m unittest discover -s tests -p 'test_*.py'
 

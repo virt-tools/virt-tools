@@ -277,8 +277,8 @@ for (const tag of ['audio', 'acoustics', 'room-acoustics', 'critical-distance', 
   'microphone-placement']) {
   assert.ok(record.tags.includes(tag), 'new tag present: ' + tag);
 }
-assert.equal(catalog.tools.length, 2596, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2335, 'public tools');
+assert.equal(catalog.tools.length, 2597, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2336, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Audio').length, 61, 'audio records');
 
 // ---- Page contract: shared assets, labelled controls, no storage or network.
