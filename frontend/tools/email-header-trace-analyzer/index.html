@@ -1,0 +1,558 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<script src="/assets/theme-init.js"></script>
+<title>Email Header Trace Analyzer &mdash; Virtual Tools</title>
+<meta name="description" content="Paste a raw message header to list every Received hop, its relay hosts, its UTC timestamp, the delay between hops and the total transit time, plus the SPF, DKIM and DMARC verdicts recorded in Authentication-Results.">
+<link rel="stylesheet" href="/assets/style.css">
+<style>
+[hidden]{display:none!important}
+label.f{font-size:13px;opacity:.85;display:block;margin-bottom:4px}
+.field{background:var(--bg,#14181f);border:1px solid var(--border,#2a2f3a);border-radius:8px;padding:10px;min-width:0}
+.field:focus-within{border-color:var(--accent,#6ea8fe);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent,#6ea8fe) 18%,transparent)}
+.field textarea{box-sizing:border-box;width:100%;max-width:none;min-width:0;background:transparent;color:var(--text,#e6e6e6);border:none;font:13.5px/1.55 ui-monospace,monospace;padding:2px 0;outline:none;resize:vertical;min-height:190px;white-space:pre-wrap;overflow-wrap:anywhere}
+.field textarea:focus{box-shadow:none}
+.field .unit{font-size:11px;color:var(--text-dim,#9aa3b2);margin-top:5px;line-height:1.45}
+.actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:12px 0 4px}
+.actions button{font:inherit;font-weight:600;padding:10px 20px;border-radius:8px;border:1px solid var(--border,#2a2f3a);background:var(--bg-elev,#171a21);color:var(--text,#e6e6e6);cursor:pointer;min-height:44px}
+.actions button.primary{background:var(--accent,#6ea8fe);border-color:var(--accent,#6ea8fe);color:var(--on-accent,#0b1017);padding:10px 24px}
+.actions button:hover{filter:brightness(1.08)}
+.actions button:focus-visible{outline:3px solid var(--accent,#6ea8fe);outline-offset:2px}
+.err{color:var(--bad,#f87171);font-size:13px;margin:6px 0;min-height:1.2em;line-height:1.4}
+.out{background:var(--bg-elev,#171a21);border:1px solid var(--border,#2a2f3a);border-radius:10px;padding:16px;margin:14px 0}
+.label{text-align:center;font-size:11px;letter-spacing:.09em;text-transform:uppercase;color:var(--text-dim,#9aa3b2)}
+.big{font-size:clamp(1.5rem,6vw,2.1rem);font-weight:800;text-align:center;padding:3px 0;overflow-wrap:anywhere}
+.sub{text-align:center;color:var(--text-dim,#9aa3b2);font-size:13px;margin:2px 0 12px;line-height:1.45}
+.rows{display:flex;flex-direction:column;gap:0;margin:10px 0 0}
+.row{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:7px 0;border-top:1px solid var(--border,#2a2f3a);font-size:13.5px}
+.row .k{color:var(--text-dim,#9aa3b2)}
+.row .v{font-family:ui-monospace,monospace;text-align:right;overflow-wrap:anywhere}
+h2.sec{font-size:13px;letter-spacing:.06em;text-transform:uppercase;color:var(--text-dim,#9aa3b2);margin:20px 0 2px;font-weight:700}
+.hop{border:1px solid var(--border,#2a2f3a);border-radius:9px;padding:10px 12px;margin:9px 0 0;background:var(--bg,#14181f)}
+.hop-head{display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap;margin-bottom:4px}
+.hop-n{font-weight:700;font-size:13.5px}
+.hop-gap{font-size:12.5px;color:var(--text-dim,#9aa3b2);font-family:ui-monospace,monospace}
+.hop-gap.neg{color:var(--warn,#a16207)}
+.hop dl{margin:0;display:flex;flex-direction:column;gap:3px}
+.hop dl div{display:flex;gap:10px;font-size:13px;line-height:1.45}
+.hop dt{color:var(--text-dim,#9aa3b2);min-width:52px;flex:none}
+.hop dd{margin:0;font-family:ui-monospace,monospace;overflow-wrap:anywhere}
+.hop .flag{font-family:inherit;font-size:12px;color:var(--warn,#a16207)}
+ul.warn-list{margin:8px 0 0;padding-left:20px;font-size:13px;line-height:1.5;color:var(--warn,#a16207)}
+ul.warn-list li{margin:3px 0}
+.auth-row .v.pass{color:var(--ok,#15803d)}
+.auth-row .v.fail{color:var(--bad,#f87171)}
+.note{font-size:.88rem;line-height:1.55;color:var(--text-dim,#9aa3b2);margin:16px 0 0}
+.muted{color:var(--text-dim,#9aa3b2);font-size:13px}
+@media (max-width:560px){
+  .actions button{flex:1 1 auto}
+  .row{flex-direction:column;align-items:flex-start;gap:2px}
+  .row .v{text-align:left}
+  .hop dl div{flex-direction:column;gap:0}
+}
+</style>
+</head>
+<body>
+<div id="site-header"></div>
+<main>
+<div class="tool-header">
+<h1>Email Header Trace Analyzer</h1>
+<p>Paste the raw headers of a message to see each Received hop, who relayed it to whom, when each hop stamped it and how long it held the message &mdash; with the SPF, DKIM and DMARC verdicts recorded in the header.</p>
+</div>
+<div class="panel">
+<label class="f" for="trace-input">Message headers</label>
+<div class="field">
+<textarea id="trace-input" spellcheck="false" autocomplete="off" aria-describedby="trace-help" placeholder="From: sender@example.com&#10;Received: from mx.example.net ...&#10;Authentication-Results: mx.example.net; spf=pass ..."></textarea>
+<div class="unit" id="trace-help">Copy everything above the first blank line. Header folding, comments in parentheses and named time zones are handled; the message body is ignored.</div>
+</div>
+<p class="err" id="err" role="alert" aria-live="polite"></p>
+<div class="actions">
+<button type="button" class="primary" id="analyze">Analyze</button>
+<button type="button" id="example">Load example</button>
+<button type="button" id="clear">Clear</button>
+</div>
+<div class="out" id="out" aria-live="polite" aria-atomic="true"></div>
+<p class="note">Received headers are written by mail servers and can be forged, truncated or added out of order, so a clean trace is evidence about the route, not proof that a message is genuine. Authentication-Results is meaningful only when the named server added it; this page reads the verdicts and never verifies a signature or looks up DNS. Timing gaps come from the clocks of different machines, and a negative gap usually means one of them is wrong. Header parsing follows RFC 5322 trace fields and RFC 8601 Authentication-Results. Everything is analyzed in your browser; nothing is sent or stored.</p>
+</div>
+</main>
+<script src="/assets/app.js"></script>
+<script>
+/* email-trace-core:start */
+var EmailTraceCore = (function(){
+  "use strict";
+  var MAX_HEADERS = 200;
+  var MONTHS = {jan:1,feb:2,mar:3,apr:4,may:5,jun:6,jul:7,aug:8,sep:9,oct:10,nov:11,dec:12};
+  // RFC 5322 section 4.3 obs-zone values, in minutes east of UTC.
+  var ZONES = {ut:0,gmt:0,utc:0,z:0,
+    est:-300,edt:-240,cst:-360,cdt:-300,mst:-420,mdt:-360,pst:-480,pdt:-420,
+    a:60,b:120,c:180,d:240,e:300,f:360,g:420,h:480,i:540,
+    k:600,l:660,m:720,
+    n:-60,o:-120,p:-180,q:-240,r:-300,s:-360,t:-420,u:-480,v:-540,w:-600,x:-660,y:-720};
+
+  function fail(message){
+    throw new Error(message);
+  }
+
+  function pad(value, width){
+    var text = String(value);
+    while (text.length < width) text = "0" + text;
+    return text;
+  }
+
+  function isLeapYear(year){
+    return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
+  }
+
+  function daysInMonth(year, month){
+    if (month === 2) return isLeapYear(year) ? 29 : 28;
+    return [31, 0, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
+  }
+
+  // Remove nested comments so a "(via ...)" remark cannot supply a host or a date.
+  function stripComments(text){
+    var source = String(text == null ? "" : text);
+    var previous;
+    do {
+      previous = source;
+      source = source.replace(/\([^()]*\)/g, " ");
+    } while (source !== previous);
+    return source;
+  }
+
+  function parseZone(text){
+    var raw = String(text == null ? "" : text).trim();
+    var numeric = /^([+-])(\d{2})(\d{2})$/.exec(raw);
+    if (numeric){
+      var hours = Number(numeric[2]), minutes = Number(numeric[3]);
+      if (hours > 23 || minutes > 59) return null;
+      var sign = numeric[1] === "-" ? -1 : 1;
+      return {offset: sign * (hours * 60 + minutes), unknown: raw === "-0000"};
+    }
+    var named = ZONES[raw.toLowerCase()];
+    if (named === undefined) return null;
+    return {offset: named, unknown: false};
+  }
+
+  function parseDate(text){
+    var raw = String(text == null ? "" : text).trim();
+    if (!raw) return {error: "no date"};
+    var cleaned = stripComments(raw).replace(/\s+/g, " ").trim();
+    var match = /([A-Za-z]{3},\s*)?(\d{1,2})\s+([A-Za-z]{3,9})\s+(\d{2,4})\s+(\d{1,2}):(\d{2})(?::(\d{2}))?\s+([+-]\d{4}|[A-Za-z]{1,5})/.exec(cleaned);
+    if (!match) return {error: "unreadable date"};
+    var month = MONTHS[match[3].slice(0, 3).toLowerCase()];
+    if (!month) return {error: "unknown month " + match[3]};
+    var yearText = match[4];
+    var year = Number(yearText);
+    // RFC 5322 section 4.3: two-digit years 00-49 are 2000-2049, 50-99 are 1950-1999,
+    // and a three-digit year is read as 1900 + the value.
+    if (yearText.length === 2) year += year < 50 ? 2000 : 1900;
+    else if (yearText.length === 3) year += 1900;
+    var day = Number(match[2]), hour = Number(match[5]), minute = Number(match[6]);
+    var second = match[7] == null ? 0 : Number(match[7]);
+    if (day < 1 || day > daysInMonth(year, month)) return {error: "day out of range"};
+    if (hour > 23) return {error: "hour out of range"};
+    if (minute > 59) return {error: "minute out of range"};
+    if (second > 60) return {error: "second out of range"};
+    var zone = parseZone(match[8]);
+    if (!zone) return {error: "unknown time zone " + match[8]};
+    var stamp = new Date(0);
+    stamp.setUTCFullYear(year, month - 1, day);
+    stamp.setUTCHours(hour, minute, Math.min(second, 59), 0);
+    var epoch = stamp.getTime() + (second === 60 ? 1000 : 0) - zone.offset * 60000;
+    return {epoch: epoch, offset: zone.offset, unknownZone: zone.unknown};
+  }
+
+  function formatUtc(epoch){
+    var date = new Date(epoch);
+    return pad(date.getUTCFullYear(), 4) + "-" + pad(date.getUTCMonth() + 1, 2) + "-" + pad(date.getUTCDate(), 2)
+      + " " + pad(date.getUTCHours(), 2) + ":" + pad(date.getUTCMinutes(), 2) + ":" + pad(date.getUTCSeconds(), 2) + " UTC";
+  }
+
+  function formatDuration(seconds){
+    var value = Math.round(Number(seconds));
+    var sign = value < 0 ? "-" : "";
+    var total = Math.abs(value);
+    var text;
+    if (total < 60) text = total + " s";
+    else if (total < 3600){
+      text = Math.floor(total / 60) + " m";
+      if (total % 60) text += " " + (total % 60) + " s";
+    } else if (total < 86400){
+      text = Math.floor(total / 3600) + " h";
+      if (Math.floor((total % 3600) / 60)) text += " " + Math.floor((total % 3600) / 60) + " m";
+    } else {
+      text = Math.floor(total / 86400) + " d";
+      if (Math.floor((total % 86400) / 3600)) text += " " + Math.floor((total % 86400) / 3600) + " h";
+    }
+    return sign + text;
+  }
+
+  // Unfold a header block: continuation lines start with a space or tab, and the
+  // block ends at the first blank line or the first line that is not a field.
+  function splitHeaders(text){
+    var lines = String(text == null ? "" : text).replace(/\r\n?/g, "\n").split("\n");
+    var fields = [];
+    var started = false;
+    for (var i = 0; i < lines.length; i += 1){
+      var line = lines[i];
+      if (line.trim() === ""){
+        if (started) break;
+        continue;
+      }
+      if (/^[ \t]/.test(line) && fields.length){
+        fields[fields.length - 1].value = (fields[fields.length - 1].value + " " + line.trim()).trim();
+        continue;
+      }
+      var match = /^([A-Za-z0-9!#$%&'*+\-.^_`|~]+):[ \t]?(.*)$/.exec(line);
+      if (!match) break;
+      fields.push({name: match[1], value: match[2].trim()});
+      started = true;
+    }
+    return fields;
+  }
+
+  function parseReceived(value){
+    var raw = String(value == null ? "" : value);
+    // The bracketed address lives inside a comment, so read it before comments go.
+    var ip = null;
+    var bracketed = /\bfrom\s+[^\s;]*\s*\(([^)]*)\)/i.exec(raw);
+    if (bracketed){
+      var address = /\b(\d{1,3}(?:\.\d{1,3}){3}|[0-9A-Fa-f]{0,4}(?::[0-9A-Fa-f]{0,4}){2,})\b/.exec(bracketed[1]);
+      if (address) ip = address[1];
+    }
+    // A comment can contain a semicolon, so the date separator is located after
+    // comments are removed rather than at the raw header's last semicolon.
+    var clean = stripComments(raw).replace(/\s+/g, " ").trim();
+    var semicolon = clean.lastIndexOf(";");
+    var head = semicolon > -1 ? clean.slice(0, semicolon) : clean;
+    var dateText = semicolon > -1 ? clean.slice(semicolon + 1).trim() : "";
+    var fromMatch = /\bfrom\s+([^\s;]+)/i.exec(head);
+    var byMatch = /\bby\s+([^\s;]+)/i.exec(head);
+    var withMatch = /\bwith\s+([A-Za-z0-9._+-]+)/i.exec(head);
+    return {
+      from: fromMatch ? fromMatch[1] : "",
+      by: byMatch ? byMatch[1] : "",
+      protocol: withMatch ? withMatch[1] : "",
+      ip: ip,
+      dateText: dateText
+    };
+  }
+
+  function parseAuthResults(values){
+    var out = [];
+    for (var i = 0; i < values.length; i += 1){
+      var parts = stripComments(values[i]).split(";");
+      var idPart = (parts.shift() || "").trim();
+      var authservId = idPart.replace(/\s+\d+\s*$/, "").trim();
+      var results = [];
+      for (var p = 0; p < parts.length; p += 1){
+        var match = /(?:^|\s)([a-z][a-z0-9-]*)\s*=\s*([A-Za-z]+)/i.exec(parts[p]);
+        if (match) results.push({method: match[1].toLowerCase(), result: match[2].toLowerCase()});
+      }
+      out.push({authservId: authservId, results: results});
+    }
+    return out;
+  }
+
+  function analyze(text){
+    var raw = String(text == null ? "" : text);
+    if (!raw.trim()) fail("Paste the message headers to analyze.");
+    if (raw.length > 200000) fail("That block is too large. Paste only the message header, not the body.");
+    var headers = splitHeaders(raw);
+    if (!headers.length){
+      fail("That text does not look like message headers. Paste the raw header block, one Field: value per line.");
+    }
+    var received = [];
+    var authHeaders = [];
+    for (var i = 0; i < headers.length; i += 1){
+      var name = headers[i].name.toLowerCase();
+      if (name === "received") received.push(headers[i].value);
+      else if (name === "authentication-results") authHeaders.push(headers[i].value);
+    }
+    if (!received.length){
+      fail("No Received header was found. Paste the complete header block, including the lines that begin with Received:.");
+    }
+    var warnings = [];
+    if (received.length > MAX_HEADERS) warnings.push("Only the first " + MAX_HEADERS + " Received headers were analyzed.");
+    var hops = [];
+    for (var h = 0; h < Math.min(received.length, MAX_HEADERS); h += 1){
+      var parsed = parseReceived(received[h]);
+      var date = parseDate(parsed.dateText);
+      var hop = {
+        index: h + 1,
+        from: parsed.from,
+        by: parsed.by,
+        protocol: parsed.protocol,
+        ip: parsed.ip,
+        dateText: parsed.dateText,
+        epoch: date.error ? null : date.epoch,
+        timestamp: date.error ? "" : formatUtc(date.epoch),
+        dateError: date.error || "",
+        unknownZone: !!date.unknownZone,
+        gapSeconds: null,
+        gapText: ""
+      };
+      if (date.error) warnings.push("Hop " + hop.index + "'s date could not be read (" + date.error + ").");
+      else if (date.unknownZone) warnings.push("Hop " + hop.index + " uses -0000, so the sending host's local zone is unknown; its stamp is read as UTC.");
+      hops.push(hop);
+    }
+    for (var g = 0; g < hops.length - 1; g += 1){
+      if (hops[g].epoch == null || hops[g + 1].epoch == null) continue;
+      hops[g].gapSeconds = Math.round((hops[g].epoch - hops[g + 1].epoch) / 1000);
+      hops[g].gapText = formatDuration(hops[g].gapSeconds);
+      if (hops[g].gapSeconds < 0){
+        warnings.push("Hop " + hops[g].index + " is stamped earlier than hop " + (hops[g + 1].index) + "; a negative gap usually means one clock is wrong.");
+      }
+    }
+    var top = null;
+    var bottom = null;
+    for (var n = 0; n < hops.length; n += 1){
+      if (hops[n].epoch == null) continue;
+      if (!top) top = hops[n];
+      bottom = hops[n];
+    }
+    var spanSeconds = null;
+    if (top && bottom && top.index !== bottom.index){
+      spanSeconds = Math.round((top.epoch - bottom.epoch) / 1000);
+      if (spanSeconds < 0){
+        warnings.push("The top stamp is earlier than the bottom stamp, so the span is negative; check the clocks on those relays.");
+      }
+    }
+    return {
+      headerCount: headers.length,
+      receivedCount: received.length,
+      hops: hops,
+      top: top ? {timestamp: top.timestamp, epoch: top.epoch} : null,
+      bottom: bottom ? {timestamp: bottom.timestamp, epoch: bottom.epoch} : null,
+      spanSeconds: spanSeconds,
+      spanText: spanSeconds == null ? "" : formatDuration(spanSeconds),
+      authResults: parseAuthResults(authHeaders),
+      warnings: warnings
+    };
+  }
+
+  return {
+    MAX_HEADERS: MAX_HEADERS,
+    ZONES: ZONES,
+    splitHeaders: splitHeaders,
+    parseDate: parseDate,
+    parseReceived: parseReceived,
+    parseAuthResults: parseAuthResults,
+    analyze: analyze,
+    formatUtc: formatUtc,
+    formatDuration: formatDuration,
+    daysInMonth: daysInMonth
+  };
+})();
+/* email-trace-core:end */
+(function(){
+  "use strict";
+  var C = EmailTraceCore;
+  var EXAMPLE = [
+    "Return-Path: <sender@example.com>",
+    "Received: from mx.example.net (mx.example.net [192.0.2.25]) by inbox.example.org (Postfix) with ESMTPS id 4A1B2C3D4E for <user@example.org>; Mon, 30 Nov 2026 03:13:07 +0000 (UTC)",
+    "Received: from mail.example.com (mail.example.com [192.0.2.10]) by mx.example.net (Postfix) with ESMTPS id 7F3A2; Mon, 30 Nov 2026 03:13:05 +0000 (UTC)",
+    "Received: from [127.0.0.1] by mail.example.com with ESMTPSA id 1A2B3C; Mon, 30 Nov 2026 03:12:58 +0000",
+    "Authentication-Results: mx.example.net; spf=pass smtp.mailfrom=example.com; dkim=pass header.d=example.com; dmarc=pass header.from=example.com",
+    "From: Sender <sender@example.com>",
+    "To: User <user@example.org>",
+    "Subject: Example trace",
+    "Date: Mon, 30 Nov 2026 03:12:55 +0000",
+    "Message-ID: <example-1@example.com>"
+  ].join("\n");
+
+  var els = {
+    input: document.getElementById("trace-input"),
+    analyze: document.getElementById("analyze"),
+    example: document.getElementById("example"),
+    clear: document.getElementById("clear"),
+    err: document.getElementById("err"),
+    out: document.getElementById("out")
+  };
+
+  function row(key, value, className){
+    var line = document.createElement("div");
+    line.className = "row" + (className ? " " + className : "");
+    var name = document.createElement("span");
+    name.className = "k";
+    name.textContent = key;
+    var figure = document.createElement("span");
+    figure.className = "v" + (className === "auth-row" && /^(pass|none)$/i.test(value.split(" ")[0]) ? " " + value.split(" ")[0].toLowerCase() : "");
+    figure.textContent = value;
+    line.appendChild(name);
+    line.appendChild(figure);
+    return line;
+  }
+
+  function section(title){
+    var heading = document.createElement("h2");
+    heading.className = "sec";
+    heading.textContent = title;
+    return heading;
+  }
+
+  function hopCard(hop){
+    var card = document.createElement("div");
+    card.className = "hop";
+    var head = document.createElement("div");
+    head.className = "hop-head";
+    var number = document.createElement("span");
+    number.className = "hop-n";
+    number.textContent = "Hop " + hop.index + (hop.by ? " \u2014 delivered to " + hop.by : "");
+    var gap = document.createElement("span");
+    gap.className = "hop-gap" + (hop.gapSeconds != null && hop.gapSeconds < 0 ? " neg" : "");
+    if (hop.gapSeconds != null) gap.textContent = hop.gapText + " since hop " + (hop.index + 1);
+    head.appendChild(number);
+    head.appendChild(gap);
+    card.appendChild(head);
+
+    var list = document.createElement("dl");
+    function line(key, value){
+      if (!value) return;
+      var wrap = document.createElement("div");
+      var term = document.createElement("dt");
+      term.textContent = key;
+      var detail = document.createElement("dd");
+      detail.textContent = value;
+      wrap.appendChild(term);
+      wrap.appendChild(detail);
+      list.appendChild(wrap);
+    }
+    line("from", hop.from);
+    line("by", hop.by);
+    line("with", hop.protocol);
+    line("IP", hop.ip);
+    if (hop.epoch != null) line("stamp", hop.timestamp);
+    else {
+      var flag = document.createElement("span");
+      flag.className = "flag";
+      flag.textContent = "date unreadable: " + (hop.dateText || "missing") + " (" + hop.dateError + ")";
+      var wrap = document.createElement("div");
+      var term = document.createElement("dt");
+      term.textContent = "stamp";
+      var detail = document.createElement("dd");
+      detail.appendChild(flag);
+      wrap.appendChild(term);
+      wrap.appendChild(detail);
+      list.appendChild(wrap);
+    }
+    card.appendChild(list);
+    return card;
+  }
+
+  function render(result){
+    els.out.textContent = "";
+    var label = document.createElement("div");
+    label.className = "label";
+    label.textContent = "Header span";
+    var big = document.createElement("div");
+    big.className = "big";
+    big.textContent = result.spanText || "\u2014";
+    var sub = document.createElement("div");
+    sub.className = "sub";
+    sub.textContent = result.receivedCount + (result.receivedCount === 1 ? " Received hop" : " Received hops")
+      + (result.bottom ? " \u00b7 bottom stamp " + result.bottom.timestamp : "");
+    els.out.appendChild(label);
+    els.out.appendChild(big);
+    els.out.appendChild(sub);
+
+    var rows = document.createElement("div");
+    rows.className = "rows";
+    rows.appendChild(row("Header fields", String(result.headerCount)));
+    rows.appendChild(row("Top stamp", result.top ? result.top.timestamp : "\u2014"));
+    rows.appendChild(row("Bottom stamp", result.bottom ? result.bottom.timestamp : "\u2014"));
+    rows.appendChild(row("Span", result.spanSeconds == null ? "\u2014" : result.spanText));
+    els.out.appendChild(rows);
+
+    els.out.appendChild(section("Authentication-Results"));
+    var auth = document.createElement("div");
+    auth.className = "rows";
+    var authCount = 0;
+    for (var a = 0; a < result.authResults.length; a += 1){
+      var header = result.authResults[a];
+      for (var r = 0; r < header.results.length; r += 1){
+        auth.appendChild(row(header.results[r].method.toUpperCase(), header.results[r].result + " \u00b7 " + header.authservId, "auth-row"));
+        authCount += 1;
+      }
+    }
+    if (!authCount){
+      var none = document.createElement("p");
+      none.className = "muted";
+      none.textContent = "No SPF, DKIM or DMARC result was found in the pasted headers.";
+      auth.appendChild(none);
+    }
+    els.out.appendChild(auth);
+
+    els.out.appendChild(section("Received hops"));
+    if (!result.hops.length){
+      var empty = document.createElement("p");
+      empty.className = "muted";
+      empty.textContent = "No hops to show.";
+      els.out.appendChild(empty);
+    }
+    for (var h = 0; h < result.hops.length; h += 1){
+      els.out.appendChild(hopCard(result.hops[h]));
+    }
+
+    if (result.warnings.length){
+      els.out.appendChild(section("Warnings"));
+      var list = document.createElement("ul");
+      list.className = "warn-list";
+      for (var w = 0; w < result.warnings.length; w += 1){
+        var item = document.createElement("li");
+        item.textContent = result.warnings[w];
+        list.appendChild(item);
+      }
+      els.out.appendChild(list);
+    }
+  }
+
+  function placeholder(message){
+    els.out.textContent = "";
+    var span = document.createElement("p");
+    span.className = "sub";
+    span.style.padding = "16px 0 4px";
+    span.textContent = message;
+    els.out.appendChild(span);
+  }
+
+  function run(){
+    var result;
+    try {
+      result = C.analyze(els.input.value);
+    } catch (error){
+      els.err.textContent = error.message;
+      placeholder("Paste a header block and choose Analyze to see its route.");
+      return;
+    }
+    els.err.textContent = "";
+    render(result);
+  }
+
+  els.analyze.addEventListener("click", run);
+  els.example.addEventListener("click", function(){
+    els.input.value = EXAMPLE;
+    els.err.textContent = "";
+    run();
+    els.input.focus();
+  });
+  els.clear.addEventListener("click", function(){
+    els.input.value = "";
+    els.err.textContent = "";
+    placeholder("Paste a header block and choose Analyze to see its route.");
+    els.input.focus();
+  });
+  els.input.addEventListener("keydown", function(event){
+    if (event.key === "Enter" && (event.ctrlKey || event.metaKey)){
+      event.preventDefault();
+      run();
+    }
+  });
+
+  placeholder("Paste a header block and choose Analyze to see its route.");
+})();
+</script>
+</body>
+</html>
