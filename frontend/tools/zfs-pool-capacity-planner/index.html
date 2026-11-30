@@ -1,0 +1,381 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="description" content="Plan a ZFS pool from its vdev layout: enter mirror, RAIDZ1, RAIDZ2, RAIDZ3 or single-disk vdevs, the number of vdevs, disks per vdev and disk size, and get raw capacity, parity overhead, the slop space reserve, usable space and fault tolerance. Runs locally in your browser.">
+<script src="/assets/theme-init.js"></script>
+<title>ZFS Pool Capacity Planner &mdash; virt.tools</title><link rel="stylesheet" href="/assets/style.css">
+<style>
+.zfs-shell{max-width:960px;margin:0 auto}.lead,.hint{color:var(--text-secondary,#8b949e)}
+.panel,.result{background:var(--surface,#161b22);border:1px solid var(--border,#30363d);border-radius:10px;padding:1rem;margin:1rem 0}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.7rem 1rem}
+.field{display:flex;flex-direction:column;gap:.3rem}.field[hidden]{display:none}
+.field label{font-size:.85rem;color:var(--text-secondary,#8b949e)}
+.field input,.field select{box-sizing:border-box;width:100%;background:var(--background,#0d1117);color:var(--text,#c9d1d9);border:1px solid var(--border,#30363d);border-radius:6px;padding:.55rem .6rem;font:inherit;font-size:1rem;min-height:44px}
+.actions{display:flex;flex-wrap:wrap;gap:.6rem;margin-top:1rem}
+button{border:1px solid var(--border,#30363d);border-radius:6px;background:var(--surface-raised,#21262d);color:var(--text,#c9d1d9);padding:.58rem .85rem;min-height:44px;font:inherit;font-size:1rem;cursor:pointer}
+.primary{border-color:var(--accent,#58a6ff);background:var(--accent-soft,#1e3a5f)}
+button:focus,input:focus,select:focus{outline:2px solid var(--accent,#58a6ff);outline-offset:2px}
+.status{min-height:1.4rem;margin:.6rem 0}.error{color:#f85149}
+#error[hidden]{display:none}
+.headline{display:flex;flex-wrap:wrap;align-items:baseline;gap:.3rem .7rem;margin:.1rem 0 .35rem}
+.headline .big{font:600 clamp(1.15rem,4.4vw,1.7rem)/1.3 ui-monospace,SFMono-Regular,Consolas,monospace;letter-spacing:.01em}
+.headline .unit{font-size:.95rem;color:var(--text-secondary,#8b949e)}
+.rows{margin:.7rem 0 0;display:grid;gap:.45rem}
+.row{display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:.8rem;align-items:baseline;border-bottom:1px solid var(--border,#30363d);padding:.38rem 0}
+.row dt{font-weight:600;min-width:13rem}.row dd{margin:0;display:flex;flex-wrap:wrap;gap:.2rem .8rem;align-items:baseline;min-width:0}
+.row .value{font:600 .95rem ui-monospace,SFMono-Regular,Consolas,monospace;word-break:break-word}
+.row .meaning{font-size:.85rem;color:var(--text-secondary,#8b949e)}
+ul{margin:.5rem 0 0;padding-left:1.2rem}
+.explain li,.limits li,.warnings li{margin:.2rem 0}
+.warnings{color:#d29922}
+.warnings:empty{display:none}
+.mono{font-family:ui-monospace,SFMono-Regular,Consolas,monospace}
+@media(max-width:760px){.actions>*{flex:1 1 10rem}.panel,.result{padding:.85rem}}
+@media(max-width:520px){.grid{grid-template-columns:1fr}.row{grid-template-columns:1fr}.row dt{min-width:0}}
+</style></head>
+<body><div id="site-header"></div><main class="tool-container"><div class="zfs-shell">
+<h1>ZFS Pool Capacity Planner</h1>
+<p class="lead">A ZFS pool's usable space is not the sum of its disks. Every <b>vdev</b> spends disks on parity or on a mirror copy, and ZFS then holds back a <b>slop reserve</b> it will not let ordinary writes consume. Enter the layout and the disk size to see raw capacity, the redundancy overhead, the slop reserve, the space you can actually fill, and what the pool survives. Everything is computed in your browser; nothing is uploaded, stored or sent anywhere.</p>
+
+<form id="zfs-form" novalidate>
+<section class="panel" aria-labelledby="input-title">
+<h2 id="input-title">Pool layout</h2>
+<div class="grid">
+<div class="field">
+<label for="in-vdev">Vdev type</label>
+<select id="in-vdev">
+<option value="raidz2" selected>RAIDZ2 (2 parity disks per vdev)</option>
+<option value="raidz1">RAIDZ1 (1 parity disk per vdev)</option>
+<option value="raidz3">RAIDZ3 (3 parity disks per vdev)</option>
+<option value="mirror">Mirror (every disk a full copy)</option>
+<option value="stripe">Single-disk vdev</option>
+</select>
+</div>
+<div class="field">
+<label for="in-unit">Disk capacity unit</label>
+<select id="in-unit">
+<option value="tb" selected>TB (10¹² bytes, the drive label)</option>
+<option value="tib">TiB (2⁴⁰ bytes, what zpool reports)</option>
+<option value="gb">GB (10⁹ bytes)</option>
+<option value="gib">GiB (2³⁰ bytes)</option>
+</select>
+</div>
+<div class="field">
+<label for="in-vdevs">Vdevs in the pool</label>
+<input id="in-vdevs" type="text" inputmode="numeric" value="1" autocomplete="off" spellcheck="false">
+</div>
+<div class="field">
+<label for="in-disks">Disks per vdev</label>
+<input id="in-disks" type="text" inputmode="numeric" value="6" autocomplete="off" spellcheck="false">
+</div>
+<div class="field">
+<label for="in-size">Capacity of one disk</label>
+<input id="in-size" type="text" inputmode="decimal" value="8" autocomplete="off" spellcheck="false">
+</div>
+</div>
+<p class="hint" id="range-note">Accepted ranges: 1 to 32 vdevs, 1 to 16 disks per vdev, and a disk capacity of 1 GiB to 200 TiB, entered in whichever unit you pick. A decimal comma works as well as a point.</p>
+
+<div class="actions">
+<button id="calculate" class="primary" type="submit">Calculate usable capacity</button>
+<button id="example" type="button">Load example</button>
+<button id="reset" type="button">Reset</button>
+</div>
+</section>
+</form>
+
+<section class="result" aria-labelledby="result-title">
+<h2 id="result-title">Result</h2>
+<p id="status" class="status" role="status" aria-live="polite"></p>
+<p id="error" class="status error" role="alert" hidden></p>
+<div class="headline">
+<span id="out-main" class="big">not computed</span><span id="out-unit" class="unit"></span>
+</div>
+<dl class="rows">
+<div class="row"><dt>Usable after slop reserve</dt><dd><span id="out-usable" class="value">not computed</span><span id="out-usable-note" class="meaning"></span></dd></div>
+<div class="row"><dt>Raw pool capacity</dt><dd><span id="out-raw" class="value">not computed</span><span id="out-raw-note" class="meaning"></span></dd></div>
+<div class="row"><dt>Parity or mirror overhead</dt><dd><span id="out-overhead" class="value">not computed</span><span id="out-overhead-note" class="meaning"></span></dd></div>
+<div class="row"><dt>Usable before reserves</dt><dd><span id="out-preslop" class="value">not computed</span><span id="out-preslop-note" class="meaning"></span></dd></div>
+<div class="row"><dt>Slop space reserve</dt><dd><span id="out-slop" class="value">not computed</span><span id="out-slop-note" class="meaning"></span></dd></div>
+<div class="row"><dt>Space efficiency</dt><dd><span id="out-eff" class="value">not computed</span><span id="out-eff-note" class="meaning"></span></dd></div>
+<div class="row"><dt>Per-vdev usable space</dt><dd><span id="out-pervdev" class="value">not computed</span><span id="out-pervdev-note" class="meaning"></span></dd></div>
+<div class="row"><dt>Disks in the pool</dt><dd><span id="out-disks" class="value">not computed</span><span id="out-disks-note" class="meaning"></span></dd></div>
+<div class="row"><dt>Fault tolerance</dt><dd><span id="out-tolerance" class="value">not computed</span><span id="out-tolerance-note" class="meaning"></span></dd></div>
+</dl>
+<h3>How this is computed</h3>
+<ul id="explanation" class="explain"><li>Enter the layout and press the button to see the steps.</li></ul>
+<h3>Layout notes</h3>
+<ul id="warnings" class="warnings"></ul>
+<h3>What this does not do</h3>
+<ul class="limits">
+<li>It does not measure a pool. It plans one from the layout you type; run <span class="mono">zpool list</span> on the machine for the real figures, which include the effect of the block sizes actually written.</li>
+<li>RAIDZ stores data in variable-width striping with padding, so its real efficiency depends on the record size and the sector size (ashift). A record smaller than the sector size wastes as much as a mirror; this page reports the parity ratio only and says nothing about padding.</li>
+<li>It does not model special, dedup, log or cache vdevs, dRAID, copies=2 datasets, snapshots, reservations, quotas, ZFS metadata beyond the slop reserve, or any compression or deduplication ratio.</li>
+<li>Decimal terabytes and binary tebibytes differ by about 10 percent. Drives are sold in TB and zpool reports TiB; both are shown so the two are not confused.</li>
+</ul>
+</section>
+</div></main><script src="/assets/tools.js"></script><script src="/assets/app.js"></script>
+<script>
+/* zfs-pool-core:start */
+const ZFSPoolCore=(()=>{'use strict';
+const TIB=1099511627776;
+const TB=1000000000000;
+const MIB=1/1048576;
+const GIB=1/1024;
+const SLOP_DIVISOR=32;
+const SLOP_MIN=MIB*128;
+const SLOP_MAX=GIB*128;
+const UNITS={
+  tb:{id:'tb',label:'TB',name:'terabyte (10¹² bytes)',toTiB:value=>value*TB/TIB,fromTiB:value=>value*TIB/TB},
+  tib:{id:'tib',label:'TiB',name:'tebibyte (2⁴⁰ bytes)',toTiB:value=>value,fromTiB:value=>value},
+  gb:{id:'gb',label:'GB',name:'gigabyte (10⁹ bytes)',toTiB:value=>value*1e9/TIB,fromTiB:value=>value*TIB/1e9},
+  gib:{id:'gib',label:'GiB',name:'gibibyte (2³⁰ bytes)',toTiB:value=>value/1024,fromTiB:value=>value*1024}
+};
+const LAYOUTS={
+  stripe:{id:'stripe',label:'single-disk vdev',parity:0,fixedDisks:1},
+  mirror:{id:'mirror',label:'mirror vdev',parity:null,minDisks:2},
+  raidz1:{id:'raidz1',label:'RAIDZ1 vdev',parity:1},
+  raidz2:{id:'raidz2',label:'RAIDZ2 vdev',parity:2},
+  raidz3:{id:'raidz3',label:'RAIDZ3 vdev',parity:3}
+};
+const LIMITS={vdevs:{min:1,max:32,label:'number of vdevs'},disks:{min:1,max:16,label:'disks per vdev'},size:{min:0.0009765625,max:200,label:'disk capacity'}};
+const DEFAULTS={vdev:'raidz2',vdevs:'1',disks:'6',size:'8',unit:'tb'};
+function clip(text){return text.length>16?text.slice(0,16)+'...':text;}
+function fmt(value,digits){
+  const fixed=Number(value).toFixed(digits);
+  return fixed.replace(/\.0+$/,'').replace(/(\.\d*?)0+$/,'$1');
+}
+function parseNumber(raw,label,unitText){
+  const text=String(raw===undefined||raw===null?'':raw).trim().replace(',','.');
+  if(text==='')throw Error(unitText?'Enter a '+label+' in '+unitText+'.':'Enter a '+label+'.');
+  if(!/^[+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(text))throw Error('The '+label+' must be a number; got "'+clip(text)+'".');
+  const value=Number(text);
+  if(!Number.isFinite(value))throw Error('The '+label+' must be a number; got "'+clip(text)+'".');
+  return value;
+}
+function parseCount(raw,label){
+  const value=parseNumber(raw,label,'');
+  if(!Number.isInteger(value))throw Error('The '+label+' must be a whole number; got '+fmt(value,4)+'.');
+  return value;
+}
+function readLayout(raw){
+  const layout=LAYOUTS[String(raw||'')];
+  if(!layout)throw Error('Choose mirror, RAIDZ1, RAIDZ2, RAIDZ3 or single-disk vdevs.');
+  return layout;
+}
+function readVdevs(raw){
+  const value=parseCount(raw,LIMITS.vdevs.label);
+  if(value<LIMITS.vdevs.min||value>LIMITS.vdevs.max)throw Error('The number of vdevs must be between 1 and 32; got '+value+'.');
+  return value;
+}
+function readDisks(raw,layout){
+  const value=parseCount(raw,LIMITS.disks.label);
+  if(value<1||value>LIMITS.disks.max)throw Error('Disks per vdev must be between 1 and 16; got '+value+'.');
+  if(layout.fixedDisks&&value!==layout.fixedDisks)throw Error('A single-disk vdev holds exactly one disk; set disks per vdev to 1 or pick another layout.');
+  if(layout.id==='mirror'&&value<layout.minDisks)throw Error('A mirror needs at least 2 disks per vdev; got '+value+'.');
+  if(layout.parity!==null&&layout.parity>0){
+    const need=layout.parity+1;
+    if(value<need)throw Error('A '+layout.id.toUpperCase()+' vdev needs at least '+need+' disks (one more than its '+layout.parity+' parity '+(layout.parity===1?'disk':'disks')+'); got '+value+'.');
+  }
+  return value;
+}
+function readSize(raw,unit){
+  const value=parseNumber(raw,LIMITS.size.label,unit.label);
+  const tib=unit.toTiB(value);
+  if(tib<LIMITS.size.min-1e-12||tib>LIMITS.size.max+1e-12)throw Error('The disk capacity must be between 1 GiB (0.000977 TiB) and 200 TiB (220 TB); got '+fmt(value,4)+' '+unit.label+'.');
+  return{tib,entered:value};
+}
+function dataDisksOf(layout,disks){
+  if(layout.id==='stripe')return disks;
+  if(layout.id==='mirror')return 1;
+  return disks-layout.parity;
+}
+function toleranceOf(layout,disks){
+  if(layout.id==='stripe')return 0;
+  if(layout.id==='mirror')return disks-1;
+  return layout.parity;
+}
+function slopOf(preSlopTiB){
+  const computed=preSlopTiB/SLOP_DIVISOR;
+  const clamped=Math.min(Math.max(computed,SLOP_MIN),SLOP_MAX);
+  return{computed,clamped,actual:Math.min(clamped,preSlopTiB/2)};
+}
+function sizeText(tib){
+  const gib=tib*1024;
+  return gib<1?fmt(tib*1048576,0)+' MiB':fmt(gib,1)+' GiB';
+}
+function calculate(raw){
+  const state=Object.assign({},DEFAULTS,raw||{});
+  const layout=readLayout(state.vdev);
+  const unit=UNITS[String(state.unit||'tb')];
+  if(!unit)throw Error('Choose TB, TiB, GB or GiB for the disk capacity.');
+  const vdevs=readVdevs(state.vdevs);
+  const disks=readDisks(state.disks,layout);
+  const size=readSize(state.size,unit);
+  const dataDisks=dataDisksOf(layout,disks);
+  const tolerance=toleranceOf(layout,disks);
+  const perVdevRaw=disks*size.tib;
+  const perVdevUsable=dataDisks*size.tib;
+  const rawTiB=vdevs*perVdevRaw;
+  const preSlopTiB=vdevs*perVdevUsable;
+  const overheadTiB=rawTiB-preSlopTiB;
+  const slop=slopOf(preSlopTiB);
+  const usableTiB=preSlopTiB-slop.actual;
+  const efficiencyPercent=usableTiB/rawTiB*100;
+  const overheadPercent=overheadTiB/rawTiB*100;
+  const disksTotal=vdevs*disks;
+  const warnings=[];
+  if(layout.parity!==null&&layout.parity>0&&(disks<3||disks>9))warnings.push('RAIDZ is usually set up with 3 to 9 disks per vdev for read and write performance; this vdev has '+disks+'.');
+  if(layout.id==='mirror'&&disks>3)warnings.push('A '+disks+'-way mirror keeps '+fmt(disks-1,0)+' extra copies of every block; check that the redundancy is worth the space.');
+  if(layout.id==='stripe')warnings.push('Single-disk vdevs have no redundancy: losing one disk loses the pool.');
+  if(vdevs>1&&tolerance>0)warnings.push('Each of the '+vdevs+' vdevs can lose '+tolerance+' '+plural(tolerance,'disk')+', but the pool is lost if any one vdev loses more, so the failures are not pooled into a larger tolerance.');
+  let slopNote;
+  if(slop.computed>SLOP_MAX)slopNote='1/32 of the pool would be '+fmt(slop.computed*1024,0)+' GiB, so the 128 GiB cap applies';
+  else if(slop.computed<SLOP_MIN)slopNote='1/32 of the pool is below the 128 MiB floor, so the floor applies';
+  else slopNote='1/32 of the pool, which is the default reserve';
+  if(slop.actual<slop.clamped)slopNote+='; cut to half the pool because the pool is small';
+  const steps=[
+    'One '+layout.label+' with '+disks+' '+plural(disks,'disk')+' of '+fmt(size.entered,4)+' '+unit.label+' holds '+fmt(size.tib,3)+' TiB per disk, so its raw capacity is '+disks+' × '+fmt(size.tib,3)+' = '+fmt(perVdevRaw,3)+' TiB.',
+    layout.id==='stripe'
+      ?'A single-disk vdev spends nothing on parity, so all '+fmt(perVdevRaw,3)+' TiB is usable.'
+      :layout.id==='mirror'
+        ?'A mirror keeps '+disks+' identical copies, so the vdev holds one disk worth, '+fmt(perVdevUsable,3)+' TiB, and wastes '+fmt(perVdevRaw-perVdevUsable,3)+' TiB.'
+        :'A '+layout.id.toUpperCase()+' vdev writes '+layout.parity+' parity '+plural(layout.parity,'block')+' alongside '+(disks-layout.parity)+' data '+plural(disks-layout.parity,'block')+', so it holds '+(disks-layout.parity)+' × '+fmt(size.tib,3)+' = '+fmt(perVdevUsable,3)+' TiB.',
+    'Multiply by '+vdevs+' '+plural(vdevs,'vdev')+': raw '+fmt(rawTiB,3)+' TiB, usable before reserves '+fmt(preSlopTiB,3)+' TiB.',
+    'The slop reserve is '+fmt(slop.actual,4)+' TiB ('+sizeText(slop.actual)+'): '+slopNote+'.',
+    fmt(preSlopTiB,3)+' − '+fmt(slop.actual,4)+' = '+fmt(usableTiB,3)+' TiB usable, which is '+fmt(efficiencyPercent,1)+'% of the raw capacity.'
+  ];
+  const redundancy=layout.id==='mirror'?'after mirror copies and the slop reserve':'after parity and the slop reserve';
+  const summary=layout.id==='stripe'
+    ?disksTotal+' '+plural(disksTotal,'disk')+' in '+vdevs+' '+plural(vdevs,'striped vdev')+' ('+fmt(rawTiB,3)+' TiB raw) give '+fmt(usableTiB,3)+' TiB of usable space after the slop reserve, with no redundancy.'
+    :disksTotal+' '+plural(disksTotal,'disk')+' in '+vdevs+' '+plural(vdevs,layout.label)+' ('+fmt(rawTiB,3)+' TiB raw) give '+fmt(usableTiB,3)+' TiB usable '+redundancy+'; each vdev survives '+tolerance+' '+plural(tolerance,'disk failure')+'.';
+  return{
+    layout:layout.id,layoutLabel:layout.label,unit:unit.id,unitLabel:unit.label,
+    vdevCount:vdevs,disksPerVdev:disks,dataDisks,disksTotal,tolerance,
+    sizeTiB:size.tib,sizeEntered:size.entered,
+    perVdevRawTiB:perVdevRaw,perVdevUsableTiB:perVdevUsable,
+    rawTiB,preSlopTiB,overheadTiB,slopComputedTiB:slop.computed,slopTiB:slop.actual,usableTiB,
+    overheadPercent,efficiencyPercent,
+    usableText:fmt(usableTiB,3),usableTbText:fmt(usableTiB*TIB/TB,3),
+    rawText:fmt(rawTiB,3),rawTbText:fmt(rawTiB*TIB/TB,3),
+    overheadText:fmt(overheadTiB,3),overheadTbText:fmt(overheadTiB*TIB/TB,3),
+    preSlopText:fmt(preSlopTiB,3),preSlopTbText:fmt(preSlopTiB*TIB/TB,3),
+    slopText:sizeText(slop.actual),slopTiBText:fmt(slop.actual,4),
+    efficiencyText:fmt(efficiencyPercent,1),overheadPercentText:fmt(overheadPercent,1),
+    perVdevText:fmt(perVdevUsable,3),
+    headline:fmt(usableTiB,3)+' TiB',summary,explanation:steps,warnings
+  };
+}
+function plural(count,word){
+  if(count===1)return word;
+  if(/y$/.test(word))return word.replace(/y$/,'ies');
+  return word+'s';
+}
+return{UNITS,LAYOUTS,LIMITS,DEFAULTS,SLOP_MIN,SLOP_MAX,parseNumber,parseCount,fmt,sizeText,slopOf,calculate};
+})();
+/* zfs-pool-core:end */
+(()=>{'use strict';
+const $=id=>document.getElementById(id);
+const FIELDS={vdev:'in-vdev',unit:'in-unit',vdevs:'in-vdevs',disks:'in-disks',size:'in-size'};
+const EXAMPLES={
+  raidz2:{vdev:'raidz2',vdevs:'1',disks:'6',size:'8',unit:'tb'},
+  mirror:{vdev:'mirror',vdevs:'2',disks:'2',size:'12',unit:'tb'},
+  raidz1:{vdev:'raidz1',vdevs:'2',disks:'4',size:'4',unit:'tib'},
+  stripe:{vdev:'stripe',vdevs:'1',disks:'1',size:'500',unit:'gib'}
+};
+const DISK_HINTS={raidz1:'A RAIDZ1 vdev takes at least 2 disks (one data, one parity); 3 or more is usual.',raidz2:'A RAIDZ2 vdev takes at least 3 disks (one data, two parity); 4 to 10 is usual.',raidz3:'A RAIDZ3 vdev takes at least 4 disks (one data, three parity).',mirror:'A mirror vdev takes at least 2 disks; every disk is a full copy.',stripe:'A single-disk vdev holds exactly one disk and no redundancy.'};
+function setStatus(message){$('status').textContent=message;}
+function setError(message){
+  const node=$('error');
+  if(message){node.textContent=message;node.hidden=false;return;}
+  node.textContent='';node.hidden=true;
+}
+function readForm(){const state={};for(const key in FIELDS)state[key]=$(FIELDS[key]).value;return state;}
+function syncLayout(){
+  const vdev=$('in-vdev').value;
+  $('range-note').textContent=DISK_HINTS[vdev]+' Accepted ranges: 1 to 32 vdevs, 1 to 16 disks per vdev, and a disk capacity of 1 GiB to 200 TiB. A decimal comma works as well as a point.';
+  if(vdev==='stripe')$('in-disks').value='1';
+  else if(vdev==='mirror'&&Number($('in-disks').value)<2)$('in-disks').value='2';
+  else if(vdev==='raidz1'&&Number($('in-disks').value)<2)$('in-disks').value='3';
+  else if(vdev==='raidz2'&&Number($('in-disks').value)<3)$('in-disks').value='4';
+  else if(vdev==='raidz3'&&Number($('in-disks').value)<4)$('in-disks').value='5';
+}
+function clearResult(){
+  for(const id of ['out-main','out-usable','out-raw','out-overhead','out-preslop','out-slop','out-eff','out-pervdev','out-disks','out-tolerance'])$(id).textContent='not computed';
+  $('out-unit').textContent='';
+  for(const id of ['out-usable-note','out-raw-note','out-overhead-note','out-preslop-note','out-slop-note','out-eff-note','out-pervdev-note','out-disks-note','out-tolerance-note'])$(id).textContent='';
+  $('explanation').textContent='';
+  const li=document.createElement('li');
+  li.textContent='Enter the layout and press the button to see the steps.';
+  $('explanation').appendChild(li);
+  $('warnings').textContent='';
+}
+function show(result){
+  $('out-main').textContent=result.usableText;
+  $('out-unit').textContent='TiB usable';
+  $('out-usable').textContent=result.usableText+' TiB';
+  $('out-usable-note').textContent='= '+result.usableTbText+' TB decimal, after parity and the slop reserve';
+  $('out-raw').textContent=result.rawText+' TiB';
+  $('out-raw-note').textContent='= '+result.rawTbText+' TB decimal, before any redundancy';
+  $('out-overhead').textContent=result.overheadText+' TiB';
+  $('out-overhead-note').textContent='= '+result.overheadPercentText+'% of raw, '+(result.layout==='mirror'?'mirror copies':result.layout==='stripe'?'no parity':'parity disks');
+  $('out-preslop').textContent=result.preSlopText+' TiB';
+  $('out-preslop-note').textContent='= '+result.preSlopTbText+' TB decimal, before the slop reserve';
+  $('out-slop').textContent=result.slopText;
+  $('out-slop-note').textContent='= '+result.slopTiBText+' TiB held back from ordinary writes';
+  $('out-eff').textContent=result.efficiencyText+'%';
+  $('out-eff-note').textContent='usable after slop ÷ raw capacity';
+  $('out-pervdev').textContent=result.perVdevText+' TiB';
+  $('out-pervdev-note').textContent='before the slop reserve, for one of '+result.vdevCount+' '+plural(result.vdevCount,'vdev');
+  $('out-disks').textContent=String(result.disksTotal);
+  $('out-disks-note').textContent='= '+result.vdevCount+' × '+result.disksPerVdev+' disks, '+result.dataDisks+' data '+(result.dataDisks===1?'disk':'disks')+' per vdev';
+  $('out-tolerance').textContent=result.tolerance===0?'none':result.tolerance+' '+(result.tolerance===1?'disk':'disks')+' per vdev';
+  $('out-tolerance-note').textContent=result.tolerance===0?'no redundancy: one failed disk loses the pool':'the pool is lost if any vdev loses more';
+  $('explanation').textContent='';
+  for(const step of result.explanation){
+    const li=document.createElement('li');
+    li.textContent=step;
+    $('explanation').appendChild(li);
+  }
+  $('warnings').textContent='';
+  for(const warning of result.warnings){
+    const li=document.createElement('li');
+    li.textContent=warning;
+    $('warnings').appendChild(li);
+  }
+  setStatus(result.summary);
+}
+function plural(count,word){
+  if(count===1)return word;
+  if(/y$/.test(word))return word.replace(/y$/,'ies');
+  return word+'s';
+}
+$('zfs-form').addEventListener('submit',event=>{
+  event.preventDefault();
+  try{
+    const result=ZFSPoolCore.calculate(readForm());
+    setError('');
+    show(result);
+  }catch(error){
+    clearResult();
+    setStatus('');
+    setError(error.message);
+  }
+});
+$('in-vdev').addEventListener('change',()=>{syncLayout();clearResult();setError('');setStatus('');});
+$('in-unit').addEventListener('change',()=>{clearResult();setError('');setStatus('');});
+$('example').addEventListener('click',()=>{
+  const example=EXAMPLES[$('in-vdev').value]||EXAMPLES.raidz2;
+  for(const key in FIELDS)$(FIELDS[key]).value=String(example[key]);
+  syncLayout();clearResult();setError('');setStatus('');
+});
+$('reset').addEventListener('click',()=>{
+  const defaults=ZFSPoolCore.DEFAULTS;
+  for(const key in FIELDS)$(FIELDS[key]).value=String(defaults[key]);
+  syncLayout();clearResult();setError('');setStatus('');
+});
+syncLayout();
+})();
+</script>
+</body>
+</html>
