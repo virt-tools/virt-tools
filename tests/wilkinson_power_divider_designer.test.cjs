@@ -41,9 +41,9 @@ assert.equal(record.testCases.length, 19);
 assert.equal(record.testCases.filter((t) => t.kind === 'golden').length, 5);
 assert.equal(record.testCases.filter((t) => t.kind === 'boundary').length, 6);
 assert.equal(record.testCases.filter((t) => t.kind === 'validation').length, 8);
-assert.equal(catalog.tools.length, 2593, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2332, 'public tools');
-assert.equal(catalog.tools.filter((tool) => tool.category === 'Communications Engineering').length, 60,
+assert.equal(catalog.tools.length, 2594, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2333, 'public tools');
+assert.equal(catalog.tools.filter((tool) => tool.category === 'Communications Engineering').length, 61,
   'Communications Engineering count');
 // No other record claims this slug, name, alias or distinctive tag.
 for (const other of catalog.tools) {
