@@ -591,6 +591,7 @@ node tests/merv_rating_explainer.test.cjs
 node tests/carlson_trophic_state_index.test.cjs
 node tests/equal_loudness_contour.test.cjs
 node tests/tmpfs_mount_planner.test.cjs
+node tests/multipart_form_data_builder.test.cjs
 
 python3 -m unittest discover -s tests -p 'test_*.py'
 
