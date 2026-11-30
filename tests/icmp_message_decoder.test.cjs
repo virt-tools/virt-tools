@@ -361,9 +361,9 @@ for (const alias of record.aliases) {
 }
 
 // ---- Counts and the page contract.
-assert.equal(catalog.tools.length, 2589, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2328, 'public tools');
-assert.equal(catalog.tools.filter((tool) => tool.category === 'Networking').length, 60, 'Networking count');
+assert.equal(catalog.tools.length, 2590, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2329, 'public tools');
+assert.equal(catalog.tools.filter((tool) => tool.category === 'Networking').length, 61, 'Networking count');
 assert.equal(new Set(catalog.tools.map((tool) => tool.slug)).size, catalog.tools.length, 'slugs are unique');
 
 assert.match(html, /<h1>ICMP Message Decoder<\/h1>/);

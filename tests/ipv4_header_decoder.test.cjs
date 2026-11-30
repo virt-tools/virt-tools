@@ -315,9 +315,9 @@ assert.equal(new Set(record.tags).size, record.tags.length, 'tags are internally
 for (const tag of ['networking', 'ipv4', 'packet-analysis', 'checksum', 'tcp-ip']) {
   assert.ok(record.tags.includes(tag), 'new tag present: ' + tag);
 }
-assert.equal(catalog.tools.length, 2589, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2328, 'public tools');
-assert.equal(catalog.tools.filter((tool) => tool.category === 'Networking').length, 60, 'networking records');
+assert.equal(catalog.tools.length, 2590, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2329, 'public tools');
+assert.equal(catalog.tools.filter((tool) => tool.category === 'Networking').length, 61, 'networking records');
 
 // ---- Page contract: shared assets, labelled controls, no storage or network.
 const markupIds = [...html.matchAll(/\sid="([^"]+)"/g)].map((match) => match[1]);
