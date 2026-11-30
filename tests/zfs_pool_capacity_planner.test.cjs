@@ -226,6 +226,9 @@ for (const id of ['calculate', 'example', 'reset']) {
 assert.match(markup, /role="status" aria-live="polite"/);
 assert.match(markup, /role="alert"/);
 assert.match(markup, /min-height:44px/, 'controls stay at the 44 px touch target');
+assert.match(markup, /<h3 id="warnings-title" hidden>Layout notes<\/h3>/, 'the notes heading starts hidden');
+assert.match(markup, /<ul id="warnings" class="warnings" hidden><\/ul>/, 'the notes list starts hidden');
+assert.match(html, /function showWarnings\(visible\)\{/, 'the notes toggle exists');
 assert.match(markup, /@media\(max-width:520px\)\{\.grid\{grid-template-columns:1fr\}/, 'the grid collapses on a phone');
 assert.ok(!/https?:\/\//.test(markup), 'no external URL in the markup');
 assert.ok(!/on(?:click|input|change|submit)=/i.test(markup), 'no inline event handlers');
