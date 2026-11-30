@@ -578,6 +578,7 @@ node tests/critical_power_calculator.test.cjs
 node tests/two_stroke_premix_calculator.test.cjs
 node tests/bech32_encoder_decoder.test.cjs
 node tests/zfs_pool_capacity_planner.test.cjs
+node tests/squash_court_marking_calculator.test.cjs
 
 python3 -m unittest discover -s tests -p 'test_*.py'
 

@@ -167,8 +167,8 @@ assert.equal(goldens, 10, 'golden cases');
 assert.equal(refusals, 16, 'refusal cases');
 
 // ---- Catalog totals pinned site-wide.
-assert.equal(catalog.tools.length, 2575, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2314, 'public tools');
+assert.equal(catalog.tools.length, 2576, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2315, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Crafts & Hobbies').length, 59,
   'Crafts & Hobbies count');
 
