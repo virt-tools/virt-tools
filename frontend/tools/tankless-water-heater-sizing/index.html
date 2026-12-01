@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<script src="/assets/theme-init.js"></script>
+<title>Tankless Water Heater Sizing &mdash; Virtual Tools</title>
+<meta name="description" content="Size a tankless water heater from the hot water flow you need: the input rating for the inlet and outlet temperatures, the temperature rise, and the flow the unit holds at each rise.">
+<link rel="stylesheet" href="/assets/style.css">
+<style>
+.tool{max-width:760px;margin:auto}
+.panel{padding:18px;border:1px solid var(--border);border-radius:10px;background:var(--bg-panel,var(--bg))}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,170px),1fr));gap:12px;margin:0 0 14px}
+.field{background:var(--bg-elev,var(--bg));border:1px solid var(--border);border-radius:8px;padding:11px;min-width:0}
+.field:focus-within{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+.field label{display:block;font-size:13px;font-weight:650;margin-bottom:6px}
+.field input{box-sizing:border-box;width:100%;min-width:0;min-height:44px;border:0;outline:0;background:transparent;color:var(--text);font:16px ui-monospace,monospace;padding:2px 0}
+.field input[aria-invalid="true"]{color:var(--bad,#b91c1c)}
+.field input:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:4px}
+.field .unit{font-size:12px;color:var(--text-dim);margin-top:4px}
+.err{color:var(--bad,#b91c1c);font-size:13.5px;line-height:1.5;margin:0 0 8px;min-height:1.2em}
+.big{font-size:clamp(26px,6vw,38px);font-weight:700;letter-spacing:-.01em;line-height:1.15}
+.sub{color:var(--text-dim);font-size:13.5px;line-height:1.5;margin:6px 0 12px}
+.rows{border-top:1px solid var(--border)}
+.row{display:flex;justify-content:space-between;align-items:baseline;gap:14px;padding:8px 0;border-bottom:1px solid var(--border);font-size:14px}
+.row .k{color:var(--text-dim)}
+.row .v{font-family:ui-monospace,monospace;text-align:right;flex:0 0 auto}
+.warn{margin:12px 0 0;font-size:13px;line-height:1.5;color:var(--warn,#a16207)}
+.warn[hidden]{display:none}
+.note{margin:14px 0 0;font-size:12.5px;line-height:1.55;color:var(--text-dim)}
+@media(max-width:560px){.panel{padding:14px}.row{font-size:13.5px;gap:10px}}
+</style>
+</head>
+<body>
+<div id="site-header"></div>
+<main>
+<div class="tool-header">
+<h1>Tankless Water Heater Sizing</h1>
+<p>Find the input rating a tankless unit needs for the hot water flow, inlet temperature and outlet temperature you plan, and see the flow that rating holds at other temperature rises. Runs locally in your browser.</p>
+</div>
+<div class="tool panel">
+<div class="grid">
+<div class="field">
+<label for="in-flow">Hot water flow</label>
+<input type="text" id="in-flow" inputmode="decimal" autocomplete="off" placeholder="e.g. 3.5" aria-describedby="help">
+<div class="unit">gpm</div>
+</div>
+<div class="field">
+<label for="in-inlet">Inlet water temperature</label>
+<input type="text" id="in-inlet" inputmode="decimal" autocomplete="off" placeholder="e.g. 50" aria-describedby="help">
+<div class="unit">&deg;F</div>
+</div>
+<div class="field">
+<label for="in-outlet">Hot water temperature</label>
+<input type="text" id="in-outlet" inputmode="decimal" autocomplete="off" placeholder="e.g. 120" aria-describedby="help">
+<div class="unit">&deg;F</div>
+</div>
+<div class="field">
+<label for="in-eff">Heater efficiency</label>
+<input type="text" id="in-eff" inputmode="decimal" autocomplete="off" value="95" aria-describedby="help">
+<div class="unit">percent</div>
+</div>
+</div>
+<div class="err" id="err" role="alert" aria-live="polite"></div>
+<div class="out" aria-live="polite" aria-atomic="true">
+<div class="big" id="big">&mdash;</div>
+<div class="sub" id="sub">Enter the flow, the inlet temperature and the hot water temperature.</div>
+<div class="rows" id="rows"></div>
+</div>
+<p class="warn" id="warn" hidden></p>
+<p class="note" id="help">Flow 0.1 to 50 gpm, inlet 32 to 120 &deg;F, hot water 90 to 212 &deg;F, efficiency 50 to 100 percent (about 80 for non-condensing, 95 to 98 for condensing gas). A plan, not an installation: confirm the gas supply, venting and local code with a licensed installer.</p>
+</div>
+</main>
+<script src="/assets/app.js"></script>
+<script>
+/* tankless-core:start */
+var TanklessCore = (function(){
+  "use strict";
+  var LB_PER_GALLON = 8.33;
+  var BTU_PER_LB_F = 1;
+  var MINUTES_PER_HOUR = 60;
+  var BTU_PER_KWH = 3412.142;
+  var BTUH_PER_GPM_F = LB_PER_GALLON * BTU_PER_LB_F * MINUTES_PER_HOUR;
+  var RISES = [40, 50, 60, 70, 80];
+  var RESIDENTIAL_MAX = 199000;
+  var LIMITS = {
+    flow: {min: 0.1, max: 50, message: "The flow rate must be between 0.1 and 50 gpm."},
+    inlet: {min: 32, max: 120, message: "The inlet temperature must be between 32 and 120 degrees F."},
+    outlet: {min: 90, max: 212, message: "The hot water temperature must be between 90 and 212 degrees F."},
+    efficiency: {min: 50, max: 100, message: "The efficiency must be between 50 and 100 percent."}
+  };
+
+  function fail(message, field){
+    var error = new Error(message);
+    error.field = field || null;
+    throw error;
+  }
+
+  function echo(text){
+    return String(text == null ? "" : text).trim();
+  }
+
+  function parseNumber(text, label, field){
+    var raw = echo(text);
+    if (/^[+-]?\d+,\d+$/.test(raw)) raw = raw.replace(",", ".");
+    if (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(raw)) fail("Enter a number for " + label + ".", field);
+    var value = Number(raw);
+    if (!isFinite(value)) fail("Enter a number for " + label + ".", field);
+    return value;
+  }
+
+  function bounded(value, key, label){
+    var limit = LIMITS[key];
+    if (value < limit.min || value > limit.max) fail(limit.message, key);
+    if (value !== value) fail("Enter a number for " + label + ".", key);
+    return value;
+  }
+
+  function round(value, places){
+    var p = Math.pow(10, places);
+    return Math.floor(value * p + 0.5) / p;
+  }
+
+  function fixed(value, places){
+    var text = Number(value).toFixed(places);
+    if (text === "-" + (0).toFixed(places)) text = (0).toFixed(places);
+    return text;
+  }
+
+  function show(value, places){
+    var text = fixed(value, places);
+    if (text.indexOf(".") > -1) text = text.replace(/0+$/, "").replace(/\.$/, "");
+    if (text === "-0") text = "0";
+    return text;
+  }
+
+  function group(value){
+    return fixed(value, 0).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+  }
+
+  function calculate(spec){
+    spec = spec || {};
+    var flow = bounded(parseNumber(spec.flow, "the flow rate", "flow"), "flow", "the flow rate");
+    var inlet = bounded(parseNumber(spec.inlet, "the inlet temperature", "inlet"), "inlet", "the inlet temperature");
+    var outlet = bounded(parseNumber(spec.outlet, "the hot water temperature", "outlet"), "outlet", "the hot water temperature");
+    var efficiency = bounded(parseNumber(spec.efficiency, "the efficiency", "efficiency"), "efficiency", "the efficiency");
+    var rise = outlet - inlet;
+    if (rise <= 0) fail("The hot water temperature must be above the inlet temperature.", "outlet");
+
+    var delivered = BTUH_PER_GPM_F * flow * rise;
+    var gross = delivered / (efficiency / 100);
+    var rating = Math.ceil(round(gross, 3) / 1000) * 1000;
+    var kw = delivered / BTU_PER_KWH;
+    var capacity = RISES.map(function(step){
+      return {rise: step, gpm: rating * (efficiency / 100) / (BTUH_PER_GPM_F * step)};
+    });
+
+    var riseText = fixed(rise, 0) + " \u00b0F";
+    var deliveredText = group(round(delivered, 0)) + " BTU/h";
+    var grossText = group(round(gross, 0)) + " BTU/h";
+    var efficiencyText = fixed(efficiency, 0) + "%";
+    var kwText = fixed(round(kw, 1), 1) + " kW";
+    var capacityText = {
+      40: fixed(round(capacity[0].gpm, 1), 1) + " gpm",
+      50: fixed(round(capacity[1].gpm, 1), 1) + " gpm",
+      60: fixed(round(capacity[2].gpm, 1), 1) + " gpm",
+      70: fixed(round(capacity[3].gpm, 1), 1) + " gpm",
+      80: fixed(round(capacity[4].gpm, 1), 1) + " gpm"
+    };
+
+    var rows = [
+      ["Temperature rise", riseText],
+      ["Heat delivered to the water", deliveredText],
+      ["Gross input required", grossText],
+      ["Efficiency", efficiencyText],
+      ["Electric equivalent", kwText]
+    ];
+    RISES.forEach(function(step){
+      rows.push(["Capacity at " + step + " \u00b0F rise", capacityText[step]]);
+    });
+
+    var sub = "nearest 1,000 BTU/h above the input that heats " + show(flow, 2) + " gpm from " +
+      show(inlet, 2) + " \u00b0F to " + show(outlet, 2) + " \u00b0F at " + show(efficiency, 2) + "% efficiency";
+    var warning = rating > RESIDENTIAL_MAX
+      ? "This rating is above the 199,000 BTU/h ceiling of most residential gas tankless units: plan two units, a storage tank, or a lower design flow."
+      : null;
+
+    return {
+      big: group(rating) + " BTU/h",
+      sub: sub,
+      rows: rows,
+      rise: rise,
+      delivered: delivered,
+      gross: gross,
+      rating: rating,
+      kw: kw,
+      capacity: capacity,
+      warning: warning,
+      flowText: show(flow, 2) + " gpm",
+      riseText: riseText,
+      deliveredText: deliveredText,
+      grossText: grossText,
+      efficiencyText: efficiencyText,
+      kwText: kwText,
+      capacity40: capacityText[40],
+      capacity50: capacityText[50],
+      capacity60: capacityText[60],
+      capacity70: capacityText[70],
+      capacity80: capacityText[80]
+    };
+  }
+
+  return {
+    LB_PER_GALLON: LB_PER_GALLON,
+    BTU_PER_KWH: BTU_PER_KWH,
+    BTUH_PER_GPM_F: BTUH_PER_GPM_F,
+    RISES: RISES,
+    RESIDENTIAL_MAX: RESIDENTIAL_MAX,
+    LIMITS: LIMITS,
+    parseNumber: parseNumber,
+    round: round,
+    show: show,
+    group: group,
+    calculate: calculate
+  };
+})();
+/* tankless-core:end */
+(function(){
+  var els = {
+    flow: document.getElementById("in-flow"),
+    inlet: document.getElementById("in-inlet"),
+    outlet: document.getElementById("in-outlet"),
+    eff: document.getElementById("in-eff"),
+    err: document.getElementById("err"),
+    big: document.getElementById("big"),
+    sub: document.getElementById("sub"),
+    rows: document.getElementById("rows"),
+    warn: document.getElementById("warn")
+  };
+  var inputs = [els.flow, els.inlet, els.outlet, els.eff];
+  var fieldOf = {flow: els.flow, inlet: els.inlet, outlet: els.outlet, efficiency: els.eff};
+
+  function mark(field){
+    inputs.forEach(function(input){
+      input.setAttribute("aria-invalid", fieldOf[field] === input ? "true" : "false");
+    });
+  }
+
+  function blank(){
+    els.err.textContent = "";
+    els.big.textContent = "\u2014";
+    els.sub.textContent = "Enter the flow, the inlet temperature and the hot water temperature.";
+    els.rows.textContent = "";
+    els.warn.hidden = true;
+    mark(null);
+  }
+
+  function render(result){
+    els.err.textContent = "";
+    mark(null);
+    els.big.textContent = result.big;
+    els.sub.textContent = result.sub;
+    els.rows.textContent = "";
+    result.rows.forEach(function(row){
+      var line = document.createElement("div");
+      line.className = "row";
+      var key = document.createElement("span");
+      key.className = "k";
+      key.textContent = row[0];
+      var value = document.createElement("span");
+      value.className = "v";
+      value.textContent = row[1];
+      line.appendChild(key);
+      line.appendChild(value);
+      els.rows.appendChild(line);
+    });
+    if (result.warning){
+      els.warn.textContent = result.warning;
+      els.warn.hidden = false;
+    } else {
+      els.warn.textContent = "";
+      els.warn.hidden = true;
+    }
+  }
+
+  function calculate(){
+    var empty = inputs.some(function(input){ return String(input.value).trim() === ""; });
+    if (empty){ blank(); return; }
+    try {
+      render(TanklessCore.calculate({
+        flow: els.flow.value,
+        inlet: els.inlet.value,
+        outlet: els.outlet.value,
+        efficiency: els.eff.value
+      }));
+    } catch (error) {
+      els.err.textContent = error.message;
+      mark(error.field);
+      els.big.textContent = "\u2014";
+      els.sub.textContent = "Correct the marked value to size a unit.";
+      els.rows.textContent = "";
+      els.warn.hidden = true;
+    }
+  }
+
+  inputs.forEach(function(input){
+    input.addEventListener("input", calculate);
+    input.addEventListener("change", calculate);
+  });
+  calculate();
+})();
+</script>
+</body>
+</html>

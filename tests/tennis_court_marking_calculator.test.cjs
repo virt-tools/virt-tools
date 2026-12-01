@@ -169,8 +169,8 @@ assert.equal(record.sources.length, 1);
 assert.match(record.sources[0].url, /^https:\/\/www\.itftennis\.com\/media\/7221\//);
 assert.ok(record.method.length > 500, 'the method explains the arithmetic');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Sports & Outdoors').length, 61, 'Sports & Outdoors count');
-assert.equal(catalog.tools.length, 2607, 'catalog total');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2346, 'public total');
+assert.equal(catalog.tools.length, 2608, 'catalog total');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2347, 'public total');
 
 const kinds = record.testCases.reduce((acc, item) => {
   acc[item.kind] = (acc[item.kind] || 0) + 1;

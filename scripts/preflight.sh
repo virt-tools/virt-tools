@@ -610,6 +610,7 @@ node tests/asc_cdl_grade_calculator.test.cjs
 node tests/sine_bar_angle_calculator.test.cjs
 node tests/latitude_band_area_calculator.test.cjs
 node tests/image_redaction.test.cjs
+node tests/tankless_water_heater_sizing.test.cjs
 
 python3 -m unittest discover -s tests -p 'test_*.py'
 
