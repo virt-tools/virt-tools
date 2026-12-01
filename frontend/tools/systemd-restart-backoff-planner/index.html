@@ -1,0 +1,430 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<script src="/assets/theme-init.js"></script>
+<title>systemd Restart Backoff Planner &mdash; Virtual Tools</title>
+<meta name="description" content="Turn RestartSec, RestartSteps and RestartMaxDelaySec into the delays systemd will use, check whether the crash loop trips StartLimitBurst inside StartLimitIntervalSec, and see the delay that keeps it clear.">
+<link rel="stylesheet" href="/assets/style.css">
+<style>
+.tool{max-width:760px;margin:auto}
+.panel{padding:18px;border:1px solid var(--border);border-radius:10px;background:var(--bg-panel,var(--bg))}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:0 0 14px}
+.field{background:var(--bg-elev,var(--bg));border:1px solid var(--border);border-radius:8px;padding:11px;min-width:0}
+.field:focus-within{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+.field label{display:block;font-size:13px;font-weight:650;margin-bottom:6px}
+.field input{box-sizing:border-box;width:100%;max-width:720px;min-width:0;min-height:44px;border:0;outline:0;background:transparent;color:var(--text);font:16px ui-monospace,monospace;padding:2px 0}
+.field input[aria-invalid="true"]{color:var(--bad,#b91c1c)}
+.field input:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:4px}
+.field .unit{font-size:12px;color:var(--text-dim);margin-top:4px}
+.err{color:var(--bad,#b91c1c);font-size:13.5px;line-height:1.5;margin:0 0 8px;min-height:1.2em}
+.big{font-size:clamp(24px,5.6vw,34px);font-weight:700;letter-spacing:-.01em;line-height:1.15}
+.sub{color:var(--text-dim);font-size:13.5px;line-height:1.5;margin:6px 0 12px}
+.rows{border-top:1px solid var(--border)}
+.row{display:flex;justify-content:space-between;align-items:baseline;gap:14px;padding:8px 0;border-bottom:1px solid var(--border);font-size:14px}
+.row .k{color:var(--text-dim)}
+.row .v{font-family:ui-monospace,monospace;text-align:right;flex:0 0 auto}
+.warn{margin:12px 0 0;font-size:13px;line-height:1.5;color:var(--warn,#a16207)}
+.warn[hidden],.note[hidden]{display:none}
+.note{margin:12px 0 0;font-size:13px;line-height:1.5;color:var(--text-dim)}
+.help{margin:14px 0 0;font-size:12.5px;line-height:1.55;color:var(--text-dim)}
+@media(max-width:560px){
+.grid{grid-template-columns:minmax(0,1fr)}
+.panel{padding:14px}
+.row{flex-wrap:wrap;gap:2px 10px;font-size:13.5px}
+.row .k{flex:1 1 100%}
+.row .v{flex:1 1 100%;text-align:left;overflow-wrap:anywhere}
+}
+</style>
+</head>
+<body>
+<div id="site-header"></div>
+<main>
+<div class="tool-header">
+<h1>systemd Restart Backoff Planner</h1>
+<p>Work out how often a failing systemd service will restart, whether the loop trips its start limit, and which <code>RestartSec</code> keeps it clear. Runs locally in your browser.</p>
+</div>
+<div class="tool panel">
+<div class="grid">
+<div class="field">
+<label for="in-base">RestartSec</label>
+<input type="text" id="in-base" inputmode="decimal" autocomplete="off" placeholder="0.5" value="0.5" aria-describedby="help">
+<div class="unit">seconds before each restart</div>
+</div>
+<div class="field">
+<label for="in-steps">RestartSteps</label>
+<input type="text" id="in-steps" inputmode="numeric" autocomplete="off" placeholder="0" value="0" aria-describedby="help">
+<div class="unit">exponential steps, 0 for a constant delay</div>
+</div>
+<div class="field">
+<label for="in-maxDelay">RestartMaxDelaySec</label>
+<input type="text" id="in-maxDelay" inputmode="decimal" autocomplete="off" placeholder="120" value="120" aria-describedby="help">
+<div class="unit">seconds, the delay the steps climb to</div>
+</div>
+<div class="field">
+<label for="in-uptime">Run time before each failure</label>
+<input type="text" id="in-uptime" inputmode="decimal" autocomplete="off" placeholder="1" value="1" aria-describedby="help">
+<div class="unit">seconds the unit stays up before it dies</div>
+</div>
+<div class="field">
+<label for="in-burst">StartLimitBurst</label>
+<input type="text" id="in-burst" inputmode="numeric" autocomplete="off" placeholder="5" value="5" aria-describedby="help">
+<div class="unit">starts allowed inside the interval</div>
+</div>
+<div class="field">
+<label for="in-interval">StartLimitIntervalSec</label>
+<input type="text" id="in-interval" inputmode="decimal" autocomplete="off" placeholder="10" value="10" aria-describedby="help">
+<div class="unit">seconds, 0 to disable, or infinity</div>
+</div>
+</div>
+<div class="err" id="err" role="alert" aria-live="polite"></div>
+<div class="out" aria-live="polite" aria-atomic="true">
+<div class="big" id="big">&mdash;</div>
+<div class="sub" id="sub">Enter the delay, the start limit and how long the service runs before it dies.</div>
+<div class="rows" id="rows"></div>
+</div>
+<p class="warn" id="warn" hidden></p>
+<p class="note" id="note" hidden></p>
+<p class="help" id="help">systemd records every start of a unit and refuses further starts once more than <code>StartLimitBurst</code> of them fall inside <code>StartLimitIntervalSec</code>; the shipped defaults are 5 starts in 10&nbsp;s, and an interval of 0 turns the check off. <code>RestartSec</code> defaults to 100&nbsp;ms, and since v254 <code>RestartSteps</code> with <code>RestartMaxDelaySec</code> raises the delay geometrically, one step per restart, up to the maximum. After the limit is hit the unit is no longer restarted by <code>Restart=</code>; a start from a timer, a socket or <code>systemctl</code> can still occur, and <code>systemctl reset-failed</code> clears the counter. This is a model of the documented accounting, not a reading of your machine.</p>
+</div>
+</main>
+<script src="/assets/app.js"></script>
+<script>
+/* sysdrestart-core:start */
+var SysdRestartCore = (function(){
+  "use strict";
+  var LIMITS = {
+    base: {min: 0, max: 86400},
+    steps: {min: 0, max: 50},
+    maxDelay: {min: 0, max: 604800},
+    uptime: {min: 0, max: 86400},
+    burst: {min: 1, max: 10000},
+    interval: {min: 0, max: 604800}
+  };
+
+  function fail(message, field){
+    var error = new Error(message);
+    error.field = field || null;
+    throw error;
+  }
+
+  function raw(text){
+    return String(text == null ? "" : text).trim().replace(/[\s_]/g, "");
+  }
+
+  function decimalValue(text, message, field){
+    var body = raw(text);
+    if (/^\d{1,3}(?:,\d{3})+(?:\.\d+)?$/.test(body)) body = body.replace(/,/g, "");
+    if (!/^\d+(?:\.\d{1,4})?$/.test(body)) fail(message, field);
+    var value = Number(body);
+    if (!isFinite(value) || value > 9007199254740991) fail(message, field);
+    return value;
+  }
+
+  function integerValue(text, message, field){
+    var body = raw(text);
+    if (/^\d{1,3}(?:,\d{3})+$/.test(body)) body = body.replace(/,/g, "");
+    if (!/^\d+$/.test(body)) fail(message, field);
+    var value = Number(body);
+    if (!isFinite(value) || value > 9007199254740991) fail(message, field);
+    return value;
+  }
+
+  function within(value, limits, message, field){
+    if (value < limits.min || value > limits.max) fail(message, field);
+    return value;
+  }
+
+  function round(value, places){
+    var p = Math.pow(10, places);
+    return Math.floor(value * p + 0.5) / p;
+  }
+
+  function fixed(value, places){
+    var text = Number(value).toFixed(places);
+    if (text === "-" + (0).toFixed(places)) text = (0).toFixed(places);
+    return text;
+  }
+
+  function show(value){
+    var text = fixed(round(value, 3), 3);
+    if (text.indexOf(".") > -1) text = text.replace(/0+$/, "").replace(/\.$/, "");
+    if (text === "-0") text = "0";
+    var parts = text.split(".");
+    parts[0] = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+    return parts.join(".");
+  }
+
+  function duration(value){
+    var v = round(value, 3);
+    if (v < 60) return show(v) + " s";
+    if (v < 3600){
+      var minutes = Math.floor(v / 60);
+      var rest = round(v - minutes * 60, 3);
+      return minutes + " min" + (rest > 0 ? " " + show(rest) + " s" : "");
+    }
+    var hours = Math.floor(v / 3600);
+    var remainder = round(v - hours * 3600, 3);
+    return hours + " h" + (remainder > 0 ? " " + duration(remainder) : "");
+  }
+
+  function percent(value){
+    return fixed(round(value * 100, 1), 1) + "%";
+  }
+
+  function plural(count, word){
+    return count + " " + word + (count === 1 ? "" : "s");
+  }
+
+  function delaysFor(base, steps, maxDelay){
+    if (steps <= 0 || base <= 0 || maxDelay <= base) return [round(base, 3)];
+    var ratio = Math.pow(maxDelay / base, 1 / steps);
+    var list = [];
+    for (var i = 0; i <= steps; i += 1) list.push(round(base * Math.pow(ratio, i), 3));
+    list[steps] = round(maxDelay, 3);
+    return list;
+  }
+
+  function calculate(spec){
+    spec = spec || {};
+    var base = within(decimalValue(spec.base, "Enter RestartSec in seconds.", "base"),
+      LIMITS.base, "RestartSec must be between 0 and 86,400 seconds.", "base");
+    var steps = within(integerValue(spec.steps, "Enter RestartSteps as a whole number.", "steps"),
+      LIMITS.steps, "RestartSteps must be between 0 and 50.", "steps");
+    var maxDelay = within(decimalValue(spec.maxDelay, "Enter RestartMaxDelaySec in seconds.", "maxDelay"),
+      LIMITS.maxDelay, "RestartMaxDelaySec must be between 0 and 604,800 seconds.", "maxDelay");
+    var uptime = within(decimalValue(spec.uptime, "Enter the run time before each failure in seconds.", "uptime"),
+      LIMITS.uptime, "The run time before each failure must be between 0 and 86,400 seconds.", "uptime");
+    var burst = within(integerValue(spec.burst, "Enter StartLimitBurst as a whole number.", "burst"),
+      LIMITS.burst, "StartLimitBurst must be between 1 and 10,000.", "burst");
+
+    var interval;
+    if (raw(spec.interval).toLowerCase() === "infinity") {
+      interval = Infinity;
+    } else {
+      interval = within(decimalValue(spec.interval, "Enter StartLimitIntervalSec in seconds, or infinity.", "interval"),
+        LIMITS.interval, "StartLimitIntervalSec must be 0, infinity, or between 1 and 604,800 seconds.", "interval");
+    }
+
+    var delays = delaysFor(base, steps, maxDelay);
+    var escalating = delays.length > 1;
+    var tailDelay = delays[delays.length - 1];
+
+    var total = 0;
+    for (var k = 1; k <= burst; k += 1) {
+      total += uptime + (k - 1 < delays.length ? delays[k - 1] : tailDelay);
+    }
+    total = round(total, 3);
+
+    var disabled = interval === 0;
+    var infinite = interval === Infinity;
+    var trip = !disabled && (infinite || total < interval);
+    var tailCycle = round(uptime + tailDelay, 3);
+    var upShare = tailCycle > 0 ? uptime / tailCycle : 0;
+    var minCycle = (!disabled && !infinite) ? round(interval / burst, 3) : null;
+    var delayNeeded = minCycle === null ? null : round(Math.max(0, minCycle - uptime), 3);
+
+    var schedule;
+    if (escalating) {
+      schedule = delays.slice(0, 4).map(show).join(" s, ") + " s" +
+        (delays.length > 4 ? " ... then " + show(maxDelay) + " s" : "");
+    } else {
+      schedule = show(base) + " s each time";
+    }
+
+    var limitText = disabled
+      ? "off (StartLimitIntervalSec 0)"
+      : (infinite ? plural(burst, "start") + " in total" : plural(burst, "start") + " in " + duration(interval));
+
+    var rows = [
+      ["Restart delays", schedule],
+      ["Start limit", limitText],
+      ["Time to the limit", disabled ? "no limit" : (trip ? duration(total) : "not reached")],
+      ["Average cycle allowed", minCycle === null ? "not time-limited" : duration(minCycle)],
+      ["RestartSec that avoids it", delayNeeded === null ? "none" : (delayNeeded === 0 ? "none needed" : duration(delayNeeded))],
+      ["Cadence at the longest delay", "every " + duration(tailCycle)],
+      ["Share of time running", percent(upShare)]
+    ];
+
+    var big;
+    var sub;
+    if (disabled) {
+      big = "No limit";
+      sub = "StartLimitIntervalSec=0 turns start rate limiting off, so Restart= keeps firing with " +
+        schedule + " and nothing stops a tight loop.";
+    } else if (trip) {
+      big = "Refused at start " + (burst + 1);
+      sub = infinite
+        ? "An interval of infinity counts starts instead of timing them, so the " + (burst + 1) +
+          "th start is refused however long the loop takes."
+        : (burst === 1 ? "The one allowed start fits in " : "The first " + burst + " starts fit in ") +
+          duration(total) + ", inside the " +
+          duration(interval) + " interval, so the next start is refused and Restart= stops firing.";
+    } else {
+      big = "Keeps restarting";
+      sub = (burst === 1 ? "The one start spans " : "The first " + burst + " starts span ") +
+        duration(total) + ", past the " +
+        duration(interval) + " interval, so the limit is never reached; the loop settles at one restart every " +
+        duration(tailCycle) + ".";
+    }
+
+    var warnings = [];
+    if (disabled) {
+      warnings.push("An interval of 0 removes the guard entirely: a unit that dies instantly restarts with no brake until it is stopped.");
+    }
+    if (!disabled && trip && delayNeeded !== null && delayNeeded > 0) {
+      warnings.push("A RestartSec of " + duration(delayNeeded) + " or more keeps " +
+        plural(burst, "start") + " outside the " + duration(interval) + " interval.");
+    }
+    if (base === 0) {
+      warnings.push("RestartSec=0 puts no pause between attempts, so the burst burns in the time the service needs to fail.");
+    }
+    if (steps > 0 && maxDelay <= base) {
+      warnings.push("RestartMaxDelaySec is not above RestartSec, so the delay stays constant at " + show(base) + " s.");
+    }
+    if (!disabled && trip && base < 1 && uptime < 1) {
+      warnings.push("This is a tight loop: " + plural(burst + 1, "start") + " inside " +
+        duration(total) + " fills the journal and holds back the rest of the boot.");
+    }
+
+    var note;
+    if (disabled) {
+      note = null;
+    } else if (trip) {
+      note = "After the limit, Restart= stops firing; a start from a timer, a socket or systemctl can still happen, and systemctl reset-failed clears the counter at once.";
+    } else {
+      note = "The limit counts every start of the unit, including manual, timer and socket-activated ones, not only those triggered by Restart=.";
+    }
+
+    return {
+      big: big,
+      sub: sub,
+      rows: rows,
+      schedule: schedule,
+      total: total,
+      trip: trip,
+      disabled: disabled,
+      infinite: infinite,
+      escalating: escalating,
+      delays: delays,
+      tailCycle: tailCycle,
+      upShare: round(upShare, 6),
+      minCycle: minCycle,
+      delayNeeded: delayNeeded,
+      warning: warnings.length ? warnings.join(" ") : null,
+      note: note
+    };
+  }
+
+  return {
+    LIMITS: LIMITS,
+    show: show,
+    duration: duration,
+    percent: percent,
+    plural: plural,
+    calculate: calculate
+  };
+})();
+/* sysdrestart-core:end */
+(function(){
+  var els = {
+    base: document.getElementById("in-base"),
+    steps: document.getElementById("in-steps"),
+    maxDelay: document.getElementById("in-maxDelay"),
+    uptime: document.getElementById("in-uptime"),
+    burst: document.getElementById("in-burst"),
+    interval: document.getElementById("in-interval"),
+    err: document.getElementById("err"),
+    big: document.getElementById("big"),
+    sub: document.getElementById("sub"),
+    rows: document.getElementById("rows"),
+    warn: document.getElementById("warn"),
+    note: document.getElementById("note")
+  };
+  var inputs = [els.base, els.steps, els.maxDelay, els.uptime, els.burst, els.interval];
+  var fieldOf = {base: els.base, steps: els.steps, maxDelay: els.maxDelay, uptime: els.uptime, burst: els.burst, interval: els.interval};
+
+  function mark(field){
+    inputs.forEach(function(input){
+      input.setAttribute("aria-invalid", fieldOf[field] === input ? "true" : "false");
+    });
+  }
+
+  function blank(){
+    els.err.textContent = "";
+    els.big.textContent = "\u2014";
+    els.sub.textContent = "Enter the delay, the start limit and how long the service runs before it dies.";
+    els.rows.textContent = "";
+    els.warn.hidden = true;
+    els.note.hidden = true;
+    mark(null);
+  }
+
+  function render(result){
+    els.err.textContent = "";
+    mark(null);
+    els.big.textContent = result.big;
+    els.sub.textContent = result.sub;
+    els.rows.textContent = "";
+    result.rows.forEach(function(row){
+      var line = document.createElement("div");
+      line.className = "row";
+      var key = document.createElement("span");
+      key.className = "k";
+      key.textContent = row[0];
+      var value = document.createElement("span");
+      value.className = "v";
+      value.textContent = row[1];
+      line.appendChild(key);
+      line.appendChild(value);
+      els.rows.appendChild(line);
+    });
+    if (result.warning) {
+      els.warn.textContent = result.warning;
+      els.warn.hidden = false;
+    } else {
+      els.warn.textContent = "";
+      els.warn.hidden = true;
+    }
+    if (result.note) {
+      els.note.textContent = result.note;
+      els.note.hidden = false;
+    } else {
+      els.note.textContent = "";
+      els.note.hidden = true;
+    }
+  }
+
+  function calculate(){
+    var empty = inputs.some(function(input){ return String(input.value).trim() === ""; });
+    if (empty) { blank(); return; }
+    try {
+      render(SysdRestartCore.calculate({
+        base: els.base.value,
+        steps: els.steps.value,
+        maxDelay: els.maxDelay.value,
+        uptime: els.uptime.value,
+        burst: els.burst.value,
+        interval: els.interval.value
+      }));
+    } catch (error) {
+      els.err.textContent = error.message;
+      mark(error.field);
+      els.big.textContent = "\u2014";
+      els.sub.textContent = "Correct the marked value to plan the restart loop.";
+      els.rows.textContent = "";
+      els.warn.hidden = true;
+      els.note.hidden = true;
+    }
+  }
+
+  inputs.forEach(function(input){
+    input.addEventListener("input", calculate);
+    input.addEventListener("change", calculate);
+  });
+  calculate();
+})();
+</script>
+</body>
+</html>

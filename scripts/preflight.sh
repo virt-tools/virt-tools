@@ -634,6 +634,7 @@ node tests/chicken_coop_space_calculator.test.cjs
 node tests/water_mixing_temperature_calculator.test.cjs
 node tests/rusle_soil_loss_estimator.test.cjs
 node tests/loudspeaker_spl_power_planner.test.cjs
+node tests/systemd_restart_backoff_planner.test.cjs
 
 python3 -m unittest discover -s tests -p 'test_*.py'
 
