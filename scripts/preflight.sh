@@ -625,6 +625,7 @@ node tests/sail_area_displacement_ratio.test.cjs
 node tests/card_fold_envelope_calculator.test.cjs
 node tests/gas_line_pack_calculator.test.cjs
 node tests/catenary_sag_tension_calculator.test.cjs
+node tests/julian_gregorian_date_converter.test.cjs
 
 python3 -m unittest discover -s tests -p 'test_*.py'
 
