@@ -48,11 +48,11 @@ assert.ok(record.sources.some((source) => source.url.includes('treaties.un.org')
 assert.ok(record.sources.some((source) => source.url.includes('TM.5-Circ.6')), 'rounded-down interpretation source');
 assert.ok(record.sources.some((source) => source.url.includes('steamshipmutual.com')), 'plain-notation source');
 
-assert.equal(catalog.tools.length, 2620, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2359, 'public tools');
+assert.equal(catalog.tools.length, 2621, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2360, 'public tools');
 assert.equal(
   catalog.tools.filter((tool) => tool.category === 'Oil, Gas & Marine Engineering').length,
-  61,
+  62,
   'Oil, Gas & Marine Engineering count'
 );
 
