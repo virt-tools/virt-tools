@@ -138,8 +138,8 @@ assert.deepEqual(base.rows.map((row) => row.v), [
 
 // ---- Catalog: totals, the record and every case replayed.
 const catalog = JSON.parse(fs.readFileSync(path.join(root, 'frontend/assets/tool-catalog.json'), 'utf8'));
-assert.equal(catalog.tools.length, 2610, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2349, 'public tools');
+assert.equal(catalog.tools.length, 2611, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2350, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Time').length, 61, 'Time count');
 const record = catalog.tools.find((tool) => tool.slug === slug);
 assert.ok(record, 'catalog record missing');

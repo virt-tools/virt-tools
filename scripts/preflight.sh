@@ -613,6 +613,7 @@ node tests/image_redaction.test.cjs
 node tests/tankless_water_heater_sizing.test.cjs
 node tests/leaching_fraction_calculator.test.cjs
 node tests/porous_absorber_thickness_calculator.test.cjs
+node tests/realtime_cpu_bandwidth_planner.test.cjs
 
 python3 -m unittest discover -s tests -p 'test_*.py'
 
