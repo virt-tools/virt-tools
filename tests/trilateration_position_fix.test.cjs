@@ -173,8 +173,8 @@ assert.throws(() => C.analyze(Object.assign({}, base, { lon1: '1e2' })), /expone
 assert.throws(() => C.analyze(Object.assign({}, base, { d2: '' })), /Enter the station 2 distance/);
 
 // ---- Catalog growth, category balance and uniqueness.
-assert.equal(catalog.tools.length, 2628, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2367, 'public tools');
+assert.equal(catalog.tools.length, 2629, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2368, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Geography').length, 62, 'Geography count');
 assert.equal(entry.category, 'Geography');
 assert.equal(entry.risk, 'low');
