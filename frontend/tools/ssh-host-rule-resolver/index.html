@@ -1,0 +1,533 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<script src="/assets/theme-init.js"></script>
+<title>SSH Host Rule Resolver &mdash; Virtual Tools</title>
+<meta name="description" content="Paste an SSH client config and a host name to see which Host blocks match, which line wins each HostName, User, Port, ProxyJump and IdentityFile setting, and why later values are ignored.">
+<link rel="stylesheet" href="/assets/style.css">
+<style>
+.resolver{max-width:1080px;margin:0 auto}
+.layout{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,.8fr);gap:16px;align-items:start}
+.field{min-width:0}
+.field label{display:block;font-size:.82rem;font-weight:700;margin-bottom:6px}
+.field input,textarea{box-sizing:border-box;width:100%;max-width:none;border:1px solid var(--border);border-radius:8px;background:var(--bg);color:var(--text);font:13px/1.5 ui-monospace,SFMono-Regular,Consolas,monospace}
+.field input{min-height:44px;padding:9px 11px}
+textarea{min-height:340px;padding:11px;resize:vertical;tab-size:2}
+.field input:focus-visible,textarea:focus-visible,button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.hint{display:block;margin-top:5px;color:var(--text-muted);font-size:.76rem;line-height:1.45}
+.actions{display:flex;flex-wrap:wrap;gap:9px;margin-top:14px}
+button{min-height:44px;padding:8px 15px;border:1px solid var(--border);border-radius:8px;background:var(--bg);color:var(--text);font:inherit;font-weight:700;cursor:pointer}
+button.primary{border-color:var(--accent);background:var(--accent);color:#07111f}
+button:hover{filter:brightness(1.08)}
+.status{min-height:1.35em;margin:10px 0 0;color:var(--text-muted);font-size:.85rem;line-height:1.45}
+.status.error{color:var(--bad,#f87171)}
+.results{margin-top:18px}
+.summary{margin:0 0 12px;padding:10px 12px;border-left:4px solid var(--accent);border-radius:7px;background:var(--bg);font-size:.86rem;line-height:1.5;overflow-wrap:anywhere}
+h2{font-size:.95rem;margin:18px 0 8px}
+h2:first-of-type{margin-top:0}
+.rows{display:grid;gap:6px}
+.row{display:grid;grid-template-columns:minmax(150px,.24fr) minmax(0,1fr) minmax(0,.85fr);gap:10px;padding:8px 10px;border:1px solid var(--border);border-radius:8px;background:var(--bg);font-size:.82rem;line-height:1.45;min-width:0}
+.row .k{font-weight:700;overflow-wrap:anywhere}
+.row .v{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;overflow-wrap:anywhere;min-width:0}
+.row .s{color:var(--text-muted);overflow-wrap:anywhere;min-width:0}
+.row.default .v{color:var(--text-muted);font-style:italic}
+.row.default .s{font-style:normal}
+.row.block{gap:8px}
+.badge{display:inline-block;padding:2px 7px;border-radius:999px;font-size:.7rem;font-weight:800;white-space:nowrap;align-self:start}
+.badge.yes{color:var(--ok,#4ade80);background:color-mix(in srgb,var(--ok,#4ade80) 15%,transparent)}
+.badge.no{color:var(--text-muted);background:color-mix(in srgb,var(--text-muted) 15%,transparent)}
+.badge.global{color:var(--accent);background:color-mix(in srgb,var(--accent) 15%,transparent)}
+.warnings{margin:12px 0 0;padding:10px 12px;border-left:4px solid var(--warn,#fbbf24);border-radius:7px;background:var(--bg);font-size:.8rem}
+.warnings[hidden]{display:none}
+.warnings strong{display:block;margin-bottom:4px}
+.warnings ul{margin:0;padding-left:19px}
+.warnings li{margin:3px 0;line-height:1.45;overflow-wrap:anywhere}
+.note{color:var(--text-muted);font-size:.82rem;line-height:1.6;margin:16px 0 0}
+.note code,.row code{color:var(--text)}
+@media(max-width:850px){.layout{grid-template-columns:1fr}textarea{min-height:250px}}
+@media(max-width:620px){.row{grid-template-columns:1fr}.row .k{font-weight:700}.actions button{flex:1 1 auto}.resolver{max-width:100%}}
+</style>
+</head>
+<body>
+<div id="site-header"></div>
+<main>
+<div class="tool-header">
+<h1>SSH Host Rule Resolver</h1>
+<p>Paste an OpenSSH client configuration and a host name to see which <code>Host</code> blocks apply, which line wins each setting, and why later values are ignored.</p>
+</div>
+<div class="panel resolver">
+<div class="layout">
+<div class="field">
+<label for="config">SSH client configuration</label>
+<textarea id="config" maxlength="65536" spellcheck="false" autocapitalize="off" autocomplete="off" aria-describedby="config-hint"># ~/.ssh/config
+User deploy
+Port 2222
+
+Host web1
+  HostName web1.example.com
+  IdentityFile ~/.ssh/id_web1
+
+Host *.internal !db.internal
+  User admin
+  ProxyJump bastion
+
+Host db.internal
+  User dba
+  Port 2200
+
+Host *
+  IdentityFile ~/.ssh/id_default
+  ServerAliveInterval 30</textarea>
+<span class="hint" id="config-hint">Paste the text of the file; nothing is read from disk and <code>Include</code> is not followed.</span>
+</div>
+<div>
+<div class="field">
+<label for="host">Host name to resolve</label>
+<input id="host" type="text" value="web1" placeholder="e.g. web1 or git.example.com" spellcheck="false" autocapitalize="off" autocomplete="off" aria-describedby="host-hint">
+<span class="hint" id="host-hint">The name as you would type it after <code>ssh</code>, matched case-sensitively against each <code>Host</code> pattern.</span>
+</div>
+<div class="actions">
+<button id="resolve" class="primary" type="button">Resolve</button>
+<button id="example" type="button">Reset example</button>
+</div>
+<p id="err" class="status error" role="alert" aria-live="polite"></p>
+</div>
+</div>
+<div class="results" aria-live="polite" aria-atomic="true">
+<p id="summary" class="summary">Resolve a host name to see the winning values.</p>
+<h2>Effective settings</h2>
+<div id="settings" class="rows"></div>
+<h2>Host blocks</h2>
+<div id="blocks" class="rows"></div>
+<div id="warnings" class="warnings" hidden><strong>Notes on this configuration</strong><ul id="warning-list"></ul></div>
+<h2>Other settings in matching blocks</h2>
+<div id="others" class="rows"></div>
+</div>
+<p class="note">OpenSSH reads the file from top to bottom and keeps the <strong>first</strong> value it finds for a parameter, so a later <code>Host</code> block cannot override an earlier one; <code>IdentityFile</code> is the exception and collects every file from the blocks that match. Before the first <code>Host</code> line, directives apply to every host. A block applies when one of its patterns matches the name you asked for, unless a <code>!</code> pattern in the same line also matches; patterns compare case-sensitively and understand only <code>*</code> and <code>?</code>. Only <code>HostName</code>, <code>User</code>, <code>Port</code>, <code>ProxyJump</code> and <code>IdentityFile</code> are resolved here, <code>%h</code> and <code>%n</code> are the only tokens expanded, and <code>Include</code>, <code>Match</code>, certificates, host-key checks and the system-wide file are out of scope. Missing values are shown with the OpenSSH default rather than your local user name or key set.</p>
+</div>
+</main>
+<script src="/assets/app.js"></script>
+<script>
+/* sshrules-core:start */
+var SshRulesCore = (function(){
+  "use strict";
+  var LIMITS = {config: 65536, lines: 4000, host: 253, blocks: 256, directives: 2000};
+  var KEYS = ["hostname", "user", "port", "proxyjump"];
+  var LABELS = {hostname: "HostName", user: "User", port: "Port", proxyjump: "ProxyJump", identityfile: "IdentityFile"};
+
+  function fail(message, field){
+    var error = new Error(message);
+    error.field = field || null;
+    throw error;
+  }
+
+  function stripComment(line){
+    var quote = false, i, ch;
+    for (i = 0; i < line.length; i += 1){
+      ch = line.charAt(i);
+      if (ch === '"') quote = !quote;
+      else if (ch === "#" && !quote && (i === 0 || line.charAt(i - 1) === " " || line.charAt(i - 1) === "\t")) return line.slice(0, i);
+    }
+    return line;
+  }
+
+  function unquote(value){
+    if (value.length >= 2 && value.charAt(0) === '"' && value.charAt(value.length - 1) === '"') return value.slice(1, -1).trim();
+    return value;
+  }
+
+  function readLine(raw, lineNo){
+    var text = stripComment(raw).trim();
+    if (!text) return null;
+    var match = /^([A-Za-z][A-Za-z0-9]*)(?:[ \t]*=[ \t]*|[ \t]+)(\S.*)$/.exec(text);
+    if (!match){
+      var bare = /^([A-Za-z][A-Za-z0-9]*)$/.exec(text);
+      if (bare && bare[1].toLowerCase() === "host") fail("Line " + lineNo + ": Host needs at least one pattern.");
+      if (bare) fail("Line " + lineNo + ": " + bare[1] + " needs a value.");
+      fail("Line " + lineNo + ': expected "Keyword value".');
+    }
+    return {keyword: match[1], value: match[2].trim()};
+  }
+
+  function parsePatterns(value, lineNo){
+    var parts = value.split(/[ \t]+/).filter(function(part){ return part.length > 0; });
+    if (!parts.length) fail("Line " + lineNo + ": Host needs at least one pattern.");
+    return parts.map(function(part){
+      if (part.charAt(0) === "!"){
+        if (part.length === 1) fail("Line " + lineNo + ": a negated pattern needs a name after !.");
+        return {text: part.slice(1), negated: true};
+      }
+      return {text: part, negated: false};
+    });
+  }
+
+  function parseConfig(text){
+    if (text.length > LIMITS.config) fail("The configuration is larger than 64 KiB.", "config");
+    var lines = text.split(/\r\n|\r|\n/);
+    if (lines.length > LIMITS.lines) fail("The configuration is longer than " + LIMITS.lines + " lines.", "config");
+    var global = {line: 0, patterns: [{text: "*", negated: false}], directives: [], global: true};
+    var blocks = [global];
+    var skipped = [];
+    var current = global;
+    var inMatch = false;
+    var count = 0;
+    var i;
+    for (i = 0; i < lines.length; i += 1){
+      var parsed = readLine(lines[i], i + 1);
+      if (!parsed) continue;
+      var keyword = parsed.keyword.toLowerCase();
+      if (keyword === "host"){
+        if (blocks.length >= LIMITS.blocks) fail("The configuration has more than " + LIMITS.blocks + " Host blocks.");
+        current = {line: i + 1, patterns: parsePatterns(parsed.value, i + 1), directives: [], global: false};
+        blocks.push(current);
+        inMatch = false;
+        continue;
+      }
+      if (keyword === "match"){
+        skipped.push({line: i + 1, keyword: parsed.keyword, value: unquote(parsed.value)});
+        current = null;
+        inMatch = true;
+        continue;
+      }
+      if (keyword === "include"){
+        skipped.push({line: i + 1, keyword: parsed.keyword, value: unquote(parsed.value)});
+        continue;
+      }
+      if (!current){
+        if (inMatch) continue;
+        current = global;
+      }
+      if (count >= LIMITS.directives) fail("The configuration has more than " + LIMITS.directives + " directives.");
+      current.directives.push({line: i + 1, keyword: keyword, keywordText: parsed.keyword, value: unquote(parsed.value)});
+      count += 1;
+    }
+    return {blocks: blocks, skipped: skipped, directives: count};
+  }
+
+  function patternToRegExp(pattern){
+    var out = "", i, ch;
+    for (i = 0; i < pattern.length; i += 1){
+      ch = pattern.charAt(i);
+      if (ch === "*") out += "[\\s\\S]*";
+      else if (ch === "?") out += "[\\s\\S]";
+      else out += ch.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    }
+    return new RegExp("^" + out + "$");
+  }
+
+  function patternMatches(pattern, host){
+    try { return patternToRegExp(pattern).test(host); } catch (error) { return false; }
+  }
+
+  function blockVerdict(block, host){
+    var positives = block.patterns.filter(function(part){ return !part.negated; });
+    var negatives = block.patterns.filter(function(part){ return part.negated; });
+    var i;
+    for (i = 0; i < negatives.length; i += 1){
+      if (patternMatches(negatives[i].text, host)) return {matched: false, pattern: null, excludedBy: negatives[i].text, reason: "excluded by !" + negatives[i].text};
+    }
+    for (i = 0; i < positives.length; i += 1){
+      if (patternMatches(positives[i].text, host)) return {matched: true, pattern: positives[i].text, excludedBy: null, reason: null};
+    }
+    if (!positives.length) return {matched: false, pattern: null, excludedBy: null, reason: "no positive pattern, so it never applies"};
+    return {matched: false, pattern: null, excludedBy: null, reason: "no pattern matches"};
+  }
+
+  function expandTokens(value, hostname, host){
+    return String(value).replace(/%%/g, "\u0000").replace(/%h/g, hostname).replace(/%n/g, host).replace(/\u0000/g, "%");
+  }
+
+  function origin(record){
+    return record.global ? "global section" : "Host " + record.pattern;
+  }
+
+  function leftoverToken(value){
+    var match = /%(?!%)[A-Za-z]/.exec(String(value));
+    return match ? match[0] : null;
+  }
+
+  function resolve(input){
+    var text = input && input.config != null ? String(input.config) : "";
+    var host = input && input.host != null ? String(input.host).trim() : "";
+    if (!text.trim()) fail("Paste an SSH client configuration to resolve.", "config");
+    if (!host) fail("Enter the host name to resolve.", "host");
+    if (host.length > LIMITS.host) fail("The host name is longer than 253 characters.", "host");
+    if (!/^[A-Za-z0-9._:\u005b\u005d-]+$/.test(host)) fail("Use letters, digits, dots, dashes, underscores, colons or brackets for the host name.", "host");
+    var parsed = parseConfig(text);
+
+    var picks = {};
+    var identityOrder = [];
+    var identitySeen = {};
+    var ignored = [];
+    var blocks = [];
+    var others = [];
+    var warnings = [];
+    var b, d, i;
+
+    for (b = 0; b < parsed.blocks.length; b += 1){
+      var block = parsed.blocks[b];
+      var verdict = blockVerdict(block, host);
+      blocks.push({
+        line: block.line,
+        global: block.global,
+        patterns: block.patterns,
+        matched: verdict.matched,
+        pattern: verdict.pattern,
+        reason: verdict.reason,
+        directives: block.directives.length
+      });
+      if (!verdict.matched) continue;
+      for (d = 0; d < block.directives.length; d += 1){
+        var directive = block.directives[d];
+        var key = directive.keyword;
+        var value = directive.value;
+        if (key === "identityfile"){
+          if (!value) fail("Line " + directive.line + ": IdentityFile needs a path.");
+          if (identitySeen[value]){
+            ignored.push({line: directive.line, keyword: LABELS.identityfile, value: value, keptLine: identitySeen[value].line});
+            continue;
+          }
+          identitySeen[value] = {line: directive.line};
+          identityOrder.push({value: value, line: directive.line, blockLine: block.line, pattern: verdict.pattern, global: block.global});
+          continue;
+        }
+        if (KEYS.indexOf(key) > -1){
+          if (!value) fail("Line " + directive.line + ": " + directive.keywordText + " needs a value.");
+          if (picks[key]){
+            ignored.push({line: directive.line, keyword: LABELS[key], value: value, keptLine: picks[key].line});
+            continue;
+          }
+          picks[key] = {value: value, line: directive.line, blockLine: block.line, pattern: verdict.pattern, global: block.global};
+          continue;
+        }
+        others.push({line: directive.line, keyword: directive.keywordText, value: value, blockLine: block.line});
+      }
+    }
+
+    if (picks.port && !/^\d{1,5}$/.test(picks.port.value)) fail("Line " + picks.port.line + ": Port must be a whole number between 1 and 65535.");
+    if (picks.port && (+picks.port.value < 1 || +picks.port.value > 65535)) fail("Line " + picks.port.line + ": Port must be a whole number between 1 and 65535.");
+
+    var hostnameRaw = picks.hostname ? picks.hostname.value : host.toLowerCase();
+    var hostname = expandTokens(hostnameRaw, host.toLowerCase(), host).toLowerCase();
+    var user = picks.user ? expandTokens(picks.user.value, hostname, host) : null;
+    var proxyjump = picks.proxyjump ? expandTokens(picks.proxyjump.value, hostname, host) : null;
+    var port = picks.port ? String(+picks.port.value) : null;
+
+    var settings = [{
+      key: "hostname", label: "HostName", value: hostname, line: picks.hostname ? picks.hostname.line : null,
+      source: picks.hostname ? "file" : "default",
+      from: picks.hostname ? origin(picks.hostname) : "the name you asked for"
+    }, {
+      key: "user", label: "User", value: user || "your local user name", line: picks.user ? picks.user.line : null,
+      source: picks.user ? "file" : "default",
+      from: picks.user ? origin(picks.user) : "OpenSSH default"
+    }, {
+      key: "port", label: "Port", value: port || "22", line: picks.port ? picks.port.line : null,
+      source: picks.port ? "file" : "default",
+      from: picks.port ? origin(picks.port) : "OpenSSH default"
+    }, {
+      key: "proxyjump", label: "ProxyJump", value: proxyjump || "none", line: picks.proxyjump ? picks.proxyjump.line : null,
+      source: picks.proxyjump ? "file" : "default",
+      from: picks.proxyjump ? origin(picks.proxyjump) : "OpenSSH default"
+    }];
+
+    for (i = 0; i < identityOrder.length; i += 1){
+      settings.push({
+        key: "identityfile", label: "IdentityFile", value: expandTokens(identityOrder[i].value, hostname, host),
+        line: identityOrder[i].line, source: "file", from: origin(identityOrder[i])
+      });
+    }
+    if (!identityOrder.length){
+      settings.push({
+        key: "identityfile", label: "IdentityFile", value: "OpenSSH built-in default identities",
+        line: null, source: "default", from: "OpenSSH default"
+      });
+    }
+
+    settings.forEach(function(setting){
+      var token = setting.source === "file" ? leftoverToken(setting.value) : null;
+      if (token) warnings.push("Line " + setting.line + ": " + token + " is not expanded here; the value is shown as written.");
+    });
+
+    parsed.skipped.forEach(function(item){
+      if (item.keyword.toLowerCase() === "include") warnings.push("Line " + item.line + ": Include " + item.value + " is not followed — paste the included file yourself to see its effect.");
+      else warnings.push("Line " + item.line + ": Match " + item.value + " is not evaluated, so directives inside it are left out.");
+    });
+
+    ignored.forEach(function(item){
+      warnings.push("Line " + item.line + ": " + item.keyword + " " + item.value + " is ignored because line " + item.keptLine + " already set it (first value wins).");
+    });
+
+    blocks.forEach(function(block){
+      if (!block.matched && !block.global && !block.patterns.some(function(part){ return !part.negated; })){
+        warnings.push("Line " + block.line + ": this Host line has only negated patterns, so it never applies.");
+      }
+    });
+
+    var hostBlocks = blocks.filter(function(block){ return !block.global; });
+    var matched = hostBlocks.filter(function(block){ return block.matched; });
+    var fromFile = settings.filter(function(setting){ return setting.source === "file"; }).length;
+
+    return {
+      host: host,
+      hostname: hostname,
+      user: user,
+      port: port,
+      proxyjump: proxyjump,
+      identities: identityOrder.map(function(item){ return item.value; }),
+      settings: settings,
+      blocks: blocks,
+      matchedBlocks: matched.map(function(block){ return block.line; }),
+      blockCount: hostBlocks.length,
+      matchedCount: matched.length,
+      fromFile: fromFile,
+      ignored: ignored,
+      skipped: parsed.skipped,
+      others: others,
+      warnings: warnings,
+      summary: matched.length + " of " + hostBlocks.length + " Host block" + (hostBlocks.length === 1 ? "" : "s") +
+        " match " + host + "; " + fromFile + " of " + settings.length + " settings come from the file."
+    };
+  }
+
+  return {
+    LIMITS: LIMITS,
+    parseConfig: parseConfig,
+    patternMatches: patternMatches,
+    blockVerdict: blockVerdict,
+    expandTokens: expandTokens,
+    resolve: resolve
+  };
+})();
+/* sshrules-core:end */
+(function(){
+  var config = document.getElementById("config");
+  var host = document.getElementById("host");
+  var err = document.getElementById("err");
+  var summary = document.getElementById("summary");
+  var settingsBox = document.getElementById("settings");
+  var blocksBox = document.getElementById("blocks");
+  var othersBox = document.getElementById("others");
+  var warningsBox = document.getElementById("warnings");
+  var warningList = document.getElementById("warning-list");
+
+  var SAMPLE = config.value;
+
+  function row(className, parts){
+    var line = document.createElement("div");
+    line.className = "row " + className;
+    parts.forEach(function(part){
+      var cell = document.createElement("span");
+      cell.className = part.className;
+      cell.textContent = part.text;
+      line.appendChild(cell);
+    });
+    return line;
+  }
+
+  function clear(box){
+    while (box.firstChild) box.removeChild(box.firstChild);
+  }
+
+  function render(result){
+    var i;
+    summary.textContent = result.summary;
+    clear(settingsBox);
+    for (i = 0; i < result.settings.length; i += 1){
+      var setting = result.settings[i];
+      settingsBox.appendChild(row(setting.source === "file" ? "" : "default", [
+        {className: "k", text: setting.label},
+        {className: "v", text: setting.value},
+        {className: "s", text: setting.source === "file" ? "line " + setting.line + " \u00b7 " + setting.from : "not set \u2014 " + setting.from}
+      ]));
+    }
+
+    clear(blocksBox);
+    for (i = 0; i < result.blocks.length; i += 1){
+      var block = result.blocks[i];
+      var badge = document.createElement("span");
+      badge.className = "badge " + (block.matched ? "yes" : "no");
+      if (block.global) badge.className = "badge global";
+      badge.textContent = block.global ? "all hosts" : (block.matched ? "matches" : "no match");
+      var label = block.global ? "global" : "Host " + block.patterns.map(function(part){ return (part.negated ? "!" : "") + part.text; }).join(" ");
+      var note = block.global
+        ? (block.directives ? block.directives + " directive" + (block.directives === 1 ? "" : "s") + " before the first Host, applied first" : "no directives")
+        : (block.matched ? "via " + block.pattern : block.reason);
+      var line = document.createElement("div");
+      line.className = "row block";
+      var key = document.createElement("span");
+      key.className = "k";
+      key.textContent = (block.global ? "global" : "line " + block.line) + " \u00b7 " + label;
+      var value = document.createElement("span");
+      value.className = "v";
+      value.textContent = note;
+      line.appendChild(key);
+      line.appendChild(value);
+      line.appendChild(badge);
+      blocksBox.appendChild(line);
+    }
+
+    clear(othersBox);
+    if (!result.others.length){
+      othersBox.appendChild(row("default", [{className: "k", text: "Nothing else"}, {className: "v", text: "\u2014"}, {className: "s", text: "no other directives in the matching blocks"}]));
+    } else {
+      for (i = 0; i < result.others.length; i += 1){
+        var other = result.others[i];
+        othersBox.appendChild(row("", [
+          {className: "k", text: other.keyword},
+          {className: "v", text: other.value},
+          {className: "s", text: "line " + other.line + " \u00b7 not resolved here"}
+        ]));
+      }
+    }
+
+    clear(warningList);
+    result.warnings.forEach(function(text){
+      var item = document.createElement("li");
+      item.textContent = text;
+      warningList.appendChild(item);
+    });
+    warningsBox.hidden = !result.warnings.length;
+  }
+
+  function blank(){
+    summary.textContent = "Resolve a host name to see the winning values.";
+    clear(settingsBox);
+    clear(blocksBox);
+    clear(othersBox);
+    clear(warningList);
+    warningsBox.hidden = true;
+  }
+
+  function run(){
+    err.textContent = "";
+    config.setAttribute("aria-invalid", "false");
+    host.setAttribute("aria-invalid", "false");
+    try {
+      render(SshRulesCore.resolve({config: config.value, host: host.value}));
+    } catch (error) {
+      err.textContent = error.message;
+      if (error.field === "config") config.setAttribute("aria-invalid", "true");
+      if (error.field === "host") host.setAttribute("aria-invalid", "true");
+      if (!error.field) { config.setAttribute("aria-invalid", "true"); }
+      blank();
+    }
+  }
+
+  document.getElementById("resolve").addEventListener("click", run);
+  document.getElementById("example").addEventListener("click", function(){
+    config.value = SAMPLE;
+    host.value = "web1";
+    run();
+  });
+  [config, host].forEach(function(input){
+    input.addEventListener("input", run);
+    input.addEventListener("change", run);
+  });
+  run();
+})();
+</script>
+</body>
+</html>
