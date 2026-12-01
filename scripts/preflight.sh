@@ -628,6 +628,7 @@ node tests/gas_line_pack_calculator.test.cjs
 node tests/catenary_sag_tension_calculator.test.cjs
 node tests/julian_gregorian_date_converter.test.cjs
 node tests/figured_bass_realizer.test.cjs
+node tests/helmert_datum_transformation.test.cjs
 
 python3 -m unittest discover -s tests -p 'test_*.py'
 
