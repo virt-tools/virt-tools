@@ -131,8 +131,8 @@ assert.equal(record.sources.length, 3, 'three published sources');
 assert.ok(record.method && record.method.length > 400, 'method explains the arithmetic');
 assert.ok(record.description.endsWith('Runs locally in your browser.'));
 assert.ok(record.testCases.length >= 20, 'catalog has the full test case set');
-assert.equal(catalog.tools.length, 2615, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2354, 'public tools');
+assert.equal(catalog.tools.length, 2616, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2355, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Video').length, 61, 'Video count');
 for (const testCase of record.testCases) {
   if (testCase.kind === 'validation') {
