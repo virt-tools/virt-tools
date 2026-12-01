@@ -1,0 +1,324 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<script src="/assets/theme-init.js"></script>
+<title>Leaching Fraction Calculator &mdash; Virtual Tools</title>
+<meta name="description" content="Estimate the leaching fraction for irrigated crops: the share of applied water that must pass below the root zone to hold soil salinity at a target, and the extra water depth it adds to crop water use.">
+<link rel="stylesheet" href="/assets/style.css">
+<style>
+.tool{max-width:760px;margin:auto}
+.panel{padding:18px;border:1px solid var(--border);border-radius:10px;background:var(--bg-panel,var(--bg))}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,170px),1fr));gap:12px;margin:0 0 14px}
+.field{background:var(--bg-elev,var(--bg));border:1px solid var(--border);border-radius:8px;padding:11px;min-width:0}
+.field:focus-within{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+.field label{display:block;font-size:13px;font-weight:650;margin-bottom:6px}
+.field input,.field select{box-sizing:border-box;width:100%;min-width:0;min-height:44px;border:0;outline:0;background:transparent;color:var(--text);font:16px ui-monospace,monospace;padding:2px 0}
+.field select{font-size:15px}
+.field input[aria-invalid="true"]{color:var(--bad,#b91c1c)}
+.field input:focus-visible,.field select:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:4px}
+.field .unit{font-size:12px;color:var(--text-dim);margin-top:4px}
+.err{color:var(--bad,#b91c1c);font-size:13.5px;line-height:1.5;margin:0 0 8px;min-height:1.2em}
+.big{font-size:clamp(26px,6vw,38px);font-weight:700;letter-spacing:-.01em;line-height:1.15}
+.sub{color:var(--text-dim);font-size:13.5px;line-height:1.5;margin:6px 0 12px}
+.rows{border-top:1px solid var(--border)}
+.row{display:flex;justify-content:space-between;align-items:baseline;gap:14px;padding:8px 0;border-bottom:1px solid var(--border);font-size:14px}
+.row .k{color:var(--text-dim)}
+.row .v{font-family:ui-monospace,monospace;text-align:right;flex:0 0 auto}
+.warn{margin:12px 0 0;font-size:13px;line-height:1.5;color:var(--warn,#a16207)}
+.warn[hidden],.note[hidden]{display:none}
+.note{margin:12px 0 0;font-size:13px;line-height:1.5;color:var(--text-dim)}
+.help{margin:14px 0 0;font-size:12.5px;line-height:1.55;color:var(--text-dim)}
+@media(max-width:560px){.panel{padding:14px}.row{font-size:13.5px;gap:10px}}
+</style>
+</head>
+<body>
+<div id="site-header"></div>
+<main>
+<div class="tool-header">
+<h1>Leaching Fraction Calculator</h1>
+<p>Estimate how much of the water you apply must drain below the root zone to keep soil salinity at a chosen level, and the extra depth that leaching adds to crop water use. Runs locally in your browser.</p>
+</div>
+<div class="tool panel">
+<div class="grid">
+<div class="field">
+<label for="ecw">Irrigation water salinity</label>
+<input type="text" id="ecw" inputmode="decimal" autocomplete="off" placeholder="e.g. 1.2">
+<div class="unit">EC<sub>w</sub>, dS/m</div>
+</div>
+<div class="field">
+<label for="ece">Root-zone salinity target</label>
+<input type="text" id="ece" inputmode="decimal" autocomplete="off" placeholder="e.g. 2.5">
+<div class="unit">EC<sub>e</sub>, dS/m</div>
+</div>
+<div class="field">
+<label for="et">Crop water use</label>
+<input type="text" id="et" inputmode="decimal" autocomplete="off" placeholder="e.g. 800">
+<div class="unit" id="et-unit-label">season total, mm</div>
+</div>
+<div class="field">
+<label for="et-unit">Water depth unit</label>
+<select id="et-unit">
+<option value="mm" selected>millimetres</option>
+<option value="in">inches</option>
+</select>
+<div class="unit">for crop use and depths</div>
+</div>
+</div>
+<div class="err" id="err" role="alert" aria-live="polite"></div>
+<div class="out" aria-live="polite" aria-atomic="true">
+<div class="big" id="big">&mdash;</div>
+<div class="sub" id="sub">Enter the water salinity, the root-zone target and the crop water use.</div>
+<div class="rows" id="rows"></div>
+</div>
+<p class="warn" id="warn" hidden></p>
+<p class="note" id="note" hidden></p>
+<p class="help">The leaching fraction is the minimum share of applied water that must pass below the root zone, from EC<sub>w</sub> and EC<sub>e</sub> using the FAO 29 relation EC<sub>w</sub> / (5 EC<sub>e</sub> &minus; EC<sub>w</sub>); applied water is crop use / (1 &minus; fraction). EC<sub>e</sub> is the average salinity the crop tolerates, taken from crop-tolerance tables for the yield you accept. A planning estimate, not an irrigation schedule: it assumes all salts come from the applied water, that drainage carries the outflow away, and ordinary surface irrigation. Rainfall, a shallow water table and irrigation inefficiency all change the real water balance.</p>
+</div>
+</main>
+<script src="/assets/app.js"></script>
+<script>
+/* leaching-core:start */
+var LeachingCore = (function(){
+  "use strict";
+  var ECW_LIMITS = {min: 0.05, max: 10};
+  var ECE_LIMITS = {min: 0.2, max: 30};
+  var ET_LIMITS = {min: 1, max: 3048};
+  var MM_PER_INCH = 25.4;
+
+  function fail(message, field){
+    var error = new Error(message);
+    error.field = field || null;
+    throw error;
+  }
+
+  function echo(text){
+    return String(text == null ? "" : text).trim();
+  }
+
+  function parseNumber(text, label, field){
+    var raw = echo(text);
+    if (/^[+-]?\d+,\d+$/.test(raw)) raw = raw.replace(",", ".");
+    if (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(raw)) fail("Enter a number for " + label + ".", field);
+    var value = Number(raw);
+    if (!isFinite(value)) fail("Enter a number for " + label + ".", field);
+    return value;
+  }
+
+  function bounded(value, limits, message, field){
+    if (value !== value || value < limits.min || value > limits.max) fail(message, field);
+    return value;
+  }
+
+  function round(value, places){
+    var p = Math.pow(10, places);
+    return Math.floor(value * p + 0.5) / p;
+  }
+
+  function fixed(value, places){
+    var text = Number(value).toFixed(places);
+    if (text === "-" + (0).toFixed(places)) text = (0).toFixed(places);
+    return text;
+  }
+
+  function show(value, places){
+    var text = fixed(value, places);
+    if (text.indexOf(".") > -1) text = text.replace(/0+$/, "").replace(/\.$/, "");
+    if (text === "-0") text = "0";
+    return text;
+  }
+
+  function group(value){
+    return fixed(value, 0).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+  }
+
+  function depth(mm, unit){
+    if (unit === "in") return show(round(mm / MM_PER_INCH, 1), 1) + " in";
+    return group(round(mm, 0)) + " mm";
+  }
+
+  function calculate(spec){
+    spec = spec || {};
+    var unit = spec.unit === "in" ? "in" : "mm";
+    var ecw = bounded(parseNumber(spec.ecw, "the irrigation water salinity", "ecw"), ECW_LIMITS,
+      "The irrigation water salinity must be between 0.05 and 10 dS/m.", "ecw");
+    var ece = bounded(parseNumber(spec.ece, "the root-zone salinity target", "ece"), ECE_LIMITS,
+      "The root-zone salinity target must be between 0.2 and 30 dS/m.", "ece");
+    var etInput = bounded(parseNumber(spec.et, "the crop water use", "et"), ET_LIMITS,
+      "The crop water use must be between 1 and 3,048 mm (0.04 to 120 inches).", "et");
+    if (ece <= ecw) fail("The root-zone salinity target must be above the irrigation water salinity.", "ece");
+
+    var et = unit === "in" ? etInput * MM_PER_INCH : etInput;
+    var fraction = ecw / (5 * ece - ecw);
+    var applied = et / (1 - fraction);
+    var leached = applied - et;
+
+    var fractionText = fixed(round(fraction, 3), 3);
+    var percentText = show(round(fraction * 100, 1), 1) + "%";
+    var etText = depth(et, unit);
+    var appliedText = depth(applied, unit);
+    var leachedText = depth(leached, unit);
+    var extraText = show(round((leached / et) * 100, 1), 1) + "%";
+    var ratioText = fixed(round(applied / et, 2), 2);
+    var ecwText = show(round(ecw, 3), 3) + " dS/m";
+    var eceText = show(round(ece, 3), 3) + " dS/m";
+
+    var rows = [
+      ["Leaching fraction", fractionText],
+      ["Crop water use", etText],
+      ["Applied water needed", appliedText],
+      ["Water passing below the root zone", leachedText],
+      ["Applied water above crop use", extraText],
+      ["Applied water per unit of crop use", ratioText],
+      ["Irrigation water salinity", ecwText],
+      ["Target root-zone salinity", eceText]
+    ];
+
+    var warning = fraction > 0.2
+      ? "More than a fifth of the applied water has to drain below the root zone: confirm the field drains freely, and check whether a more salt-tolerant crop or a lower-salinity source would need less water."
+      : null;
+    var note = fraction < 0.1
+      ? "Below 10 percent, the usual inefficiency of surface irrigation often supplies this much deep percolation already; extra leaching water may not be needed."
+      : null;
+
+    return {
+      big: percentText,
+      sub: "of the applied water must pass below the root zone to hold the soil at " + eceText,
+      rows: rows,
+      fraction: fraction,
+      fractionText: fractionText,
+      percentText: percentText,
+      et: et,
+      etText: etText,
+      applied: applied,
+      appliedText: appliedText,
+      leached: leached,
+      leachedText: leachedText,
+      extraText: extraText,
+      ratioText: ratioText,
+      ecwText: ecwText,
+      eceText: eceText,
+      unit: unit,
+      warning: warning,
+      note: note
+    };
+  }
+
+  return {
+    ECW_LIMITS: ECW_LIMITS,
+    ECE_LIMITS: ECE_LIMITS,
+    ET_LIMITS: ET_LIMITS,
+    MM_PER_INCH: MM_PER_INCH,
+    parseNumber: parseNumber,
+    round: round,
+    show: show,
+    group: group,
+    depth: depth,
+    calculate: calculate
+  };
+})();
+/* leaching-core:end */
+(function(){
+  var els = {
+    ecw: document.getElementById("ecw"),
+    ece: document.getElementById("ece"),
+    et: document.getElementById("et"),
+    unit: document.getElementById("et-unit"),
+    unitLabel: document.getElementById("et-unit-label"),
+    err: document.getElementById("err"),
+    big: document.getElementById("big"),
+    sub: document.getElementById("sub"),
+    rows: document.getElementById("rows"),
+    warn: document.getElementById("warn"),
+    note: document.getElementById("note")
+  };
+  var inputs = [els.ecw, els.ece, els.et];
+  var fieldOf = {ecw: els.ecw, ece: els.ece, et: els.et};
+
+  function mark(field){
+    inputs.forEach(function(input){
+      input.setAttribute("aria-invalid", fieldOf[field] === input ? "true" : "false");
+    });
+  }
+
+  function blank(){
+    els.err.textContent = "";
+    els.big.textContent = "\u2014";
+    els.sub.textContent = "Enter the water salinity, the root-zone target and the crop water use.";
+    els.rows.textContent = "";
+    els.warn.hidden = true;
+    els.note.hidden = true;
+    mark(null);
+  }
+
+  function render(result){
+    els.err.textContent = "";
+    mark(null);
+    els.big.textContent = result.big;
+    els.sub.textContent = result.sub;
+    els.rows.textContent = "";
+    result.rows.forEach(function(row){
+      var line = document.createElement("div");
+      line.className = "row";
+      var key = document.createElement("span");
+      key.className = "k";
+      key.textContent = row[0];
+      var value = document.createElement("span");
+      value.className = "v";
+      value.textContent = row[1];
+      line.appendChild(key);
+      line.appendChild(value);
+      els.rows.appendChild(line);
+    });
+    if (result.warning){
+      els.warn.textContent = result.warning;
+      els.warn.hidden = false;
+    } else {
+      els.warn.textContent = "";
+      els.warn.hidden = true;
+    }
+    if (result.note){
+      els.note.textContent = result.note;
+      els.note.hidden = false;
+    } else {
+      els.note.textContent = "";
+      els.note.hidden = true;
+    }
+  }
+
+  function calculate(){
+    var empty = inputs.some(function(input){ return String(input.value).trim() === ""; });
+    if (empty){ blank(); return; }
+    try {
+      render(LeachingCore.calculate({
+        ecw: els.ecw.value,
+        ece: els.ece.value,
+        et: els.et.value,
+        unit: els.unit.value
+      }));
+    } catch (error) {
+      els.err.textContent = error.message;
+      mark(error.field);
+      els.big.textContent = "\u2014";
+      els.sub.textContent = "Correct the marked value to estimate the leaching fraction.";
+      els.rows.textContent = "";
+      els.warn.hidden = true;
+      els.note.hidden = true;
+    }
+  }
+
+  els.unitLabel.textContent = "season total, mm";
+  els.unit.addEventListener("change", function(){
+    els.unitLabel.textContent = els.unit.value === "in" ? "season total, inches" : "season total, mm";
+    calculate();
+  });
+  inputs.forEach(function(input){
+    input.addEventListener("input", calculate);
+    input.addEventListener("change", calculate);
+  });
+  calculate();
+})();
+</script>
+</body>
+</html>
