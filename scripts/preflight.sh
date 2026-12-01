@@ -619,6 +619,7 @@ node tests/ipv6_extension_header_decoder.test.cjs
 node tests/rack_elevation_planner.test.cjs
 node tests/gradation_coefficients_calculator.test.cjs
 node tests/s_parameter_converter.test.cjs
+node tests/metal_hardness_converter.test.cjs
 
 python3 -m unittest discover -s tests -p 'test_*.py'
 
