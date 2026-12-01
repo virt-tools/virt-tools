@@ -121,8 +121,8 @@ assert.equal(failure({ pressureAngle: 17.5 }), 'Choose a normal pressure angle o
 assert.equal(C.PRESSURE_ANGLES.join(','), '14.5,20,25');
 
 // ---- Catalog record: counts, cases and metadata.
-assert.equal(catalog.tools.length, 2606, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2345, 'public tools');
+assert.equal(catalog.tools.length, 2607, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2346, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Mechanical & Structural Engineering').length, 61,
   'Mechanical & Structural Engineering count');
 assert.equal(record.category, 'Mechanical & Structural Engineering');

@@ -1,0 +1,595 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<script src="/assets/theme-init.js"></script>
+<title>Image Redaction Tool &mdash; Virtual Tools</title>
+<meta name="description" content="Cover, blur or pixelate sensitive parts of an image on a local canvas, then download a clean PNG. Mark areas by dragging, adjust each one, and compare before exporting. Nothing is uploaded.">
+<link rel="stylesheet" href="/assets/style.css">
+<style>
+.tool{max-width:880px;margin:auto}
+.panel{padding:18px;border:1px solid var(--border);border-radius:10px;background:var(--bg-panel)}
+.toolbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:0 0 14px}
+.toolbar button{font:inherit;font-weight:650;padding:10px 18px;min-height:44px;border-radius:8px;border:1px solid var(--accent,#0d6a5c);background:var(--accent,#0d6a5c);color:var(--bg,#f4f4ef);cursor:pointer}
+.toolbar button.secondary{background:transparent;color:var(--text,#14171a);border-color:var(--border,#dddfd7)}
+.toolbar button:disabled{opacity:.5;cursor:not-allowed}
+.toolbar button:focus-visible,.opts select:focus-visible,.opts input:focus-visible,.stage canvas:focus-visible,.regions button:focus-visible{outline:3px solid var(--accent,#0d6a5c);outline-offset:2px}
+.file-name{font-size:13px;color:var(--text-dim,#5d636b);overflow-wrap:anywhere}
+.opts{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;margin:0 0 14px}
+.opts .field{background:var(--bg,#f4f4ef);border:1px solid var(--border,#dddfd7);border-radius:8px;padding:10px 12px;min-width:0}
+.opts label,.opts .label{display:block;font-size:13px;font-weight:650;margin-bottom:6px}
+.opts select{box-sizing:border-box;width:100%;min-height:36px;font:inherit;font-size:15px;padding:4px 6px;border:1px solid var(--border,#dddfd7);border-radius:6px;background:var(--bg-panel,#fff);color:var(--text,#14171a)}
+.opts input[type="range"]{width:100%;accent-color:var(--accent,#0d6a5c)}
+.opts .value{font-size:12px;color:var(--text-dim,#5d636b);margin-top:2px;min-height:1.1em}
+.stage{position:relative;border:1px solid var(--border,#dddfd7);border-radius:10px;overflow:hidden;background:var(--bg,#f4f4ef);line-height:0}
+.stage canvas{display:block;width:100%;height:auto;max-width:100%}
+.stage canvas.front{touch-action:none;cursor:crosshair}
+.stage canvas.overlay{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.regions{margin:12px 0 0;padding-left:22px;font:13px/1.5 var(--mono,ui-monospace,monospace)}
+.regions li{display:flex;gap:10px;justify-content:space-between;align-items:center;flex-wrap:wrap;margin:6px 0}
+.regions button{font:inherit;font-size:13px;font-weight:650;min-height:32px;padding:4px 10px;border-radius:6px;border:1px solid var(--border,#dddfd7);background:transparent;color:var(--text,#14171a);cursor:pointer}
+.status{min-height:1.3em;font-size:13.5px;line-height:1.5;color:var(--text-dim,#5d636b);margin:12px 0 0}
+.hint{font-size:13px;line-height:1.55;color:var(--text-dim,#5d636b);margin:12px 0 0}
+.hint kbd{font:inherit;font-size:12px;border:1px solid var(--border,#dddfd7);border-radius:4px;padding:1px 5px}
+@media(max-width:560px){.opts{grid-template-columns:1fr}.panel{padding:14px}}
+@media(max-width:380px){.toolbar button{flex:1 1 auto}.regions{padding-left:18px}}
+</style>
+</head>
+<body>
+<div id="site-header"></div>
+<main>
+<div class="tool-header"><h1>Image Redaction Tool</h1><p>Mark the parts of a photo or scan that must not be shared, apply solid black, pixelation or blur to those areas only, and download a re-encoded PNG. Everything happens on a local canvas.</p></div>
+<div class="tool panel">
+<div class="toolbar">
+<button type="button" id="pick">Choose image</button>
+<button type="button" class="secondary" id="example">Use example image</button>
+<span class="file-name" id="file-name">No image loaded</span>
+<input type="file" id="file" accept="image/*" hidden aria-label="Choose an image file">
+</div>
+<div class="opts">
+<div class="field">
+<label for="effect">Redaction style</label>
+<select id="effect">
+<option value="solid" selected>Solid black</option>
+<option value="blur">Blur</option>
+<option value="pixelate">Pixelate</option>
+</select>
+<div class="value">Solid black overwrites the pixels; blur and pixelate only degrade them.</div>
+</div>
+<div class="field">
+<label for="strength" id="strength-label">Strength (not used by solid black)</label>
+<input type="range" id="strength" min="2" max="40" value="12" disabled>
+<div class="value" id="strength-value">-</div>
+</div>
+</div>
+<div class="toolbar">
+<button type="button" class="secondary" id="add" disabled>Add area</button>
+<button type="button" class="secondary" id="undo" disabled>Undo last</button>
+<button type="button" class="secondary" id="clear" disabled>Clear all</button>
+<button type="button" id="download" disabled>Download PNG</button>
+</div>
+<div class="stage" id="stage-wrap">
+<canvas id="stage" class="front" width="720" height="405" tabindex="0" role="application" aria-label="Redaction canvas" aria-describedby="stage-hint"></canvas>
+<canvas id="overlay" class="overlay" width="720" height="405" aria-hidden="true"></canvas>
+</div>
+<p class="hint" id="stage-hint">Drag on the image to mark an area. With the canvas focused, <kbd>arrow</kbd> keys move the last area, <kbd>Shift</kbd> plus <kbd>arrow</kbd> resizes it, and <kbd>Delete</kbd> removes it. Use <kbd>Add area</kbd> to place one without a pointer.</p>
+<ol class="regions" id="regions" aria-label="Marked areas" hidden></ol>
+<p class="status" id="status" role="status" aria-live="polite"></p>
+<p class="hint">The exported file is a new PNG drawn from the edited pixels, so EXIF, GPS, XMP and other embedded metadata from the source are not carried over. Solid black replaces the pixels in each area; blur and pixelate only reduce detail, which can sometimes be partly reconstructed, so use solid black for secrets and faces.</p>
+</div>
+</main>
+<script src="/assets/app.js"></script>
+<script>
+/* redaction-core:start */
+var RedactionCore = (function(){
+  "use strict";
+  var MIN_SIDE = 4;
+  var MAX_STRENGTH = 40;
+
+  function clampIndex(value, size){
+    return value < 0 ? 0 : (value >= size ? size - 1 : value);
+  }
+
+  function strengthFor(effect, strength){
+    var value = Math.round(Number(strength));
+    if (!isFinite(value)) value = 12;
+    if (value < 2) value = 2;
+    if (value > MAX_STRENGTH) value = MAX_STRENGTH;
+    return effect === "solid" ? 0 : value;
+  }
+
+  function normalize(x0, y0, x1, y1, width, height){
+    var w = Math.round(Number(width));
+    var h = Math.round(Number(height));
+    if (!(w > 0) || !(h > 0)) return null;
+    var ax = Math.round(Number(x0)), ay = Math.round(Number(y0));
+    var bx = Math.round(Number(x1)), by = Math.round(Number(y1));
+    if (!isFinite(ax) || !isFinite(ay) || !isFinite(bx) || !isFinite(by)) return null;
+    var left = Math.max(0, Math.min(w, Math.min(ax, bx)));
+    var right = Math.max(0, Math.min(w, Math.max(ax, bx)));
+    var top = Math.max(0, Math.min(h, Math.min(ay, by)));
+    var bottom = Math.max(0, Math.min(h, Math.max(ay, by)));
+    var rectW = right - left, rectH = bottom - top;
+    if (rectW < MIN_SIDE || rectH < MIN_SIDE) return null;
+    return {x: left, y: top, w: rectW, h: rectH};
+  }
+
+  function fillSolid(data, width, rect){
+    for (var y = rect.y; y < rect.y + rect.h; y += 1){
+      var offset = (y * width + rect.x) * 4;
+      for (var x = 0; x < rect.w; x += 1){
+        data[offset] = 0; data[offset + 1] = 0; data[offset + 2] = 0; data[offset + 3] = 255;
+        offset += 4;
+      }
+    }
+    return rect.w * rect.h;
+  }
+
+  function pixelate(data, width, rect, block){
+    var step = block;
+    for (var by = rect.y; by < rect.y + rect.h; by += step){
+      var yEnd = Math.min(by + step, rect.y + rect.h);
+      for (var bx = rect.x; bx < rect.x + rect.w; bx += step){
+        var xEnd = Math.min(bx + step, rect.x + rect.w);
+        var r = 0, g = 0, b = 0, a = 0, count = 0;
+        for (var y = by; y < yEnd; y += 1){
+          var p = (y * width + bx) * 4;
+          for (var x = bx; x < xEnd; x += 1){
+            r += data[p]; g += data[p + 1]; b += data[p + 2]; a += data[p + 3];
+            p += 4; count += 1;
+          }
+        }
+        var ar = Math.round(r / count), ag = Math.round(g / count);
+        var ab = Math.round(b / count), aa = Math.round(a / count);
+        for (var y2 = by; y2 < yEnd; y2 += 1){
+          var q = (y2 * width + bx) * 4;
+          for (var x2 = bx; x2 < xEnd; x2 += 1){
+            data[q] = ar; data[q + 1] = ag; data[q + 2] = ab; data[q + 3] = aa;
+            q += 4;
+          }
+        }
+      }
+    }
+    return rect.w * rect.h;
+  }
+
+  function blurPass(src, dst, width, height, radius, horizontal){
+    var span = radius * 2 + 1;
+    var length = horizontal ? width : height;
+    var lines = horizontal ? height : width;
+    var stride = horizontal ? 4 : width * 4;
+    var lineStep = horizontal ? width * 4 : 4;
+    for (var line = 0; line < lines; line += 1){
+      var base = line * lineStep;
+      for (var channel = 0; channel < 4; channel += 1){
+        var sum = 0;
+        for (var k = -radius; k <= radius; k += 1){
+          sum += src[base + clampIndex(k, length) * stride + channel];
+        }
+        for (var i = 0; i < length; i += 1){
+          dst[base + i * stride + channel] = Math.round(sum / span);
+          sum += src[base + clampIndex(i + radius + 1, length) * stride + channel]
+            - src[base + clampIndex(i - radius, length) * stride + channel];
+        }
+      }
+    }
+  }
+
+  function blur(data, width, height, rect, radius){
+    var x0 = Math.max(0, rect.x - radius), y0 = Math.max(0, rect.y - radius);
+    var x1 = Math.min(width, rect.x + rect.w + radius), y1 = Math.min(height, rect.y + rect.h + radius);
+    var w = x1 - x0, h = y1 - y0;
+    var bufferA = new Uint8ClampedArray(w * h * 4);
+    var bufferB = new Uint8ClampedArray(w * h * 4);
+    for (var y = 0; y < h; y += 1){
+      var srcRow = ((y0 + y) * width + x0) * 4;
+      var dstRow = y * w * 4;
+      for (var x = 0; x < w; x += 1){
+        var s = srcRow + x * 4, d = dstRow + x * 4;
+        bufferA[d] = data[s]; bufferA[d + 1] = data[s + 1];
+        bufferA[d + 2] = data[s + 2]; bufferA[d + 3] = data[s + 3];
+      }
+    }
+    for (var pass = 0; pass < 3; pass += 1){
+      blurPass(bufferA, bufferB, w, h, radius, true);
+      blurPass(bufferB, bufferA, w, h, radius, false);
+    }
+    for (var py = rect.y; py < rect.y + rect.h; py += 1){
+      var srcOffset = ((py - y0) * w + (rect.x - x0)) * 4;
+      var dstOffset = (py * width + rect.x) * 4;
+      for (var px = 0; px < rect.w; px += 1){
+        data[dstOffset] = bufferA[srcOffset];
+        data[dstOffset + 1] = bufferA[srcOffset + 1];
+        data[dstOffset + 2] = bufferA[srcOffset + 2];
+        data[dstOffset + 3] = bufferA[srcOffset + 3];
+        srcOffset += 4; dstOffset += 4;
+      }
+    }
+    return rect.w * rect.h;
+  }
+
+  function apply(data, width, height, rect, effect, strength){
+    if (!data || !rect) return 0;
+    var amount = strengthFor(effect, strength);
+    if (effect === "solid") return fillSolid(data, width, rect);
+    if (effect === "pixelate") return pixelate(data, width, rect, amount);
+    if (effect === "blur") return blur(data, width, height, rect, amount);
+    return 0;
+  }
+
+  function describe(rect, index){
+    return "Area " + index + ": " + rect.w + " x " + rect.h + " px at (" + rect.x + ", " + rect.y + ")";
+  }
+
+  return {
+    MIN_SIDE: MIN_SIDE, MAX_STRENGTH: MAX_STRENGTH,
+    normalize: normalize, apply: apply, describe: describe, strengthFor: strengthFor
+  };
+})();
+/* redaction-core:end */
+(function(){
+  "use strict";
+  var stage = document.getElementById("stage");
+  var overlay = document.getElementById("overlay");
+  var context = stage.getContext("2d", {willReadFrequently: true});
+  var overlayContext = overlay.getContext("2d");
+  var els = {
+    pick: document.getElementById("pick"), example: document.getElementById("example"),
+    file: document.getElementById("file"), fileName: document.getElementById("file-name"),
+    effect: document.getElementById("effect"), strength: document.getElementById("strength"),
+    strengthLabel: document.getElementById("strength-label"), strengthValue: document.getElementById("strength-value"),
+    add: document.getElementById("add"), undo: document.getElementById("undo"), clear: document.getElementById("clear"),
+    download: document.getElementById("download"), regions: document.getElementById("regions"),
+    status: document.getElementById("status"), hint: document.getElementById("stage-hint")
+  };
+  var MAX_PIXELS = 16000000;
+  var state = {image: null, name: "", regions: [], effect: "solid", strength: 12, drag: null};
+
+  function announce(text){ els.status.textContent = text; }
+  function plural(count){ return count + (count === 1 ? " area" : " areas"); }
+  function token(name, fallback){
+    var value = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+    return value || fallback;
+  }
+
+  function fitOverlay(){
+    overlay.width = stage.width;
+    overlay.height = stage.height;
+  }
+
+  function drawPlaceholder(){
+    stage.width = 720; stage.height = 405;
+    fitOverlay();
+    var back = token("--bg", "#f4f4ef");
+    var line = token("--border", "#dddfd7");
+    var dim = token("--text-dim", "#5d636b");
+    context.setTransform(1, 0, 0, 1, 0, 0);
+    context.fillStyle = back;
+    context.fillRect(0, 0, stage.width, stage.height);
+    context.strokeStyle = line;
+    context.lineWidth = 4;
+    context.setLineDash([12, 10]);
+    context.strokeRect(16, 16, stage.width - 32, stage.height - 32);
+    context.setLineDash([]);
+    context.fillStyle = dim;
+    context.font = "600 20px system-ui,sans-serif";
+    context.textAlign = "center";
+    context.fillText("Choose an image or load the example", stage.width / 2, stage.height / 2 - 6);
+    context.font = "14px system-ui,sans-serif";
+    context.fillText("Drag on the image to mark a redaction area", stage.width / 2, stage.height / 2 + 24);
+    context.textAlign = "start";
+  }
+
+  function drawOverlay(){
+    overlayContext.clearRect(0, 0, overlay.width, overlay.height);
+    if (!state.drag) return;
+    var rect = RedactionCore.normalize(state.drag.x0, state.drag.y0, state.drag.x1, state.drag.y1, stage.width, stage.height);
+    var left = Math.min(state.drag.x0, state.drag.x1), top = Math.min(state.drag.y0, state.drag.y1);
+    var width = Math.abs(state.drag.x1 - state.drag.x0), height = Math.abs(state.drag.y1 - state.drag.y0);
+    var scale = Math.max(2, Math.round(stage.width / 320));
+    overlayContext.save();
+    overlayContext.lineWidth = scale;
+    overlayContext.setLineDash([scale * 4, scale * 3]);
+    overlayContext.strokeStyle = rect ? token("--accent", "#0d6a5c") : token("--bad", "#b42318");
+    overlayContext.strokeRect(left, top, width, height);
+    overlayContext.restore();
+  }
+
+  function render(){
+    if (!state.image){ drawPlaceholder(); syncControls(); return; }
+    stage.width = state.image.naturalWidth || state.image.width;
+    stage.height = state.image.naturalHeight || state.image.height;
+    fitOverlay();
+    context.setTransform(1, 0, 0, 1, 0, 0);
+    context.clearRect(0, 0, stage.width, stage.height);
+    context.drawImage(state.image, 0, 0, stage.width, stage.height);
+    if (state.regions.length){
+      var frame = context.getImageData(0, 0, stage.width, stage.height);
+      for (var i = 0; i < state.regions.length; i += 1){
+        RedactionCore.apply(frame.data, stage.width, stage.height, state.regions[i], state.effect, state.strength);
+      }
+      context.putImageData(frame, 0, 0);
+    }
+    drawOverlay();
+    syncControls();
+  }
+
+  function renderList(){
+    while (els.regions.firstChild) els.regions.removeChild(els.regions.firstChild);
+    state.regions.forEach(function(rect, index){
+      var item = document.createElement("li");
+      var label = document.createElement("span");
+      label.textContent = RedactionCore.describe(rect, index + 1);
+      var remove = document.createElement("button");
+      remove.type = "button";
+      remove.textContent = "Remove";
+      remove.setAttribute("aria-label", "Remove area " + (index + 1));
+      remove.addEventListener("click", function(){ removeAt(index); });
+      item.appendChild(label);
+      item.appendChild(remove);
+      els.regions.appendChild(item);
+    });
+    els.regions.hidden = state.regions.length === 0;
+  }
+
+  function syncControls(){
+    var loaded = !!state.image;
+    els.add.disabled = !loaded;
+    els.undo.disabled = !loaded || state.regions.length === 0;
+    els.clear.disabled = !loaded || state.regions.length === 0;
+    els.download.disabled = !loaded;
+    els.strength.disabled = !loaded || state.effect === "solid";
+    if (state.effect === "solid"){
+      els.strengthLabel.textContent = "Strength (not used by solid black)";
+      els.strengthValue.textContent = "-";
+    } else if (state.effect === "blur"){
+      els.strengthLabel.textContent = "Blur radius";
+      els.strengthValue.textContent = els.strength.value + " px, applied three times";
+    } else {
+      els.strengthLabel.textContent = "Pixel block size";
+      els.strengthValue.textContent = els.strength.value + " px per block";
+    }
+  }
+
+  function removeAt(index){
+    if (index < 0 || index >= state.regions.length) return;
+    state.regions.splice(index, 1);
+    render();
+    renderList();
+    announce("Removed area " + (index + 1) + ". " + plural(state.regions.length) + " left.");
+    stage.focus();
+  }
+
+  function addRegion(rect, source){
+    state.regions.push(rect);
+    render();
+    renderList();
+    announce("Added " + RedactionCore.describe(rect, state.regions.length) + " from " + source + ". " + plural(state.regions.length) + " marked.");
+  }
+
+  function loadSource(source, name){
+    state.image = source;
+    state.name = name;
+    state.regions = [];
+    state.drag = null;
+    render();
+    renderList();
+    var width = source.naturalWidth || source.width;
+    var height = source.naturalHeight || source.height;
+    els.fileName.textContent = name + " - " + width + " x " + height + " px";
+    announce("Image loaded: " + width + " x " + height + " px. Drag on the image to mark a redaction area.");
+  }
+
+  function loadFile(file){
+    if (!file) return;
+    if (!/^image\//.test(file.type || "")){ announce("That file is not an image."); return; }
+    var reader = new FileReader();
+    reader.onload = function(event){
+      var image = new Image();
+      image.onload = function(){
+        var pixels = image.naturalWidth * image.naturalHeight;
+        if (pixels > MAX_PIXELS){
+          announce("This image has " + (pixels / 1e6).toFixed(1) + " megapixels; the editor works up to 16 megapixels. Resize it first.");
+          return;
+        }
+        loadSource(image, file.name || "image");
+      };
+      image.onerror = function(){ announce("That image could not be read. Try a PNG, JPEG, WebP or GIF file."); };
+      image.src = event.target.result;
+    };
+    reader.onerror = function(){ announce("That file could not be read."); };
+    reader.readAsDataURL(file);
+  }
+
+  function exampleSource(){
+    var canvas = document.createElement("canvas");
+    canvas.width = 960; canvas.height = 600;
+    var g = canvas.getContext("2d");
+    var sky = g.createLinearGradient(0, 0, 0, 600);
+    sky.addColorStop(0, "#d7e9fb");
+    sky.addColorStop(1, "#f6ddbd");
+    g.fillStyle = sky;
+    g.fillRect(0, 0, 960, 600);
+    g.fillStyle = "#f0b23c";
+    g.beginPath(); g.arc(770, 140, 58, 0, Math.PI * 2); g.fill();
+    g.fillStyle = "#7e9c6f";
+    g.beginPath(); g.moveTo(0, 440); g.lineTo(230, 296); g.lineTo(460, 440); g.closePath(); g.fill();
+    g.fillStyle = "#5e7f52";
+    g.beginPath(); g.moveTo(320, 470); g.lineTo(580, 318); g.lineTo(850, 470); g.closePath(); g.fill();
+    g.fillStyle = "#3f5a38";
+    g.fillRect(0, 470, 960, 130);
+    g.fillStyle = "#ffffff";
+    g.fillRect(84, 120, 300, 196);
+    g.strokeStyle = "#c8d2dc";
+    g.lineWidth = 2;
+    g.strokeRect(84, 120, 300, 196);
+    g.fillStyle = "#14171a";
+    g.font = "bold 18px system-ui,sans-serif";
+    g.fillText("SAMPLE DOCUMENT", 108, 160);
+    g.font = "14px ui-monospace,monospace";
+    g.fillText("Name: A. Example", 108, 196);
+    g.fillText("ID: 0000 0000", 108, 220);
+    g.fillText("Email: a@example.test", 108, 244);
+    g.fillStyle = "#8b98a5";
+    g.fillRect(108, 264, 220, 8);
+    g.fillRect(108, 284, 170, 8);
+    return canvas;
+  }
+
+  function pointFrom(event){
+    var box = stage.getBoundingClientRect();
+    var scaleX = stage.width / (box.width || 1);
+    var scaleY = stage.height / (box.height || 1);
+    return {
+      x: (event.clientX - box.left) * scaleX,
+      y: (event.clientY - box.top) * scaleY
+    };
+  }
+
+  stage.addEventListener("pointerdown", function(event){
+    if (!state.image || event.button !== 0) return;
+    event.preventDefault();
+    var point = pointFrom(event);
+    state.drag = {x0: point.x, y0: point.y, x1: point.x, y1: point.y};
+    stage.setPointerCapture(event.pointerId);
+    stage.focus();
+    drawOverlay();
+  });
+
+  stage.addEventListener("pointermove", function(event){
+    if (!state.drag) return;
+    var point = pointFrom(event);
+    state.drag.x1 = point.x;
+    state.drag.y1 = point.y;
+    drawOverlay();
+  });
+
+  function finishDrag(event){
+    if (!state.drag) return;
+    var point = pointFrom(event);
+    var rect = RedactionCore.normalize(state.drag.x0, state.drag.y0, point.x, point.y, stage.width, stage.height);
+    state.drag = null;
+    if (!rect){
+      drawOverlay();
+      announce("That area is too small. Drag at least " + RedactionCore.MIN_SIDE + " x " + RedactionCore.MIN_SIDE + " image pixels.");
+      return;
+    }
+    addRegion(rect, "the drag");
+  }
+
+  stage.addEventListener("pointerup", finishDrag);
+  stage.addEventListener("pointercancel", function(){
+    state.drag = null;
+    drawOverlay();
+  });
+
+  stage.addEventListener("keydown", function(event){
+    var rect = state.regions[state.regions.length - 1];
+    if (!rect) return;
+    var key = event.key;
+    if (key === "Delete" || key === "Backspace"){
+      event.preventDefault();
+      removeAt(state.regions.length - 1);
+      return;
+    }
+    if (key.indexOf("Arrow") !== 0) return;
+    event.preventDefault();
+    if (event.shiftKey){
+      if (key === "ArrowRight") rect.w = Math.min(stage.width - rect.x, rect.w + 4);
+      else if (key === "ArrowLeft") rect.w = Math.max(RedactionCore.MIN_SIDE, rect.w - 4);
+      else if (key === "ArrowDown") rect.h = Math.min(stage.height - rect.y, rect.h + 4);
+      else if (key === "ArrowUp") rect.h = Math.max(RedactionCore.MIN_SIDE, rect.h - 4);
+      render(); renderList();
+      announce("Resized area " + state.regions.length + " to " + rect.w + " x " + rect.h + " px.");
+      return;
+    }
+    if (key === "ArrowRight") rect.x = Math.min(stage.width - rect.w, rect.x + 4);
+    else if (key === "ArrowLeft") rect.x = Math.max(0, rect.x - 4);
+    else if (key === "ArrowDown") rect.y = Math.min(stage.height - rect.h, rect.y + 4);
+    else if (key === "ArrowUp") rect.y = Math.max(0, rect.y - 4);
+    render(); renderList();
+    announce("Moved area " + state.regions.length + " to (" + rect.x + ", " + rect.y + ").");
+  });
+
+  els.pick.addEventListener("click", function(){ els.file.click(); });
+  els.file.addEventListener("change", function(event){
+    loadFile(event.target.files && event.target.files[0]);
+    els.file.value = "";
+  });
+
+  els.example.addEventListener("click", function(){
+    loadSource(exampleSource(), "example image");
+  });
+
+  els.add.addEventListener("click", function(){
+    if (!state.image) return;
+    var width = Math.max(RedactionCore.MIN_SIDE, Math.round(stage.width * 0.32));
+    var height = Math.max(RedactionCore.MIN_SIDE, Math.round(stage.height * 0.24));
+    var rect = RedactionCore.normalize(
+      (stage.width - width) / 2, (stage.height - height) / 2,
+      (stage.width + width) / 2, (stage.height + height) / 2,
+      stage.width, stage.height
+    );
+    if (!rect){ announce("The image is too small to add an area."); return; }
+    addRegion(rect, "the centre of the image");
+    stage.focus();
+  });
+
+  els.undo.addEventListener("click", function(){
+    if (!state.regions.length) return;
+    removeAt(state.regions.length - 1);
+  });
+
+  els.clear.addEventListener("click", function(){
+    if (!state.regions.length) return;
+    var count = state.regions.length;
+    state.regions = [];
+    render(); renderList();
+    announce("Cleared " + plural(count) + ".");
+  });
+
+  els.effect.addEventListener("change", function(){
+    state.effect = els.effect.value;
+    render();
+    announce("Style set to " + els.effect.options[els.effect.selectedIndex].text + ".");
+  });
+
+  els.strength.addEventListener("input", syncControls);
+  els.strength.addEventListener("change", function(){
+    state.strength = Number(els.strength.value);
+    render();
+    announce("Strength set to " + state.strength + " px.");
+  });
+
+  els.download.addEventListener("click", function(){
+    if (!state.image) return;
+    var base = (state.name || "image").replace(/\.[^.]+$/, "").replace(/\s+/g, "-");
+    var name = (base || "image") + "-redacted.png";
+    stage.toBlob(function(blob){
+      if (!blob){ announce("The PNG could not be created in this browser."); return; }
+      var link = document.createElement("a");
+      link.href = URL.createObjectURL(blob);
+      link.download = name;
+      link.click();
+      setTimeout(function(){ URL.revokeObjectURL(link.href); }, 1000);
+      announce("Exported " + name + " as a new PNG with " + plural(state.regions.length) + " applied.");
+    }, "image/png");
+  });
+
+  ["dragover", "drop"].forEach(function(type){
+    document.getElementById("stage-wrap").addEventListener(type, function(event){
+      event.preventDefault();
+      if (type === "drop" && event.dataTransfer && event.dataTransfer.files && event.dataTransfer.files[0]){
+        loadFile(event.dataTransfer.files[0]);
+      }
+    });
+  });
+
+  drawPlaceholder();
+  renderList();
+  syncControls();
+})();
+</script>
+</body>
+</html>
