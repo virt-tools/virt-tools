@@ -43,8 +43,8 @@ assert.equal(record.sources[0].url, 'https://basc.pnnl.gov/resource-guides/duct-
 assert.equal(record.sources[1].url,
   'https://www.energystar.gov/sites/default/files/2025-04/National%20Rater%20Field%20Checklist_Rev%2014.pdf');
 
-assert.equal(catalog.tools.length, 2626, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2365, 'public tools');
+assert.equal(catalog.tools.length, 2627, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2366, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Home Systems').length, 62, 'Home Systems count');
 
 // The slug, name and aliases must not be shared with another record.
