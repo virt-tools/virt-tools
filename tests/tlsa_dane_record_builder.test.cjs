@@ -251,7 +251,7 @@ const base = { certificate: EC_PEM, usage: '3', selector: '1', matching: '1', po
   const ids = Array.from(html.matchAll(/\bid="([^"]+)"/g), (match) => match[1]);
   assert.equal(new Set(ids).size, ids.length, 'duplicate element ids: ' + ids.filter((id, index) => ids.indexOf(id) !== index).join(','));
 
-  console.log(slug + ': ' + record.testCases.length + ' catalog cases, 72 independent DER and digest combinations, openssl constants and the page contract passed');
+  console.log(slug + ': ' + record.testCases.length + ' catalog cases, 48 independent DER and digest combinations, openssl constants and the page contract passed');
 })().catch((error) => {
   console.error(error);
   process.exitCode = 1;
