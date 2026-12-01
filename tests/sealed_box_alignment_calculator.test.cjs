@@ -255,8 +255,8 @@ assert.ok(html.includes('aria-describedby="qtc-help"') && html.includes('aria-de
   'the conditional fields keep their help text');
 
 const publicCount = catalog.tools.filter((tool) => tool.listed).length;
-assert.equal(publicCount, 2348, 'public total');
-assert.equal(catalog.tools.filter((tool) => tool.category === 'Audio').length, 61, 'Audio count');
+assert.equal(publicCount, 2349, 'public total');
+assert.equal(catalog.tools.filter((tool) => tool.category === 'Audio').length, 62, 'Audio count');
 
 console.log('sealed-box-alignment-calculator: 19 catalog cases, ' + fixture.vectors.length +
   ' reference vectors, identities and page contracts passed');

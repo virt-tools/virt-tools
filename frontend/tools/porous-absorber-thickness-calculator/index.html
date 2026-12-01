@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<script src="/assets/theme-init.js"></script>
+<title>Porous Absorber Thickness Calculator &mdash; Virtual Tools</title>
+<meta name="description" content="Find the porous absorber depth a target frequency needs: the quarter-wavelength thickness for peak absorption, what a panel plus air gap actually reaches, and how much more depth is missing.">
+<link rel="stylesheet" href="/assets/style.css">
+<style>
+.tool{max-width:760px;margin:auto}
+.panel{padding:18px;border:1px solid var(--border);border-radius:10px;background:var(--bg-panel,var(--bg))}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,170px),1fr));gap:12px;margin:0 0 14px}
+.field{background:var(--bg-elev,var(--bg));border:1px solid var(--border);border-radius:8px;padding:11px;min-width:0}
+.field:focus-within{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+.field label{display:block;font-size:13px;font-weight:650;margin-bottom:6px}
+.field input,.field select{box-sizing:border-box;width:100%;min-width:0;min-height:44px;border:0;outline:0;background:transparent;color:var(--text);font:16px ui-monospace,monospace;padding:2px 0}
+.field select{font-size:15px}
+.field input[aria-invalid="true"]{color:var(--bad,#b91c1c)}
+.field input:focus-visible,.field select:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:4px}
+.field .unit{font-size:12px;color:var(--text-dim);margin-top:4px}
+.err{color:var(--bad,#b91c1c);font-size:13.5px;line-height:1.5;margin:0 0 8px;min-height:1.2em}
+.big{font-size:clamp(26px,6vw,38px);font-weight:700;letter-spacing:-.01em;line-height:1.15}
+.sub{color:var(--text-dim);font-size:13.5px;line-height:1.5;margin:6px 0 12px}
+.rows{border-top:1px solid var(--border)}
+.row{display:flex;justify-content:space-between;align-items:baseline;gap:14px;padding:8px 0;border-bottom:1px solid var(--border);font-size:14px}
+.row .k{color:var(--text-dim)}
+.row .v{font-family:ui-monospace,monospace;text-align:right;flex:0 0 auto}
+.warn{margin:12px 0 0;font-size:13px;line-height:1.5;color:var(--warn,#a16207)}
+.warn[hidden],.note[hidden]{display:none}
+.note{margin:12px 0 0;font-size:13px;line-height:1.5;color:var(--text-dim)}
+.help{margin:14px 0 0;font-size:12.5px;line-height:1.55;color:var(--text-dim)}
+@media(max-width:560px){.panel{padding:14px}.row{font-size:13.5px;gap:10px}}
+</style>
+</head>
+<body>
+<div id="site-header"></div>
+<main>
+<div class="tool-header">
+<h1>Porous Absorber Thickness Calculator</h1>
+<p>Work out how deep a porous absorber &mdash; mineral wool, fiberglass, acoustic foam &mdash; has to be to act on a chosen low frequency, and what a panel plus its air gap really covers. Runs locally in your browser.</p>
+</div>
+<div class="tool panel">
+<div class="grid">
+<div class="field">
+<label for="freq">Target frequency</label>
+<input type="text" id="freq" inputmode="decimal" autocomplete="off" placeholder="e.g. 125" value="500">
+<div class="unit">Hz, the boom or null you want to absorb</div>
+</div>
+<div class="field">
+<label for="thickness">Panel thickness</label>
+<input type="text" id="thickness" inputmode="decimal" autocomplete="off" placeholder="e.g. 100" value="100">
+<div class="unit" id="thickness-unit-label">mm of absorptive material</div>
+</div>
+<div class="field">
+<label for="gap">Air gap behind the panel</label>
+<input type="text" id="gap" inputmode="decimal" autocomplete="off" placeholder="e.g. 50" value="0">
+<div class="unit" id="gap-unit-label">mm, 0 for flush mounting</div>
+</div>
+<div class="field">
+<label for="unit">Thickness unit</label>
+<select id="unit">
+<option value="mm" selected>millimetres</option>
+<option value="in">inches</option>
+</select>
+<div class="unit">for panel, gap and depths</div>
+</div>
+</div>
+<div class="err" id="err" role="alert" aria-live="polite"></div>
+<div class="out" aria-live="polite" aria-atomic="true">
+<div class="big" id="big">&mdash;</div>
+<div class="sub" id="sub">Enter a target frequency and a panel thickness to size the absorber.</div>
+<div class="rows" id="rows"></div>
+</div>
+<p class="warn" id="warn" hidden></p>
+<p class="note" id="note" hidden></p>
+<p class="help">The quarter-wavelength rule: a porous absorber works on particle velocity, which peaks a quarter wavelength from a hard wall, so the depth that puts the panel face at that peak is c&nbsp;/&nbsp;4f with the speed of sound taken as 343&nbsp;m/s (dry air at 20&nbsp;&deg;C). Mounting the panel off the wall adds the gap to the effective depth, roughly like a thicker panel. The figure is a sizing guide, not a prediction: airflow resistivity, facing, mounting, corner straddling and oblique incidence all move the real absorption curve, and a panel thinner than the quarter-wave depth still absorbs below its peak at a lower coefficient.</p>
+</div>
+</main>
+<script src="/assets/app.js"></script>
+<script>
+/* absorber-core:start */
+var AbsorberCore = (function(){
+  "use strict";
+  var SPEED_OF_SOUND = 343;
+  var FREQ_LIMITS = {min: 20, max: 1000};
+  var THICKNESS_LIMITS = {min: 10, max: 600};
+  var GAP_LIMITS = {min: 0, max: 600};
+  var MM_PER_INCH = 25.4;
+
+  function fail(message, field){
+    var error = new Error(message);
+    error.field = field || null;
+    throw error;
+  }
+
+  function echo(text){
+    return String(text == null ? "" : text).trim();
+  }
+
+  function parseNumber(text, label, field){
+    var raw = echo(text);
+    if (/^[+-]?\d+,\d+$/.test(raw)) raw = raw.replace(",", ".");
+    if (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(raw)) fail("Enter a number for " + label + ".", field);
+    var value = Number(raw);
+    if (!isFinite(value)) fail("Enter a number for " + label + ".", field);
+    return value;
+  }
+
+  function bounded(value, limits, message, field){
+    if (value !== value || value < limits.min || value > limits.max) fail(message, field);
+    return value;
+  }
+
+  function round(value, places){
+    var p = Math.pow(10, places);
+    return Math.floor(value * p + 0.5) / p;
+  }
+
+  function fixed(value, places){
+    var text = Number(value).toFixed(places);
+    if (text === "-" + (0).toFixed(places)) text = (0).toFixed(places);
+    return text;
+  }
+
+  function show(value, places){
+    var text = fixed(value, places);
+    if (text.indexOf(".") > -1) text = text.replace(/0+$/, "").replace(/\.$/, "");
+    if (text === "-0") text = "0";
+    return text;
+  }
+
+  function group(value){
+    return fixed(value, 0).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+  }
+
+  function length(mm, unit){
+    if (unit === "in") return show(round(mm / MM_PER_INCH, 1), 1) + " in";
+    return group(round(mm, 0)) + " mm";
+  }
+
+  function hertz(value){
+    if (value >= 100) return group(round(value, 0)) + " Hz";
+    return show(round(value, 1), 1) + " Hz";
+  }
+
+  function calculate(spec){
+    spec = spec || {};
+    var unit = spec.unit === "in" ? "in" : "mm";
+    var freq = bounded(parseNumber(spec.freq, "the target frequency", "freq"), FREQ_LIMITS,
+      "The target frequency must be between 20 and 1,000 Hz.", "freq");
+    var thicknessInput = parseNumber(spec.thickness, "the panel thickness", "thickness");
+    var thickness = unit === "in" ? thicknessInput * MM_PER_INCH : thicknessInput;
+    bounded(thickness, THICKNESS_LIMITS,
+      "Panel thickness must be between 10 and 600 mm (0.4 to 24 inches).", "thickness");
+    var gapInput = parseNumber(spec.gap, "the air gap behind the panel", "gap");
+    var gap = unit === "in" ? gapInput * MM_PER_INCH : gapInput;
+    bounded(gap, GAP_LIMITS,
+      "The air gap must be between 0 and 600 mm (0 to 24 inches).", "gap");
+
+    var wavelengthM = SPEED_OF_SOUND / freq;
+    var requiredMm = wavelengthM * 1000 / 4;
+    var effectiveMm = thickness + gap;
+    var peakHz = SPEED_OF_SOUND / (4 * effectiveMm / 1000);
+    var shortfallMm = Math.max(0, requiredMm - effectiveMm);
+    var spareMm = Math.max(0, effectiveMm - requiredMm);
+
+    var requiredText = length(requiredMm, unit);
+    var effectiveText = length(effectiveMm, unit);
+    var peakText = hertz(peakHz);
+    var freqText = hertz(freq);
+    var shortfallText;
+    if (round(shortfallMm, 1) > 0) shortfallText = length(shortfallMm, unit);
+    else if (round(spareMm, 1) > 0) shortfallText = "none, " + length(spareMm, unit) + " spare";
+    else shortfallText = "none, exactly at the quarter-wave depth";
+
+    var rows = [
+      ["Quarter-wave depth needed", requiredText],
+      ["Wavelength at " + freqText, show(round(wavelengthM, 2), 2) + " m"],
+      ["Panel thickness", length(thickness, unit)],
+      ["Air gap behind the panel", length(gap, unit)],
+      ["Effective depth (panel + gap)", effectiveText],
+      ["Peak absorption of this build", peakText],
+      ["Extra depth for the target", shortfallText]
+    ];
+
+    var warning = peakHz >= freq * 4
+      ? "This build peaks near " + peakText + ", far above the " + freqText + " target: at the target it absorbs only a small share of what it does at its peak."
+      : null;
+    var note = null;
+    if (effectiveMm >= requiredMm) {
+      note = "The build already reaches the quarter-wave depth; extra depth widens the band of absorption below " + freqText + ".";
+    } else if (gap > 0 && gap >= thickness) {
+      note = "The air gap is at least as deep as the panel: the mounting depth, not the material, is doing most of the low-frequency work.";
+    } else if (gap > 0) {
+      note = "The gap counts toward the effective depth: a 2 in panel with a 2 in gap behaves roughly like a 4 in panel.";
+    } else if (thickness <= 50) {
+      note = "At this thickness the panel is a mid and high frequency absorber; bass needs much more depth or a gap.";
+    }
+
+    return {
+      big: requiredText,
+      sub: "of porous absorber depth for a " + freqText + " quarter-wave peak; this build is " + effectiveText + " deep and peaks near " + peakText + ".",
+      rows: rows,
+      freq: freq,
+      thicknessMm: round(thickness, 1),
+      gapMm: round(gap, 1),
+      effectiveMm: round(effectiveMm, 1),
+      requiredMm: round(requiredMm, 1),
+      peakHz: round(peakHz, 1),
+      shortfallMm: round(shortfallMm, 1),
+      spareMm: round(spareMm, 1),
+      wavelengthM: round(wavelengthM, 3),
+      requiredText: requiredText,
+      effectiveText: effectiveText,
+      peakText: peakText,
+      frequencyText: freqText,
+      shortfallText: shortfallText,
+      unit: unit,
+      warning: warning,
+      note: note
+    };
+  }
+
+  return {
+    SPEED_OF_SOUND: SPEED_OF_SOUND,
+    FREQ_LIMITS: FREQ_LIMITS,
+    THICKNESS_LIMITS: THICKNESS_LIMITS,
+    GAP_LIMITS: GAP_LIMITS,
+    MM_PER_INCH: MM_PER_INCH,
+    parseNumber: parseNumber,
+    round: round,
+    show: show,
+    group: group,
+    length: length,
+    hertz: hertz,
+    calculate: calculate
+  };
+})();
+/* absorber-core:end */
+(function(){
+  var els = {
+    freq: document.getElementById("freq"),
+    thickness: document.getElementById("thickness"),
+    gap: document.getElementById("gap"),
+    unit: document.getElementById("unit"),
+    thicknessUnit: document.getElementById("thickness-unit-label"),
+    gapUnit: document.getElementById("gap-unit-label"),
+    err: document.getElementById("err"),
+    big: document.getElementById("big"),
+    sub: document.getElementById("sub"),
+    rows: document.getElementById("rows"),
+    warn: document.getElementById("warn"),
+    note: document.getElementById("note")
+  };
+  var inputs = [els.freq, els.thickness, els.gap];
+  var fieldOf = {freq: els.freq, thickness: els.thickness, gap: els.gap};
+
+  function mark(field){
+    inputs.forEach(function(input){
+      input.setAttribute("aria-invalid", fieldOf[field] === input ? "true" : "false");
+    });
+  }
+
+  function blank(){
+    els.err.textContent = "";
+    els.big.textContent = "\u2014";
+    els.sub.textContent = "Enter a target frequency and a panel thickness to size the absorber.";
+    els.rows.textContent = "";
+    els.warn.hidden = true;
+    els.note.hidden = true;
+    mark(null);
+  }
+
+  function render(result){
+    els.err.textContent = "";
+    mark(null);
+    els.big.textContent = result.big;
+    els.sub.textContent = result.sub;
+    els.rows.textContent = "";
+    result.rows.forEach(function(row){
+      var line = document.createElement("div");
+      line.className = "row";
+      var key = document.createElement("span");
+      key.className = "k";
+      key.textContent = row[0];
+      var value = document.createElement("span");
+      value.className = "v";
+      value.textContent = row[1];
+      line.appendChild(key);
+      line.appendChild(value);
+      els.rows.appendChild(line);
+    });
+    if (result.warning){
+      els.warn.textContent = result.warning;
+      els.warn.hidden = false;
+    } else {
+      els.warn.textContent = "";
+      els.warn.hidden = true;
+    }
+    if (result.note){
+      els.note.textContent = result.note;
+      els.note.hidden = false;
+    } else {
+      els.note.textContent = "";
+      els.note.hidden = true;
+    }
+  }
+
+  function calculate(){
+    var empty = inputs.some(function(input){ return String(input.value).trim() === ""; });
+    if (empty){ blank(); return; }
+    try {
+      render(AbsorberCore.calculate({
+        freq: els.freq.value,
+        thickness: els.thickness.value,
+        gap: els.gap.value,
+        unit: els.unit.value
+      }));
+    } catch (error) {
+      els.err.textContent = error.message;
+      mark(error.field);
+      els.big.textContent = "\u2014";
+      els.sub.textContent = "Correct the marked value to size the absorber.";
+      els.rows.textContent = "";
+      els.warn.hidden = true;
+      els.note.hidden = true;
+    }
+  }
+
+  function convertFields(unit){
+    [els.thickness, els.gap].forEach(function(input){
+      var value = Number(String(input.value).trim().replace(",", "."));
+      if (!isFinite(value)) return;
+      var converted = unit === "in" ? value / AbsorberCore.MM_PER_INCH : value * AbsorberCore.MM_PER_INCH;
+      var places = unit === "in" ? 100 : 10;
+      input.value = String(Math.round(converted * places) / places);
+    });
+  }
+
+  els.unit.addEventListener("change", function(){
+    var imperial = els.unit.value === "in";
+    convertFields(els.unit.value);
+    els.thicknessUnit.textContent = imperial ? "inches of absorptive material" : "mm of absorptive material";
+    els.gapUnit.textContent = imperial ? "inches, 0 for flush mounting" : "mm, 0 for flush mounting";
+    calculate();
+  });
+  inputs.forEach(function(input){
+    input.addEventListener("input", calculate);
+    input.addEventListener("change", calculate);
+  });
+  calculate();
+})();
+</script>
+</body>
+</html>
