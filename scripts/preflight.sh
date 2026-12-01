@@ -615,6 +615,7 @@ node tests/leaching_fraction_calculator.test.cjs
 node tests/porous_absorber_thickness_calculator.test.cjs
 node tests/realtime_cpu_bandwidth_planner.test.cjs
 node tests/ssh_host_rule_resolver.test.cjs
+node tests/ipv6_extension_header_decoder.test.cjs
 
 python3 -m unittest discover -s tests -p 'test_*.py'
 
