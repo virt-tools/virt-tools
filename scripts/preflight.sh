@@ -603,6 +603,7 @@ node tests/container_load_calculator.test.cjs
 node tests/model_railway_helix_planner.test.cjs
 node tests/fiscal_year_quarter_calculator.test.cjs
 node tests/mta_sts_policy_builder.test.cjs
+node tests/tlsa_dane_record_builder.test.cjs
 node tests/electric_field_strength_converter.test.cjs
 node tests/mead_must_calculator.test.cjs
 node tests/twelve_tone_matrix.test.cjs

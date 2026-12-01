@@ -1,0 +1,572 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<script src="/assets/theme-init.js"></script>
+<title>TLSA / DANE Record Builder &mdash; Virtual Tools</title>
+<meta name="description" content="Build a TLSA record for DANE from a PEM certificate: choose the certificate usage, selector and matching type, get the RDATA, the zone-file line and the certificate fingerprints, with RFC 6698 and RFC 7671 validation.">
+<link rel="stylesheet" href="/assets/style.css">
+<style>
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:0 0 12px}
+.field{display:flex;flex-direction:column;gap:6px;margin:0;min-width:0}
+.field label{font-size:13px;color:var(--text-dim,#9aa3b2)}
+.field input,.field select,.field textarea{font:inherit;font-size:15px;min-height:44px;padding:8px 12px;border-radius:8px;
+  border:1px solid var(--border,#2a2f3a);background:var(--bg-elev,#171a21);color:var(--text,#e6e6e6);outline:none;box-sizing:border-box;width:100%}
+.field textarea{min-height:148px;resize:vertical;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:13px;line-height:1.5}
+.field input:focus-visible,.field select:focus-visible,.field textarea:focus-visible{outline:2px solid var(--accent,#6ea8fe);outline-offset:1px}
+.field input[aria-invalid="true"],.field textarea[aria-invalid="true"]{border-color:var(--bad,#f87171)}
+.span-all{grid-column:1/-1}
+[hidden]{display:none !important}
+.hint{font-size:12px;color:var(--text-dim,#9aa3b2);margin:0;line-height:1.45}
+.actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:16px 0 0}
+.actions button{font:inherit;font-weight:600;padding:10px 22px;border-radius:8px;border:1px solid var(--accent,#6ea8fe);
+  background:var(--accent,#6ea8fe);color:var(--on-accent,#ffffff);cursor:pointer;min-height:44px}
+.actions button:hover:not(:disabled){filter:brightness(1.08)}
+.actions button:disabled{opacity:.6;cursor:default}
+.actions button:focus-visible{outline:3px solid var(--accent,#6ea8fe);outline-offset:2px}
+.status{font-size:13px;color:var(--text-dim,#9aa3b2)}
+.err{color:var(--bad,#f87171);font-size:13px;margin:10px 0 0;min-height:1.2em;line-height:1.5}
+.out{background:var(--bg-elev,#171a21);border:1px solid var(--border,#2a2f3a);border-radius:10px;padding:16px;margin:16px 0 0}
+.out .label{font-size:11px;letter-spacing:.09em;text-transform:uppercase;color:var(--text-dim,#9aa3b2);margin:0}
+.big{font-size:20px;font-weight:700;margin:6px 0 0;line-height:1.35;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  overflow-wrap:anywhere}
+.stats{color:var(--text-dim,#9aa3b2);font-size:13.5px;margin:8px 0 0;line-height:1.6}
+.card{border-top:1px solid var(--border,#2a2f3a);margin:16px 0 0;padding:14px 0 0}
+.card:first-of-type{border-top:0}
+.card h2{font-size:13px;letter-spacing:.04em;margin:0 0 8px;color:var(--text,#e6e6e6)}
+pre{margin:0;padding:10px 12px;border:1px solid var(--border,#2a2f3a);border-radius:8px;background:var(--bg,#0e1116);
+  font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:13px;line-height:1.55;
+  white-space:pre-wrap;overflow-wrap:anywhere;color:var(--text,#e6e6e6)}
+.facts{list-style:none;margin:10px 0 0;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 16px}
+.facts li{font-size:13px;line-height:1.5;color:var(--text,#e6e6e6)}
+.facts .k{color:var(--text-dim,#9aa3b2)}
+.warnings{list-style:none;margin:12px 0 0;padding:0;display:flex;flex-direction:column;gap:8px}
+.warnings li{font-size:13.5px;line-height:1.55;color:var(--text,#e6e6e6);padding:8px 10px;border-radius:8px;
+  background:rgba(234,179,8,.08);border-left:3px solid #eab308}
+@media (max-width:640px){
+  .grid{grid-template-columns:minmax(0,1fr)}
+  .facts{grid-template-columns:minmax(0,1fr)}
+  .actions button{flex:1 1 auto}
+  .big{font-size:16px}
+}
+</style>
+</head>
+<body>
+<div id="site-header"></div>
+<main>
+<div class="tool-header">
+<h1>TLSA / DANE Record Builder</h1>
+<p>Turn a PEM certificate into the TLSA record that lets DNS-Based Authentication of Named Entities (DANE) pin it. Paste the certificate, pick the usage, selector and matching type, and copy the RDATA or the zone-file line.</p>
+</div>
+<div class="panel">
+<form id="tlsa-form" novalidate>
+<div class="grid">
+<div class="field span-all">
+<label for="certificate">Certificate (PEM)</label>
+<textarea id="certificate" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="-----BEGIN CERTIFICATE-----&#10;MIIB...&#10;-----END CERTIFICATE-----" aria-describedby="cert-hint"></textarea>
+<p class="hint" id="cert-hint">One certificate block, exactly as the service serves it. A private key is never needed and is refused.</p>
+</div>
+<div class="field">
+<label for="usage">Certificate usage</label>
+<select id="usage" aria-describedby="usage-hint">
+<option value="3" selected>3 &mdash; DANE-EE (domain-issued, end entity)</option>
+<option value="2">2 &mdash; DANE-TA (domain-issued trust anchor)</option>
+<option value="1">1 &mdash; PKIX-EE (PKIX end entity)</option>
+<option value="0">0 &mdash; PKIX-TA (PKIX trust anchor)</option>
+</select>
+<p class="hint" id="usage-hint">3 pins the leaf and skips PKIX; 2 pins an issuing certificate; 0 and 1 still need a trusted CA.</p>
+</div>
+<div class="field">
+<label for="selector">Selector</label>
+<select id="selector" aria-describedby="selector-hint">
+<option value="1" selected>1 &mdash; SPKI (subject public key info)</option>
+<option value="0">0 &mdash; Cert (whole certificate)</option>
+</select>
+<p class="hint" id="selector-hint">SPKI hashes the key only, so a renewal that keeps the key can reuse the record.</p>
+</div>
+<div class="field">
+<label for="matching">Matching type</label>
+<select id="matching" aria-describedby="matching-hint">
+<option value="1" selected>1 &mdash; SHA2-256</option>
+<option value="2">2 &mdash; SHA2-512</option>
+<option value="0">0 &mdash; Full (no hash)</option>
+</select>
+<p class="hint" id="matching-hint">SHA2-256 is the mandatory digest; Full publishes the bytes themselves.</p>
+</div>
+<div class="field">
+<label for="port">Port</label>
+<input id="port" type="text" inputmode="numeric" autocomplete="off" value="443" aria-describedby="port-hint">
+<p class="hint" id="port-hint">1 to 65535, usually 443. The owner name pins this port and the transport.</p>
+</div>
+<div class="field">
+<label for="transport">Transport</label>
+<select id="transport">
+<option value="tcp" selected>tcp</option>
+<option value="udp">udp</option>
+<option value="sctp">sctp</option>
+</select>
+</div>
+<div class="field">
+<label for="host">Host name</label>
+<input id="host" type="text" inputmode="url" autocomplete="off" spellcheck="false" placeholder="example.com" aria-describedby="host-hint">
+<p class="hint" id="host-hint">The name the certificate is issued for, such as <code>example.com</code>; IP addresses are refused.</p>
+</div>
+</div>
+<div class="err" id="err" role="alert" aria-live="polite"></div>
+<div class="actions">
+<button type="submit" id="run">Build the TLSA record</button>
+<span class="status" id="status" role="status" aria-live="polite"></span>
+</div>
+</form>
+<div class="out" id="out" hidden aria-live="polite" aria-atomic="true">
+<p class="label">Record</p>
+<p class="big" id="headline"></p>
+<ul class="facts" id="facts"></ul>
+<ul class="warnings" id="warnings"></ul>
+<div class="card">
+<h2>TLSA RDATA</h2>
+<pre id="rdata-out"></pre>
+</div>
+<div class="card">
+<h2>Zone-file line</h2>
+<pre id="zone-out"></pre>
+</div>
+<div class="card">
+<h2>Certificate fingerprints</h2>
+<pre id="prints-out"></pre>
+</div>
+</div>
+<p class="note" id="method">The record follows RFC 6698: four fields at <code>_port._transport.host</code>, where the certificate usage selects how the client validates the chain (<code>0</code> PKIX-TA, <code>1</code> PKIX-EE, <code>2</code> DANE-TA, <code>3</code> DANE-EE), the selector picks the whole certificate (<code>0</code>) or its SubjectPublicKeyInfo (<code>1</code>), and the matching type publishes the exact bytes (<code>0</code>), their SHA2-256 digest (<code>1</code>) or their SHA2-512 digest (<code>2</code>). The certificate is parsed locally and only the SPKI or the full DER structure is hashed, so a record published here matches what a client computes from the same certificate. Records are ignored by clients unless the zone is DNSSEC-signed, and a wrong record makes every validating client fail the connection, so publish a second record before replacing one. The tool does not sign DNS, publish the record, check whether the certificate chains, test the live TLS service or verify DNSSEC. RFC 7671 section 5.2.1 recommends the Cert(0) selector for DANE-TA(2) trust anchors so that path-length and name constraints travel with the record, and servers should not publish SHA2-512 records on their own.</p>
+</div>
+</div>
+</main>
+<script src="/assets/app.js"></script>
+<script>
+/* tlsa-core:start */
+var TlsaCore = (function(){
+  "use strict";
+  var LIMITS = {portMin: 1, portMax: 65535, labelMax: 63, domainMax: 253, lengthCap: 1048576};
+  var USAGES = {"0": "PKIX-TA", "1": "PKIX-EE", "2": "DANE-TA", "3": "DANE-EE"};
+  var SELECTORS = {"0": "Cert", "1": "SPKI"};
+  var MATCHING = {"0": "Full", "1": "SHA2-256", "2": "SHA2-512"};
+  var TRANSPORTS = ["tcp", "udp", "sctp"];
+  var USAGE_TEXT = {
+    "0": "The client must build a PKIX path to a locally trusted CA and one certificate in that path must match this record.",
+    "1": "The client validates the end-entity certificate with PKIX and that certificate must match this record.",
+    "2": "The matching certificate is the trust anchor, so the client needs no preconfigured CA for this service.",
+    "3": "The end-entity certificate itself must match; PKIX chain building and name checks are skipped for this service."
+  };
+  var SELECTOR_TEXT = {
+    "0": "The association data covers the whole DER certificate, so any change to the certificate needs a new record.",
+    "1": "The association data covers the DER SubjectPublicKeyInfo, so a renewal that keeps the key can reuse the record."
+  };
+  var MATCHING_TEXT = {
+    "0": "The association data is the unpublished bytes themselves, with no digest.",
+    "1": "The association data is the 32-byte SHA2-256 digest of the selected data.",
+    "2": "The association data is the 64-byte SHA2-512 digest of the selected data."
+  };
+  var MESSAGES = {
+    certEmpty: "Paste a PEM certificate, from -----BEGIN CERTIFICATE----- to -----END CERTIFICATE-----.",
+    certMissing: "No PEM block found; paste a certificate between -----BEGIN CERTIFICATE----- and -----END CERTIFICATE-----.",
+    certKey: "That PEM block is a private key. Paste only the certificate; this tool never needs a private key.",
+    certLabel: "PEM block \"{text}\" is not a certificate; paste a -----BEGIN CERTIFICATE----- block.",
+    certBody: "The PEM block has no base64 body.",
+    certBase64: "The PEM body is not valid base64; copy the block again without editing it.",
+    derEmpty: "The certificate body is empty.",
+    derShort: "The certificate DER ends early; the base64 body looks truncated.",
+    derIndefinite: "The certificate DER uses an indefinite length, which is not valid DER.",
+    derTooLong: "The certificate DER has an implausible length.",
+    derOuter: "The certificate DER is not an X.509 SEQUENCE.",
+    derTrailing: "The certificate DER has bytes after the certificate; copy a single certificate block.",
+    derTbs: "The certificate DER has no tbsCertificate SEQUENCE.",
+    derSerial: "The tbsCertificate does not start with a serial number.",
+    derSig: "The tbsCertificate signature algorithm field is missing.",
+    derIssuer: "The tbsCertificate issuer field is missing.",
+    derValidity: "The tbsCertificate validity field is missing.",
+    derSubject: "The tbsCertificate subject field is missing.",
+    derSpki: "The tbsCertificate has no SubjectPublicKeyInfo, so this is not an X.509 certificate.",
+    usage: "Choose a certificate usage from 0 to 3.",
+    selector: "Choose a selector of 0 (Cert) or 1 (SPKI).",
+    matching: "Choose a matching type of 0 (Full), 1 (SHA2-256) or 2 (SHA2-512).",
+    portEmpty: "Enter the port the service listens on, such as 443.",
+    portShape: "The port must be a whole number, not \"{text}\".",
+    portRange: "The port must be between 1 and 65535.",
+    transport: "Choose tcp, udp or sctp.",
+    hostEmpty: "Enter the host name the certificate is served for, such as example.com.",
+    hostAscii: "The host name must be ASCII; use its Punycode A-label for an internationalized name.",
+    hostIp: "Publish the record under a domain name, not the IP address \"{text}\".",
+    hostLabel: "Host name label \"{text}\" must be 1 to 63 letters, digits or hyphens and cannot start or end with a hyphen.",
+    hostLength: "The host name is longer than 253 characters.",
+    noSubtle: "This browser cannot compute digests here; open the page over HTTPS in a current browser."
+  };
+  var LABEL = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
+  var IPV4 = /^(?:\d{1,3}\.){3}\d{1,3}$/;
+
+  function fail(template, values){
+    var text = String(template);
+    if (values){
+      text = text.replace(/\{(\w+)\}/g, function(match, key){
+        return Object.prototype.hasOwnProperty.call(values, key) ? String(values[key]) : match;
+      });
+    }
+    throw new Error(text);
+  }
+
+  function toHex(bytes){
+    var out = "";
+    for (var i = 0; i < bytes.length; i++){
+      var part = bytes[i].toString(16).toUpperCase();
+      out += part.length === 1 ? "0" + part : part;
+    }
+    return out;
+  }
+
+  function parseEnum(raw, table, message){
+    var text = String(raw == null ? "" : raw).trim();
+    if (!Object.prototype.hasOwnProperty.call(table, text)) fail(message);
+    return Number(text);
+  }
+
+  function parsePort(raw){
+    var text = String(raw == null ? "" : raw).trim();
+    if (text === "") fail(MESSAGES.portEmpty);
+    if (!/^\d+$/.test(text)) fail(MESSAGES.portShape, {text: text});
+    var value = Number(text);
+    if (text.length > 5 || value < LIMITS.portMin || value > LIMITS.portMax) fail(MESSAGES.portRange);
+    return value;
+  }
+
+  function parseTransport(raw){
+    var text = String(raw == null ? "" : raw).trim().toLowerCase();
+    if (TRANSPORTS.indexOf(text) === -1) fail(MESSAGES.transport);
+    return text;
+  }
+
+  function parseHost(raw){
+    var text = String(raw == null ? "" : raw).trim();
+    if (text === "") fail(MESSAGES.hostEmpty);
+    if (/[^\x00-\x7F]/.test(text)) fail(MESSAGES.hostAscii);
+    if (/^\[[0-9A-Fa-f:.]+\]$/.test(text) || IPV4.test(text) || /:/.test(text)) fail(MESSAGES.hostIp, {text: text});
+    var host = text.toLowerCase();
+    if (host.charAt(host.length - 1) === ".") host = host.slice(0, -1);
+    if (/[\s@\/\\?#\[\]]/.test(host)) fail(MESSAGES.hostLabel, {text: text});
+    var labels = host.split(".");
+    for (var i = 0; i < labels.length; i++){
+      var label = labels[i];
+      if (!LABEL.test(label)) fail(MESSAGES.hostLabel, {text: label});
+    }
+    if (host.length > LIMITS.domainMax) fail(MESSAGES.hostLength);
+    return host;
+  }
+
+  function pemToDer(text){
+    var raw = String(text == null ? "" : text).trim();
+    if (raw === "") fail(MESSAGES.certEmpty);
+    var blocks = [];
+    var pattern = /-----BEGIN ([A-Z0-9 ]+)-----([\s\S]*?)-----END \1-----/g;
+    var match;
+    while ((match = pattern.exec(raw)) !== null){
+      blocks.push({label: match[1], body: match[2]});
+    }
+    if (blocks.length === 0) fail(MESSAGES.certMissing);
+    var chosen = blocks[0];
+    if (chosen.label.indexOf("PRIVATE KEY") !== -1) fail(MESSAGES.certKey);
+    if (chosen.label !== "CERTIFICATE") fail(MESSAGES.certLabel, {text: chosen.label});
+    var body = chosen.body.replace(/\s+/g, "");
+    if (body === "") fail(MESSAGES.certBody);
+    if (!/^[A-Za-z0-9+/]+={0,2}$/.test(body) || body.length % 4 !== 0) fail(MESSAGES.certBase64);
+    var binary;
+    try {
+      binary = atob(body);
+    } catch (error){
+      fail(MESSAGES.certBase64);
+    }
+    var bytes = new Uint8Array(binary.length);
+    for (var i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
+    return {der: bytes, blocks: blocks.length};
+  }
+
+  function readTlv(bytes, offset, limit){
+    if (offset + 2 > limit) fail(MESSAGES.derShort);
+    var tag = bytes[offset];
+    var first = bytes[offset + 1];
+    var header = 2;
+    var length = first;
+    if (first === 0x80) fail(MESSAGES.derIndefinite);
+    if (first > 0x80){
+      var count = first & 0x7f;
+      if (count > 3) fail(MESSAGES.derTooLong);
+      if (offset + 2 + count > limit) fail(MESSAGES.derShort);
+      length = 0;
+      for (var i = 0; i < count; i += 1){
+        length = length * 256 + bytes[offset + 2 + i];
+        if (length > LIMITS.lengthCap) fail(MESSAGES.derTooLong);
+      }
+      header = 2 + count;
+    }
+    if (offset + header + length > limit) fail(MESSAGES.derShort);
+    return {tag: tag, start: offset, valueStart: offset + header, length: length, end: offset + header + length};
+  }
+
+  function expectTag(bytes, offset, limit, tag, message){
+    var tlv = readTlv(bytes, offset, limit);
+    if (tlv.tag !== tag) fail(message);
+    return tlv;
+  }
+
+  function parseDer(der){
+    if (der.length === 0) fail(MESSAGES.derEmpty);
+    var outer = readTlv(der, 0, der.length);
+    if (outer.tag !== 0x30) fail(MESSAGES.derOuter);
+    if (outer.end !== der.length) fail(MESSAGES.derTrailing);
+    var tbs = expectTag(der, outer.valueStart, outer.end, 0x30, MESSAGES.derTbs);
+    var at = tbs.valueStart;
+    var first = readTlv(der, at, tbs.end);
+    if (first.tag === 0xa0) at = first.end;
+    var serial = expectTag(der, at, tbs.end, 0x02, MESSAGES.derSerial);
+    at = serial.end;
+    var signature = expectTag(der, at, tbs.end, 0x30, MESSAGES.derSig);
+    at = signature.end;
+    var issuer = expectTag(der, at, tbs.end, 0x30, MESSAGES.derIssuer);
+    at = issuer.end;
+    var validity = expectTag(der, at, tbs.end, 0x30, MESSAGES.derValidity);
+    at = validity.end;
+    var subject = expectTag(der, at, tbs.end, 0x30, MESSAGES.derSubject);
+    at = subject.end;
+    var spki = expectTag(der, at, tbs.end, 0x30, MESSAGES.derSpki);
+    var algorithm = expectTag(der, spki.valueStart, spki.end, 0x30, MESSAGES.derSpki);
+    var bits = expectTag(der, algorithm.end, spki.end, 0x03, MESSAGES.derSpki);
+    if (bits.end !== spki.end || bits.length < 2) fail(MESSAGES.derSpki);
+    return {der: der, spki: der.slice(spki.start, spki.end)};
+  }
+
+  function parseCertificate(text){
+    var pem = pemToDer(text);
+    var parsed = parseDer(pem.der);
+    parsed.blocks = pem.blocks;
+    return parsed;
+  }
+
+  function digest(name, bytes){
+    var subtle = (typeof crypto !== "undefined" && crypto && crypto.subtle) ? crypto.subtle : null;
+    if (!subtle) return Promise.reject(new Error(MESSAGES.noSubtle));
+    var input = new Uint8Array(bytes);
+    return subtle.digest(name, input).then(function(buffer){
+      return new Uint8Array(buffer);
+    });
+  }
+
+  function build(input){
+    var source = input || {};
+    var usage = parseEnum(source.usage, USAGES, MESSAGES.usage);
+    var selector = parseEnum(source.selector, SELECTORS, MESSAGES.selector);
+    var matching = parseEnum(source.matching, MATCHING, MESSAGES.matching);
+    var port = parsePort(source.port);
+    var transport = parseTransport(source.transport);
+    var host = parseHost(source.host);
+    var certificate = parseCertificate(source.certificate);
+    var selected = selector === 0 ? certificate.der : certificate.spki;
+
+    var hashed = matching === 0 ? Promise.resolve(new Uint8Array(selected)) : digest(matching === 2 ? "SHA-512" : "SHA-256", selected);
+    return Promise.all([hashed, digest("SHA-256", certificate.spki), digest("SHA-256", certificate.der)]).then(function(results){
+      var data = results[0];
+      var hex = toHex(data);
+      var owner = "_" + port + "._" + transport + "." + host;
+      var rdata = usage + " " + selector + " " + matching + " " + hex;
+      var warnings = [];
+      if (certificate.blocks > 1) warnings.push("Only the first certificate block is used; rebuild the record for each certificate in the chain separately.");
+      if (usage < 2) warnings.push("PKIX usages still require the client to trust the issuing CA; RFC 7671 section 4 recommends publishing DANE-EE(3) or DANE-TA(2) records instead.");
+      if (usage === 2 && selector === 1) warnings.push("RFC 7671 section 5.2.1 recommends the Cert(0) selector for a DANE-TA(2) trust anchor, so path-length and name constraints travel with the record.");
+      if (matching === 2) warnings.push("Servers should not publish SHA2-512 digests alone; also publish the SHA2-256 record for clients that only implement SHA2-256.");
+      if (matching === 0) warnings.push("A Full(0) record pins the exact bytes, so every renewal, reissue or re-key needs a new record.");
+      if (port !== 443 || transport !== "tcp") warnings.push("The owner name pins port " + port + " over " + transport + "; a client connecting with any other port or transport will not read this record.");
+
+      return {
+        usage: usage,
+        usageName: USAGES[String(usage)],
+        usageText: USAGE_TEXT[String(usage)],
+        selector: selector,
+        selectorName: SELECTORS[String(selector)],
+        selectorText: SELECTOR_TEXT[String(selector)],
+        matching: matching,
+        matchingName: MATCHING[String(matching)],
+        matchingText: MATCHING_TEXT[String(matching)],
+        port: port,
+        transport: transport,
+        host: host,
+        owner: owner,
+        zoneOwner: owner + ".",
+        hex: hex,
+        rdata: rdata,
+        zoneLine: owner + ". IN TLSA " + rdata,
+        dataBytes: data.length,
+        selectedBytes: selected.length,
+        certificateBytes: certificate.der.length,
+        blocks: certificate.blocks,
+        spkiSha256: toHex(results[1]),
+        certSha256: toHex(results[2]),
+        warnings: warnings
+      };
+    });
+  }
+
+  return {LIMITS: LIMITS, USAGES: USAGES, SELECTORS: SELECTORS, MATCHING: MATCHING, TRANSPORTS: TRANSPORTS,
+    USAGE_TEXT: USAGE_TEXT, SELECTOR_TEXT: SELECTOR_TEXT, MATCHING_TEXT: MATCHING_TEXT, MESSAGES: MESSAGES,
+    toHex: toHex, parseCertificate: parseCertificate, build: build, run: build};
+})();
+/* tlsa-core:end */
+(function(){
+  "use strict";
+  var C = TlsaCore;
+  var els = {
+    form: document.getElementById("tlsa-form"),
+    certificate: document.getElementById("certificate"),
+    usage: document.getElementById("usage"),
+    selector: document.getElementById("selector"),
+    matching: document.getElementById("matching"),
+    port: document.getElementById("port"),
+    transport: document.getElementById("transport"),
+    host: document.getElementById("host"),
+    err: document.getElementById("err"),
+    run: document.getElementById("run"),
+    status: document.getElementById("status"),
+    out: document.getElementById("out"),
+    headline: document.getElementById("headline"),
+    facts: document.getElementById("facts"),
+    warnings: document.getElementById("warnings"),
+    rdata: document.getElementById("rdata-out"),
+    zone: document.getElementById("zone-out"),
+    prints: document.getElementById("prints-out")
+  };
+  var fields = [els.certificate, els.usage, els.selector, els.matching, els.port, els.transport, els.host];
+  var pending = 0;
+
+  function clearChildren(node){
+    while (node.firstChild) node.removeChild(node.firstChild);
+  }
+
+  function clearOutput(){
+    els.out.hidden = true;
+    els.headline.textContent = "";
+    els.rdata.textContent = "";
+    els.zone.textContent = "";
+    els.prints.textContent = "";
+    clearChildren(els.facts);
+    clearChildren(els.warnings);
+  }
+
+  function clearInvalid(){
+    fields.forEach(function(field){ field.removeAttribute("aria-invalid"); });
+  }
+
+  function markInvalid(message){
+    if (message.indexOf("certificate") !== -1 || message.indexOf("PEM") !== -1 || message.indexOf("cert") === 0
+      || message.indexOf("That PEM") === 0 || message.indexOf("The certificate") === 0){
+      els.certificate.setAttribute("aria-invalid", "true");
+    } else if (message.indexOf("port") !== -1 || message.indexOf("The port") === 0 || message.indexOf("Enter the port") === 0){
+      els.port.setAttribute("aria-invalid", "true");
+    } else if (message.indexOf("host") !== -1 || message.indexOf("Host") === 0 || message.indexOf("Publish") === 0){
+      els.host.setAttribute("aria-invalid", "true");
+    } else if (message.indexOf("usage") !== -1){
+      els.usage.setAttribute("aria-invalid", "true");
+    } else if (message.indexOf("selector") !== -1){
+      els.selector.setAttribute("aria-invalid", "true");
+    } else if (message.indexOf("matching") !== -1){
+      els.matching.setAttribute("aria-invalid", "true");
+    } else if (message.indexOf("tcp") !== -1){
+      els.transport.setAttribute("aria-invalid", "true");
+    }
+  }
+
+  function addFact(key, value){
+    var item = document.createElement("li");
+    var name = document.createElement("span");
+    name.className = "k";
+    name.textContent = key + ": ";
+    item.appendChild(name);
+    item.appendChild(document.createTextNode(value));
+    els.facts.appendChild(item);
+  }
+
+  function render(result){
+    els.headline.textContent = result.usage + " " + result.selector + " " + result.matching + " \u00b7 " + result.dataBytes + " bytes \u00b7 " + result.usageName;
+    clearChildren(els.facts);
+    addFact("Owner", result.owner);
+    addFact("Usage", result.usage + " " + result.usageName);
+    addFact("Selector", result.selector + " " + result.selectorName + " (" + result.selectedBytes + " bytes)");
+    addFact("Matching", result.matching + " " + result.matchingName + " (" + result.dataBytes + " bytes)");
+    addFact("Certificate", result.certificateBytes + " DER bytes");
+    addFact("Blocks", String(result.blocks));
+    els.rdata.textContent = result.rdata;
+    els.zone.textContent = result.zoneLine;
+    els.prints.textContent = "SPKI SHA2-256  " + result.spkiSha256 + "\nCertificate SHA2-256  " + result.certSha256;
+    clearChildren(els.warnings);
+    result.warnings.forEach(function(text){
+      var item = document.createElement("li");
+      item.textContent = text;
+      els.warnings.appendChild(item);
+    });
+    els.warnings.hidden = result.warnings.length === 0;
+    els.out.hidden = false;
+  }
+
+  function calculate(){
+    clearInvalid();
+    var token = pending + 1;
+    pending = token;
+    els.run.disabled = true;
+    els.status.textContent = "Reading the certificate\u2026";
+    els.err.textContent = "";
+    var job;
+    try {
+      job = C.build({
+        certificate: els.certificate.value,
+        usage: els.usage.value,
+        selector: els.selector.value,
+        matching: els.matching.value,
+        port: els.port.value,
+        transport: els.transport.value,
+        host: els.host.value
+      });
+    } catch (error){
+      els.run.disabled = false;
+      els.status.textContent = "";
+      els.err.textContent = error.message;
+      markInvalid(error.message);
+      clearOutput();
+      return;
+    }
+    job.then(function(result){
+      if (token !== pending) return;
+      els.run.disabled = false;
+      els.status.textContent = "Built the TLSA record.";
+      render(result);
+    }, function(error){
+      if (token !== pending) return;
+      els.run.disabled = false;
+      els.status.textContent = "";
+      els.err.textContent = error.message;
+      markInvalid(error.message);
+      clearOutput();
+    });
+  }
+
+  els.form.addEventListener("submit", function(event){
+    event.preventDefault();
+    calculate();
+  });
+  fields.forEach(function(field){
+    field.addEventListener("input", function(){ els.status.textContent = ""; });
+    field.addEventListener("change", function(){
+      els.status.textContent = "";
+      if (!els.out.hidden) calculate();
+    });
+  });
+  els.certificate.value = "";
+  els.host.value = "";
+  els.out.hidden = true;
+})();
+</script>
+</body>
+</html>
