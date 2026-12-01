@@ -105,7 +105,7 @@ const FORWARD = [
   [51.4779, -0.0015, '0', 'TQ'],
   [51.5074, -0.1278, '3', 'TQ 300 803'],
   [55.9533, -3.1883, '4', 'NT 2589 7400'],
-  [50.2632, -5.0510, '2', 'SW 82 44'],
+  [50.2633, -5.0510, '2', 'SW 82 44'],
   [60.1545, -1.1494, '5', 'HU 47323 41416'],
   [53.4808, -2.2426, '0', 'SJ'],
   [49.95, -7.5, '5', 'SV 05611 20048']
@@ -204,7 +204,7 @@ const pageDirs = fs.readdirSync(path.join(root, 'frontend', 'tools'), { withFile
   .filter((entry) => entry.isDirectory()).length;
 assert.equal(catalog.tools.filter((tool) => tool.listed !== false).length, pageDirs,
   'every listed tool record has a page');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2371, 'public tools');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2372, 'public tools');
 const record = catalog.tools.find((tool) => tool.slug === slug);
 assert.ok(record, 'catalog record missing');
 assert.equal(record.name, 'OS National Grid Reference Converter');

@@ -1,0 +1,365 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<script src="/assets/theme-init.js"></script>
+<title>Java Class File Version Inspector &mdash; Virtual Tools</title>
+<meta name="description" content="Read the CAFEBABE header of a Java class file or enter its version number to see which Java release built it, which JDK will load it, and whether it is a preview class file.">
+<link rel="stylesheet" href="/assets/style.css">
+<style>
+.tool{max-width:760px;margin:auto}
+.panel{padding:18px;border:1px solid var(--border);border-radius:10px;background:var(--bg-panel,var(--bg))}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:0 0 14px}
+.field{background:var(--bg-elev,var(--bg));border:1px solid var(--border);border-radius:8px;padding:11px;min-width:0}
+.field:focus-within{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+.field label{display:block;font-size:13px;font-weight:650;margin-bottom:6px}
+.field input{box-sizing:border-box;width:100%;max-width:720px;min-width:0;min-height:44px;border:0;outline:0;background:transparent;color:var(--text);font:16px ui-monospace,monospace;padding:2px 0}
+.field input[aria-invalid="true"]{color:var(--bad,#b91c1c)}
+.field input:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:4px}
+.field .unit{font-size:12px;color:var(--text-dim);margin-top:4px}
+.err{color:var(--bad,#b91c1c);font-size:13.5px;line-height:1.5;margin:0 0 8px;min-height:1.2em}
+.big{font-size:clamp(24px,5.6vw,34px);font-weight:700;letter-spacing:-.01em;line-height:1.15}
+.sub{color:var(--text-dim);font-size:13.5px;line-height:1.5;margin:6px 0 12px}
+.rows{border-top:1px solid var(--border)}
+.row{display:flex;justify-content:space-between;align-items:baseline;gap:14px;padding:8px 0;border-bottom:1px solid var(--border);font-size:14px}
+.row .k{color:var(--text-dim)}
+.row .v{font-family:ui-monospace,monospace;text-align:right;flex:0 0 auto}
+.warn{margin:12px 0 0;font-size:13px;line-height:1.5;color:var(--warn,#a16207)}
+.warn[hidden],.note[hidden]{display:none}
+.note{margin:12px 0 0;font-size:13px;line-height:1.5;color:var(--text-dim)}
+.help{margin:14px 0 0;font-size:12.5px;line-height:1.55;color:var(--text-dim)}
+@media(max-width:560px){
+.grid{grid-template-columns:minmax(0,1fr)}
+.panel{padding:14px}
+.row{flex-wrap:wrap;gap:2px 10px;font-size:13.5px}
+.row .k{flex:1 1 100%}
+.row .v{flex:1 1 100%;text-align:left;overflow-wrap:anywhere}
+}
+</style>
+</head>
+<body>
+<div id="site-header"></div>
+<main>
+<div class="tool-header">
+<h1>Java Class File Version Inspector</h1>
+<p>Paste the first bytes of a class file, or type its version, to see which Java release built it, the oldest JDK that loads it, and whether preview features are involved. Runs locally in your browser.</p>
+</div>
+<div class="tool panel">
+<div class="grid">
+<div class="field">
+<label for="in-header">Class file header or version</label>
+<input type="text" id="in-header" inputmode="text" autocomplete="off" spellcheck="false" placeholder="CA FE BA BE 00 00 00 41" value="CA FE BA BE 00 00 00 41" aria-describedby="help">
+<div class="unit">at least eight bytes, or a version such as 65.0</div>
+</div>
+<div class="field">
+<label for="in-runtime">Your Java release</label>
+<input type="text" id="in-runtime" inputmode="numeric" autocomplete="off" placeholder="21" value="21" aria-describedby="help">
+<div class="unit">1 to 26, where 1 means Java 1.1</div>
+</div>
+</div>
+<div class="err" id="err" role="alert" aria-live="polite"></div>
+<div class="out" aria-live="polite" aria-atomic="true">
+<div class="big" id="big">&mdash;</div>
+<div class="sub" id="sub">Enter a class file header or version and the Java release you will run it on.</div>
+<div class="rows" id="rows"></div>
+</div>
+<p class="warn" id="warn" hidden></p>
+<p class="note" id="note" hidden></p>
+<p class="help" id="help">A class file starts with the four bytes <code>CAFEBABE</code>, then a two byte minor version and a two byte major version. The major version is the Java release plus 44, so 52.0 is Java 8, 61.0 is Java 17, 65.0 is Java 21 and the Java SE 26 specification tops out at 70.0. Dotted input is read as major.minor, a bare number of 45 or more as a major version, and a bare number from 1 to 26 as a Java release. Every JVM accepts major versions 45 up to its own release plus 44, and a minor version of 65535 marks a preview class file, which loads only on the exact release that produced it. Read a real header with <code>unzip -p app.jar Example.class | head -c 8 | xxd</code>. Nothing is uploaded.</p>
+</div>
+</main>
+<script src="/assets/app.js"></script>
+<script>
+/* javaclass-core:start */
+var JavaClassCore = (function(){
+  "use strict";
+  var MIN_MAJOR = 45;
+  var MAX_MAJOR = 70;
+  var MAX_RELEASE = 26;
+  var MINOR_PREVIEW = 65535;
+  var BASE = 44;
+
+  function fail(message, field){
+    var error = new Error(message);
+    error.field = field || null;
+    throw error;
+  }
+
+  function clean(text){
+    return String(text == null ? "" : text).trim();
+  }
+
+  function releaseName(release){
+    return release >= 1 && release <= 4 ? "1." + release : String(release);
+  }
+
+  function majorOf(release){
+    return BASE + release;
+  }
+
+  function parseRelease(text){
+    var body = clean(text).replace(/\s+/g, "");
+    if (!/^\d{1,2}$/.test(body)) fail("Enter your Java release as a whole number from 1 to 26.", "runtime");
+    var release = Number(body);
+    if (release < 1 || release > MAX_RELEASE) fail("Your Java release must be between 1 and 26; write 1 for Java 1.1.", "runtime");
+    return release;
+  }
+
+  function hexBytes(body){
+    var tokens = body.split(/[\s,;:_-]+/).filter(function(token){ return token !== ""; });
+    var joined = "";
+    var i;
+    for (i = 0; i < tokens.length; i += 1){
+      var token = tokens[i].replace(/^0[xX]/, "");
+      if (!/^[0-9a-fA-F]+$/.test(token)) fail("Header must be hexadecimal bytes, such as CA FE BA BE 00 00 00 41.", "header");
+      joined += token;
+    }
+    if (joined.length % 2 !== 0) fail("Header must be whole bytes, so an even number of hex digits.", "header");
+    if (joined.length < 16) fail("Header must be at least eight bytes: CAFEBABE, the minor version and the major version.", "header");
+    var bytes = [];
+    for (i = 0; i < joined.length; i += 2) bytes.push(parseInt(joined.substr(i, 2), 16));
+    return bytes;
+  }
+
+  function readInput(text){
+    var body = clean(text);
+    if (body === "") fail("Enter a class file header or a class file version.", "header");
+    if (/^\d{1,3}(?:\.\d{1,5})?$/.test(body)){
+      var parts = body.split(".");
+      var head = Number(parts[0]);
+      if (parts.length === 1 && head >= 1 && head <= MAX_RELEASE){
+        return {mode: "release", major: majorOf(head), minor: 0};
+      }
+      if (parts.length === 1 && head < MIN_MAJOR){
+        fail("Enter a Java release from 1 to 26, or a class file major version from 45 to 70.", "header");
+      }
+      var minor = parts.length === 2 ? Number(parts[1]) : 0;
+      if (minor > MINOR_PREVIEW) fail("Minor version must be between 0 and 65535.", "header");
+      if (head < MIN_MAJOR) fail("Class file major versions start at 45, the first release, Java 1.1.", "header");
+      if (head >= 56 && minor !== 0 && minor !== MINOR_PREVIEW){
+        fail("For major version 56 and above the minor version must be 0 or 65535.", "header");
+      }
+      return {mode: "major", major: head, minor: minor};
+    }
+    var bytes = hexBytes(body);
+    if (bytes[0] !== 0xCA || bytes[1] !== 0xFE || bytes[2] !== 0xBA || bytes[3] !== 0xBE){
+      fail("That header does not start with CAFEBABE, so it is not a class file.", "header");
+    }
+    return {
+      mode: "header",
+      major: bytes[6] * 256 + bytes[7],
+      minor: bytes[4] * 256 + bytes[5],
+      extraBytes: bytes.length - 8
+    };
+  }
+
+  function calculate(spec){
+    spec = spec || {};
+    var parsed = readInput(spec.header);
+    var release = parseRelease(spec.runtime);
+
+    var major = parsed.major;
+    var minor = parsed.minor;
+    var runtimeMajor = majorOf(release);
+    var version = major + "." + minor;
+    var known = major >= MIN_MAJOR && major <= MAX_MAJOR;
+    var releaseNumber = known ? major - BASE : null;
+    var preview = known && major >= 56 && minor === MINOR_PREVIEW;
+    var status;
+    var big;
+    var sub;
+
+    if (!known){
+      status = "unknown-major";
+      big = "Newer than Java " + MAX_RELEASE;
+      sub = "Major version " + version + " is past the 45.0 to 70.0 range of the Java SE " + MAX_RELEASE +
+        " specification, so it was built for a later platform than this page models.";
+    } else if (preview){
+      if (releaseNumber === release){
+        status = "preview-ok";
+        big = "Runs with preview enabled";
+        sub = "Version " + version + " is a preview class file for Java " + releaseName(releaseNumber) +
+          "; it loads only on that release with preview features enabled, so compile and run with --enable-preview.";
+      } else if (releaseNumber < release){
+        status = "preview-stale";
+        big = "Preview class from Java " + releaseName(releaseNumber);
+        sub = "A preview class file may only be loaded by a JVM of the release it was built for, so Java " +
+          releaseName(release) + " cannot load it even with preview enabled; recompile with --release " + release + ".";
+      } else {
+        status = "preview-newer";
+        big = "Needs Java " + releaseName(releaseNumber) + " preview";
+        sub = "Version " + version + " is a preview class file for Java " + releaseName(releaseNumber) +
+          ", which is newer than Java " + releaseName(release) + "; it needs that release with preview features enabled.";
+      }
+    } else if (major > runtimeMajor){
+      status = "too-new";
+      big = "Needs Java " + releaseName(releaseNumber) + " or newer";
+      sub = "Version " + version + " was built for Java " + releaseName(releaseNumber) + "; Java " +
+        releaseName(release) + " accepts major versions up to " + runtimeMajor +
+        ", so loading it raises UnsupportedClassVersionError (class file version " + version +
+        ", this runtime recognizes up to " + runtimeMajor + ".0).";
+    } else {
+      status = "ok";
+      big = "Runs on Java " + releaseName(release);
+      sub = "Version " + version + " was built for Java " + releaseName(releaseNumber) + ", and Java " +
+        releaseName(release) + " accepts major versions up to " + runtimeMajor + ", so the class loads.";
+    }
+
+    var minimum;
+    if (preview) minimum = "Java " + releaseName(releaseNumber) + " with --enable-preview";
+    else if (known) minimum = "Java " + releaseName(releaseNumber);
+    else minimum = "a newer JDK";
+
+    var rows = [
+      ["Class file version", version],
+      ["Built for", known ? "Java " + releaseName(releaseNumber) : "unknown"],
+      ["Your runtime", "Java " + releaseName(release) + " (major versions 45 to " + runtimeMajor + ")"],
+      ["Minimum runtime", minimum],
+      ["Preview features", preview ? "yes, Java " + releaseName(releaseNumber) + " preview" : (known ? "no" : "unknown")],
+      ["Header", parsed.mode === "header" ? "minor " + minor + ", major " + major : "not supplied"]
+    ];
+
+    var note;
+    if (status === "preview-ok" || status === "preview-stale" || status === "preview-newer"){
+      note = "Preview class files are not forward compatible: the same file fails on a later JVM, even with preview enabled, so rebuild it for every target release.";
+    } else if (status === "unknown-major"){
+      note = "This page follows the Java SE " + MAX_RELEASE + " specification; version " + version + " is not defined there.";
+    } else if (status === "too-new"){
+      note = "Rebuild with javac --release " + release + " to target Java " + releaseName(release) +
+        ", or run the class on Java " + releaseName(releaseNumber) + " or newer.";
+    } else {
+      note = "javac --release " + release + " targets this runtime, and the class file version it writes is the release number plus 44.";
+    }
+
+    var warning = null;
+    if (status === "preview-stale"){
+      warning = "A preview class file is tied to one release, so a newer runtime rejects it even when preview features are enabled.";
+    } else if (status === "unknown-major"){
+      warning = "Only versions 45.0 to 70.0 are defined by the Java SE " + MAX_RELEASE + " specification.";
+    } else if (parsed.mode === "header" && parsed.extraBytes > 0){
+      warning = "Only the first eight bytes were read; " + parsed.extraBytes + " trailing byte" +
+        (parsed.extraBytes === 1 ? " was" : "s were") + " ignored.";
+    }
+
+    return {
+      status: status,
+      big: big,
+      sub: sub,
+      rows: rows,
+      version: version,
+      major: major,
+      minor: minor,
+      release: known ? releaseName(releaseNumber) : null,
+      minimum: minimum,
+      preview: preview,
+      mode: parsed.mode,
+      runtimeRelease: release,
+      runtimeMajor: runtimeMajor,
+      warning: warning,
+      note: note
+    };
+  }
+
+  return {
+    MIN_MAJOR: MIN_MAJOR,
+    MAX_MAJOR: MAX_MAJOR,
+    MAX_RELEASE: MAX_RELEASE,
+    MINOR_PREVIEW: MINOR_PREVIEW,
+    releaseName: releaseName,
+    majorOf: majorOf,
+    readInput: readInput,
+    calculate: calculate
+  };
+})();
+/* javaclass-core:end */
+(function(){
+  var els = {
+    header: document.getElementById("in-header"),
+    runtime: document.getElementById("in-runtime"),
+    err: document.getElementById("err"),
+    big: document.getElementById("big"),
+    sub: document.getElementById("sub"),
+    rows: document.getElementById("rows"),
+    warn: document.getElementById("warn"),
+    note: document.getElementById("note")
+  };
+  var inputs = [els.header, els.runtime];
+  var fieldOf = {header: els.header, runtime: els.runtime};
+
+  function mark(field){
+    inputs.forEach(function(input){
+      input.setAttribute("aria-invalid", fieldOf[field] === input ? "true" : "false");
+    });
+  }
+
+  function blank(){
+    els.err.textContent = "";
+    els.big.textContent = "\u2014";
+    els.sub.textContent = "Enter a class file header or version and the Java release you will run it on.";
+    els.rows.textContent = "";
+    els.warn.hidden = true;
+    els.note.hidden = true;
+    mark(null);
+  }
+
+  function render(result){
+    els.err.textContent = "";
+    mark(null);
+    els.big.textContent = result.big;
+    els.sub.textContent = result.sub;
+    els.rows.textContent = "";
+    result.rows.forEach(function(row){
+      var line = document.createElement("div");
+      line.className = "row";
+      var key = document.createElement("span");
+      key.className = "k";
+      key.textContent = row[0];
+      var value = document.createElement("span");
+      value.className = "v";
+      value.textContent = row[1];
+      line.appendChild(key);
+      line.appendChild(value);
+      els.rows.appendChild(line);
+    });
+    if (result.warning){
+      els.warn.textContent = result.warning;
+      els.warn.hidden = false;
+    } else {
+      els.warn.textContent = "";
+      els.warn.hidden = true;
+    }
+    if (result.note){
+      els.note.textContent = result.note;
+      els.note.hidden = false;
+    } else {
+      els.note.textContent = "";
+      els.note.hidden = true;
+    }
+  }
+
+  function calculate(){
+    var empty = inputs.some(function(input){ return String(input.value).trim() === ""; });
+    if (empty) { blank(); return; }
+    try {
+      render(JavaClassCore.calculate({header: els.header.value, runtime: els.runtime.value}));
+    } catch (error) {
+      els.err.textContent = error.message;
+      mark(error.field);
+      els.big.textContent = "\u2014";
+      els.sub.textContent = "Correct the marked value to inspect the class file.";
+      els.rows.textContent = "";
+      els.warn.hidden = true;
+      els.note.hidden = true;
+    }
+  }
+
+  inputs.forEach(function(input){
+    input.addEventListener("input", calculate);
+    input.addEventListener("change", calculate);
+  });
+  calculate();
+})();
+</script>
+</body>
+</html>
