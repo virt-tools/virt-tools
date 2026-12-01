@@ -1,0 +1,486 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<script src="/assets/theme-init.js"></script>
+<title>Chroma Key Background Remover &mdash; Virtual Tools</title>
+<meta name="description" content="Knock a flat green, blue or white backdrop out of a photo and download a transparent PNG. Set the tolerance, soften the edge and pull the spill, all on a local canvas with nothing uploaded.">
+<link rel="stylesheet" href="/assets/style.css">
+<style>
+.tool{max-width:880px;margin:auto}
+.panel{padding:18px;border:1px solid var(--border);border-radius:10px;background:var(--bg-panel)}
+.toolbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:0 0 14px}
+.toolbar button{font:inherit;font-weight:650;padding:10px 18px;min-height:44px;border-radius:8px;border:1px solid var(--accent,#0d6a5c);background:var(--accent,#0d6a5c);color:var(--bg,#f4f4ef);cursor:pointer}
+.toolbar button.secondary{background:transparent;color:var(--text,#14171a);border-color:var(--border,#dddfd7)}
+.toolbar button:disabled{opacity:.5;cursor:not-allowed}
+.toolbar button:focus-visible,.opts input:focus-visible,.check input:focus-visible,.stage canvas:focus-visible{outline:3px solid var(--accent,#0d6a5c);outline-offset:2px}
+.file-name{font-size:13px;color:var(--text-dim,#5d636b);overflow-wrap:anywhere}
+.opts{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;margin:0 0 14px}
+.opts .field{background:var(--bg,#f4f4ef);border:1px solid var(--border,#dddfd7);border-radius:8px;padding:10px 12px;min-width:0}
+.opts label{display:block;font-size:13px;font-weight:650;margin-bottom:6px}
+.opts input[type="number"]{box-sizing:border-box;width:100%;min-height:36px;font:inherit;font-size:15px;padding:4px 8px;border:1px solid var(--border,#dddfd7);border-radius:6px;background:var(--bg-panel,#fff);color:var(--text,#14171a)}
+.opts .value{font-size:12px;color:var(--text-dim,#5d636b);margin-top:4px;min-height:1.1em}
+.color-row{display:flex;gap:10px;align-items:center}
+.color-row input[type="color"]{width:56px;height:36px;padding:2px;border:1px solid var(--border,#dddfd7);border-radius:6px;background:var(--bg-panel,#fff);cursor:pointer}
+.color-row .value{margin:0;font:13px/1.2 var(--mono,ui-monospace,monospace)}
+.check{display:flex;gap:8px;align-items:center;font-size:14px;min-height:44px;cursor:pointer}
+.check input{width:18px;height:18px;accent-color:var(--accent,#0d6a5c)}
+.stage{position:relative;border:1px solid var(--border,#dddfd7);border-radius:10px;overflow:hidden;background:var(--bg,#f4f4ef);line-height:0}
+.stage canvas{display:block;width:100%;height:auto;max-width:100%;cursor:crosshair}
+.status{min-height:1.3em;font-size:13.5px;line-height:1.5;color:var(--text-dim,#5d636b);margin:12px 0 0}
+.hint{font-size:13px;line-height:1.55;color:var(--text-dim,#5d636b);margin:12px 0 0}
+.hint kbd{font:inherit;font-size:12px;border:1px solid var(--border,#dddfd7);border-radius:4px;padding:1px 5px}
+@media(max-width:560px){.opts{grid-template-columns:1fr}.panel{padding:14px}}
+@media(max-width:380px){.toolbar button{flex:1 1 auto}}
+</style>
+</head>
+<body>
+<div id="site-header"></div>
+<main>
+<div class="tool-header"><h1>Chroma Key Background Remover</h1><p>Remove a flat green, blue or white backdrop from a photo and export a transparent PNG. Everything is computed per pixel on a local canvas, so the image never leaves the browser.</p></div>
+<div class="tool panel">
+<div class="toolbar">
+<button type="button" id="pick">Choose image</button>
+<button type="button" class="secondary" id="example">Use example image</button>
+<span class="file-name" id="file-name">No image loaded</span>
+<input type="file" id="file" accept="image/*" hidden aria-label="Choose an image file">
+</div>
+<div class="opts">
+<div class="field">
+<label for="key">Key colour</label>
+<div class="color-row">
+<input type="color" id="key" value="#00b140">
+<span class="value" id="key-value">#00b140</span>
+</div>
+<div class="value">The backdrop you want to remove. Click the preview to sample it.</div>
+</div>
+<div class="field">
+<label for="tolerance">Tolerance (0-180)</label>
+<input type="number" id="tolerance" min="0" max="180" step="1" value="40" inputmode="numeric">
+<div class="value">How far a pixel may sit from the key colour and still count as backdrop.</div>
+</div>
+<div class="field">
+<label for="softness">Softness (0-90)</label>
+<input type="number" id="softness" min="0" max="90" step="1" value="20" inputmode="numeric">
+<div class="value">Feathers the edge instead of cutting it hard. 0 gives a hard edge.</div>
+</div>
+<div class="field">
+<label for="spill">Spill suppression (0-100%)</label>
+<input type="number" id="spill" min="0" max="100" step="1" value="0" inputmode="numeric">
+<div class="value">Pulls the key's dominant channel out of the kept pixels.</div>
+</div>
+</div>
+<div class="toolbar">
+<label class="check" for="matte"><input type="checkbox" id="matte"> Show the alpha matte</label>
+<button type="button" class="secondary" id="reset">Reset settings</button>
+<button type="button" id="download" disabled>Download PNG</button>
+</div>
+<div class="stage">
+<canvas id="stage" width="720" height="405" aria-label="Keyed image preview" aria-describedby="stage-hint"></canvas>
+</div>
+<p class="hint" id="stage-hint">Click the preview to sample the backdrop colour under the pointer. The matte view shows kept pixels white and removed pixels black, so you can judge the edge before exporting.</p>
+<p class="status" id="status" role="status" aria-live="polite"></p>
+<p class="hint">The export is a new PNG drawn from the keyed pixels, so the source's EXIF, GPS and other metadata are not carried over. A single flat colour is removed; a gradient, textured or unevenly lit backdrop needs a higher tolerance and will still leave fringes, and no tool can recover a subject that is the same colour as the backdrop.</p>
+</div>
+</main>
+<script src="/assets/app.js"></script>
+<script>
+/* chroma-core:start */
+var ChromaKeyCore = (function(){
+  "use strict";
+  var MAX_TOLERANCE = 180;
+  var MAX_SOFTNESS = 90;
+  var MAX_SPILL = 100;
+
+  function hex(text){
+    var match = /^#?([0-9a-f]{6})$/i.exec(String(text == null ? "" : text).trim());
+    if (!match) return null;
+    var value = parseInt(match[1], 16);
+    return {r: (value >> 16) & 255, g: (value >> 8) & 255, b: value & 255};
+  }
+
+  function toHex(color){
+    function part(value){
+      var text = Math.max(0, Math.min(255, Math.round(value))).toString(16);
+      return text.length === 1 ? "0" + text : text;
+    }
+    return "#" + part(color.r) + part(color.g) + part(color.b);
+  }
+
+  /* BT.601 luma/chroma: the key comparison ignores brightness, so a shadow on
+     the backdrop keys out just like the lit part. Values are rounded to whole
+     chroma units so the distance is reproducible. */
+  function chroma(r, g, b){
+    return {
+      cb: Math.round(128 - 0.168736 * r - 0.331264 * g + 0.5 * b),
+      cr: Math.round(128 + 0.5 * r - 0.418688 * g - 0.081312 * b)
+    };
+  }
+
+  function distanceSquared(r, g, b, key){
+    var pixel = chroma(r, g, b);
+    var target = chroma(key.r, key.g, key.b);
+    var dc = pixel.cb - target.cb;
+    var dr = pixel.cr - target.cr;
+    return dc * dc + dr * dr;
+  }
+
+  function distance(r, g, b, key){
+    return Math.sqrt(distanceSquared(r, g, b, key));
+  }
+
+  function whole(value, min, max){
+    var text = String(value == null ? "" : value).trim();
+    if (!/^[0-9]+$/.test(text)) return null;
+    var number = Number(text);
+    if (!isFinite(number) || number < min || number > max) return null;
+    return number;
+  }
+
+  function parseSettings(tolerance, softness, spill){
+    var t = whole(tolerance, 0, MAX_TOLERANCE);
+    if (t === null) throw new Error("Tolerance must be a whole number from 0 to " + MAX_TOLERANCE + ".");
+    var s = whole(softness, 0, MAX_SOFTNESS);
+    if (s === null) throw new Error("Softness must be a whole number from 0 to " + MAX_SOFTNESS + ".");
+    var p = whole(spill, 0, MAX_SPILL);
+    if (p === null) throw new Error("Spill suppression must be a whole number from 0 to " + MAX_SPILL + ".");
+    return {tolerance: t, softness: s, spill: p};
+  }
+
+  function factorFor(chromaDistance, tolerance, softness){
+    if (chromaDistance <= tolerance) return 0;
+    if (softness === 0 || chromaDistance >= tolerance + softness) return 1;
+    return (chromaDistance - tolerance) / softness;
+  }
+
+  /* Pull the key's dominant channel down toward the average of the other two.
+     At 100 percent the channel is clamped to that average, at 0 nothing moves. */
+  function suppress(pixel, key, spill){
+    var channel, first, second;
+    if (key.r >= key.g && key.r >= key.b){ channel = "r"; first = "g"; second = "b"; }
+    else if (key.g >= key.b){ channel = "g"; first = "r"; second = "b"; }
+    else { channel = "b"; first = "r"; second = "g"; }
+    var limit = (pixel[first] + pixel[second]) / 2;
+    if (pixel[channel] > limit){
+      pixel[channel] = Math.round(limit + (pixel[channel] - limit) * (1 - spill / 100));
+    }
+    return pixel;
+  }
+
+  function keyPixel(r, g, b, a, key, tolerance, softness, spill){
+    var factor = factorFor(distance(r, g, b, key), tolerance, softness);
+    var alpha = Math.round(a * factor);
+    if (alpha <= 0) return {r: 0, g: 0, b: 0, a: 0};
+    var pixel = {r: r, g: g, b: b, a: alpha < 1 ? 1 : (alpha > 255 ? 255 : alpha)};
+    if (spill > 0) suppress(pixel, key, spill);
+    return pixel;
+  }
+
+  function apply(data, key, tolerance, softness, spill){
+    var stats = {total: 0, cleared: 0, partial: 0, kept: 0};
+    for (var i = 0; i < data.length; i += 4){
+      var out = keyPixel(data[i], data[i + 1], data[i + 2], data[i + 3], key, tolerance, softness, spill);
+      data[i] = out.r; data[i + 1] = out.g; data[i + 2] = out.b; data[i + 3] = out.a;
+      stats.total += 1;
+      if (out.a === 0) stats.cleared += 1;
+      else if (out.a === 255) stats.kept += 1;
+      else stats.partial += 1;
+    }
+    return stats;
+  }
+
+  function share(part, total){
+    if (!total) return 0;
+    return Math.round((part / total) * 1000) / 10;
+  }
+
+  return {
+    MAX_TOLERANCE: MAX_TOLERANCE, MAX_SOFTNESS: MAX_SOFTNESS, MAX_SPILL: MAX_SPILL,
+    hex: hex, toHex: toHex, chroma: chroma, distance: distance, distanceSquared: distanceSquared,
+    parseSettings: parseSettings, factorFor: factorFor, keyPixel: keyPixel, apply: apply, share: share
+  };
+})();
+/* chroma-core:end */
+(function(){
+  "use strict";
+  var stage = document.getElementById("stage");
+  var context = stage.getContext("2d");
+  var els = {
+    pick: document.getElementById("pick"), example: document.getElementById("example"),
+    file: document.getElementById("file"), fileName: document.getElementById("file-name"),
+    key: document.getElementById("key"), keyValue: document.getElementById("key-value"),
+    tolerance: document.getElementById("tolerance"), softness: document.getElementById("softness"),
+    spill: document.getElementById("spill"), matte: document.getElementById("matte"),
+    reset: document.getElementById("reset"), download: document.getElementById("download"),
+    status: document.getElementById("status")
+  };
+  var MAX_PIXELS = 16000000;
+  var DEFAULTS = {key: "#00b140", tolerance: 40, softness: 20, spill: 0};
+  var state = {name: "", width: 0, height: 0, key: DEFAULTS.key, tolerance: DEFAULTS.tolerance,
+    softness: DEFAULTS.softness, spill: DEFAULTS.spill, matte: false, loaded: false};
+  var sourceCanvas = document.createElement("canvas");
+  var sourceContext = sourceCanvas.getContext("2d", {willReadFrequently: true});
+  var outCanvas = document.createElement("canvas");
+  var outContext = outCanvas.getContext("2d");
+  var sourcePixels = null;
+  var outPixels = null;
+  var checker = null;
+
+  function announce(text){ els.status.textContent = text; }
+  function token(name, fallback){
+    var value = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+    return value || fallback;
+  }
+
+  function checkerPattern(){
+    if (checker) return checker;
+    var tile = document.createElement("canvas");
+    tile.width = 24; tile.height = 24;
+    var g = tile.getContext("2d");
+    g.fillStyle = token("--bg-panel", "#ffffff");
+    g.fillRect(0, 0, 24, 24);
+    g.fillStyle = token("--border", "#dddfd7");
+    g.fillRect(0, 0, 12, 12);
+    g.fillRect(12, 12, 12, 12);
+    checker = context.createPattern(tile, "repeat");
+    return checker;
+  }
+
+  function drawPlaceholder(){
+    stage.width = 720; stage.height = 405;
+    var back = token("--bg", "#f4f4ef");
+    var line = token("--border", "#dddfd7");
+    var dim = token("--text-dim", "#5d636b");
+    context.setTransform(1, 0, 0, 1, 0, 0);
+    context.fillStyle = back;
+    context.fillRect(0, 0, stage.width, stage.height);
+    context.strokeStyle = line;
+    context.lineWidth = 4;
+    context.setLineDash([12, 10]);
+    context.strokeRect(16, 16, stage.width - 32, stage.height - 32);
+    context.setLineDash([]);
+    context.fillStyle = dim;
+    context.font = "600 20px system-ui,sans-serif";
+    context.textAlign = "center";
+    context.fillText("Choose an image or load the example", stage.width / 2, stage.height / 2 - 6);
+    context.font = "14px system-ui,sans-serif";
+    context.fillText("Pick the backdrop colour, then adjust the tolerance", stage.width / 2, stage.height / 2 + 24);
+    context.textAlign = "start";
+  }
+
+  function render(){
+    if (!state.loaded || !outPixels){ drawPlaceholder(); syncControls(); return; }
+    stage.width = state.width;
+    stage.height = state.height;
+    context.setTransform(1, 0, 0, 1, 0, 0);
+    context.clearRect(0, 0, stage.width, stage.height);
+    if (state.matte){
+      var matte = context.createImageData(state.width, state.height);
+      for (var i = 0; i < outPixels.data.length; i += 4){
+        var alpha = outPixels.data[i + 3];
+        matte.data[i] = alpha; matte.data[i + 1] = alpha; matte.data[i + 2] = alpha; matte.data[i + 3] = 255;
+      }
+      context.putImageData(matte, 0, 0);
+    } else {
+      context.fillStyle = checkerPattern();
+      context.fillRect(0, 0, stage.width, stage.height);
+      outCanvas.width = state.width;
+      outCanvas.height = state.height;
+      outContext.putImageData(outPixels, 0, 0);
+      context.drawImage(outCanvas, 0, 0);
+    }
+    syncControls();
+  }
+
+  function syncControls(){
+    els.download.disabled = !state.loaded;
+    els.keyValue.textContent = state.key;
+  }
+
+  function summary(stats){
+    return "Kept " + ChromaKeyCore.share(stats.kept, stats.total) + "% of " +
+      stats.total.toLocaleString("en-US") + " pixels, cleared " +
+      ChromaKeyCore.share(stats.cleared, stats.total) + "% and made " +
+      ChromaKeyCore.share(stats.partial, stats.total) + "% partly transparent.";
+  }
+
+  function settings(){
+    return ChromaKeyCore.parseSettings(els.tolerance.value, els.softness.value, els.spill.value);
+  }
+
+  function process(){
+    if (!state.loaded || !sourcePixels){ render(); return null; }
+    var key = ChromaKeyCore.hex(state.key);
+    if (!key){ announce("Key colour must be a six-digit hex value such as #00b140."); return null; }
+    var options;
+    try { options = settings(); }
+    catch (error){ announce(error.message); return null; }
+    var frame = new ImageData(new Uint8ClampedArray(sourcePixels.data), state.width, state.height);
+    var stats = ChromaKeyCore.apply(frame.data, key, options.tolerance, options.softness, options.spill);
+    outPixels = frame;
+    render();
+    return stats;
+  }
+
+  function loadSource(canvas, name){
+    state.width = canvas.width;
+    state.height = canvas.height;
+    state.name = name;
+    sourceCanvas.width = state.width;
+    sourceCanvas.height = state.height;
+    sourceContext.setTransform(1, 0, 0, 1, 0, 0);
+    sourceContext.clearRect(0, 0, state.width, state.height);
+    sourceContext.drawImage(canvas, 0, 0);
+    sourcePixels = sourceContext.getImageData(0, 0, state.width, state.height);
+    state.loaded = true;
+    els.fileName.textContent = name + " - " + state.width + " x " + state.height + " px";
+    var stats = process();
+    if (stats){
+      announce("Image loaded: " + state.width + " x " + state.height + " px. " + summary(stats) +
+        " Click the preview to sample the backdrop colour.");
+    }
+  }
+
+  function loadFile(file){
+    if (!file) return;
+    if (!/^image\//.test(file.type || "")){ announce("That file is not an image."); return; }
+    var reader = new FileReader();
+    reader.onload = function(event){
+      var image = new Image();
+      image.onload = function(){
+        var pixels = image.naturalWidth * image.naturalHeight;
+        if (pixels > MAX_PIXELS){
+          announce("This image has " + (pixels / 1e6).toFixed(1) + " megapixels; this tool works up to 16 megapixels. Resize it first.");
+          return;
+        }
+        var canvas = document.createElement("canvas");
+        canvas.width = image.naturalWidth;
+        canvas.height = image.naturalHeight;
+        canvas.getContext("2d").drawImage(image, 0, 0);
+        loadSource(canvas, file.name || "image");
+      };
+      image.onerror = function(){ announce("That image could not be read. Try a PNG, JPEG, WebP or GIF file."); };
+      image.src = event.target.result;
+    };
+    reader.onerror = function(){ announce("That file could not be read."); };
+    reader.readAsDataURL(file);
+  }
+
+  function exampleSource(){
+    var canvas = document.createElement("canvas");
+    canvas.width = 960; canvas.height = 600;
+    var g = canvas.getContext("2d");
+    var back = g.createLinearGradient(0, 0, 0, 600);
+    back.addColorStop(0, "#12b34a");
+    back.addColorStop(1, "#049a3c");
+    g.fillStyle = back;
+    g.fillRect(0, 0, 960, 600);
+    g.fillStyle = "rgba(255,255,255,.10)";
+    g.beginPath(); g.arc(760, 130, 96, 0, Math.PI * 2); g.fill();
+    g.fillStyle = "#7d8a52";
+    g.beginPath(); g.arc(430, 300, 176, 0, Math.PI * 2); g.fill();
+    g.fillStyle = "#f2e7d2";
+    g.beginPath(); g.arc(430, 300, 168, 0, Math.PI * 2); g.fill();
+    g.fillStyle = "#2f6f7d";
+    g.beginPath();
+    g.moveTo(180, 580); g.quadraticCurveTo(220, 430, 430, 430);
+    g.quadraticCurveTo(640, 430, 680, 580); g.closePath(); g.fill();
+    g.fillStyle = "#1f4f59";
+    g.fillRect(180, 560, 500, 40);
+    g.fillStyle = "rgba(0,0,0,.18)";
+    g.beginPath(); g.ellipse(430, 574, 250, 22, 0, 0, Math.PI * 2); g.fill();
+    return canvas;
+  }
+
+  function sampleKey(event){
+    if (!state.loaded || !sourcePixels) return;
+    var box = stage.getBoundingClientRect();
+    var x = Math.floor((event.clientX - box.left) * (state.width / (box.width || 1)));
+    var y = Math.floor((event.clientY - box.top) * (state.height / (box.height || 1)));
+    x = Math.max(0, Math.min(state.width - 1, x));
+    y = Math.max(0, Math.min(state.height - 1, y));
+    var offset = (y * state.width + x) * 4;
+    var data = sourcePixels.data;
+    state.key = ChromaKeyCore.toHex({r: data[offset], g: data[offset + 1], b: data[offset + 2]});
+    els.key.value = state.key;
+    var stats = process();
+    announce("Key colour sampled: " + state.key + " at (" + x + ", " + y + ")." + (stats ? " " + summary(stats) : ""));
+  }
+
+  els.pick.addEventListener("click", function(){ els.file.click(); });
+  els.file.addEventListener("change", function(event){
+    loadFile(event.target.files && event.target.files[0]);
+    els.file.value = "";
+  });
+  els.example.addEventListener("click", function(){ loadSource(exampleSource(), "example image"); });
+  els.key.addEventListener("change", function(){
+    var color = ChromaKeyCore.hex(els.key.value);
+    if (!color){ announce("Key colour must be a six-digit hex value such as #00b140."); return; }
+    state.key = ChromaKeyCore.toHex(color);
+    var stats = process();
+    announce("Key colour set to " + state.key + "." + (stats ? " " + summary(stats) : ""));
+  });
+  [els.tolerance, els.softness, els.spill].forEach(function(input){
+    input.addEventListener("change", function(){
+      var options;
+      try { options = settings(); }
+      catch (error){ announce(error.message); return; }
+      state.tolerance = options.tolerance;
+      state.softness = options.softness;
+      state.spill = options.spill;
+      var stats = process();
+      announce("Tolerance " + state.tolerance + ", softness " + state.softness + ", spill " +
+        state.spill + "%." + (stats ? " " + summary(stats) : ""));
+    });
+  });
+  els.matte.addEventListener("change", function(){
+    state.matte = els.matte.checked;
+    render();
+    announce(state.matte ? "Showing the alpha matte." : "Showing the keyed image over a checkerboard.");
+  });
+  els.reset.addEventListener("click", function(){
+    els.key.value = DEFAULTS.key;
+    els.tolerance.value = String(DEFAULTS.tolerance);
+    els.softness.value = String(DEFAULTS.softness);
+    els.spill.value = String(DEFAULTS.spill);
+    state.key = DEFAULTS.key;
+    state.tolerance = DEFAULTS.tolerance;
+    state.softness = DEFAULTS.softness;
+    state.spill = DEFAULTS.spill;
+    if (state.loaded) process(); else syncControls();
+    announce("Settings reset to the default green screen.");
+  });
+  els.download.addEventListener("click", function(){
+    if (!state.loaded || !outPixels) return;
+    outCanvas.width = state.width;
+    outCanvas.height = state.height;
+    outContext.putImageData(outPixels, 0, 0);
+    var base = (state.name || "image").replace(/\.[^.]+$/, "").replace(/\s+/g, "-");
+    var name = (base || "image") + "-keyed.png";
+    outCanvas.toBlob(function(blob){
+      if (!blob){ announce("The PNG could not be created in this browser."); return; }
+      var link = document.createElement("a");
+      link.href = URL.createObjectURL(blob);
+      link.download = name;
+      link.click();
+      setTimeout(function(){ URL.revokeObjectURL(link.href); }, 1000);
+      announce("Exported " + name + " with a transparent background.");
+    }, "image/png");
+  });
+  stage.addEventListener("click", sampleKey);
+  ["dragover", "drop"].forEach(function(type){
+    stage.addEventListener(type, function(event){
+      event.preventDefault();
+      if (type === "drop" && event.dataTransfer && event.dataTransfer.files && event.dataTransfer.files[0]){
+        loadFile(event.dataTransfer.files[0]);
+      }
+    });
+  });
+
+  drawPlaceholder();
+  syncControls();
+})();
+</script>
+</body>
+</html>

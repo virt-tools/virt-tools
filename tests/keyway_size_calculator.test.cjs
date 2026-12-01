@@ -162,8 +162,8 @@ assert.equal(C.MIN_DIAMETER, 6);
 assert.equal(C.MAX_DIAMETER, 500);
 
 // ---- Catalog record: counts, cases and metadata.
-assert.equal(catalog.tools.length, 2627, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2366, 'public tools');
+assert.equal(catalog.tools.length, 2628, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2367, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Mechanical & Structural Engineering').length, 62,
   'Mechanical & Structural Engineering count');
 assert.equal(record.category, 'Mechanical & Structural Engineering');

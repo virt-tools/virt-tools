@@ -261,8 +261,8 @@ assert.equal(new Set(record.tags).size, record.tags.length, 'tags are internally
 for (const tag of ['audio', 'dynamics', 'compressor', 'gain-reduction', 'threshold', 'ratio', 'knee', 'mixing', 'gain-staging']) {
   assert.ok(record.tags.includes(tag), 'new tag present: ' + tag);
 }
-assert.equal(catalog.tools.length, 2627, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2366, 'public tools');
+assert.equal(catalog.tools.length, 2628, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2367, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Audio').length, 62, 'audio records');
 
 // ---- Page contract: shared assets, labelled controls, no storage or network.
