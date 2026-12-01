@@ -632,6 +632,7 @@ node tests/figured_bass_realizer.test.cjs
 node tests/helmert_datum_transformation.test.cjs
 node tests/chicken_coop_space_calculator.test.cjs
 node tests/water_mixing_temperature_calculator.test.cjs
+node tests/rusle_soil_loss_estimator.test.cjs
 
 python3 -m unittest discover -s tests -p 'test_*.py'
 
