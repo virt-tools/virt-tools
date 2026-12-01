@@ -1,0 +1,527 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<script src="/assets/theme-init.js"></script>
+<title>Rack Elevation Planner &mdash; Virtual Tools</title>
+<meta name="description" content="Lay devices out in a 19-inch rack from their U heights: see which U each one occupies, find overlaps and the free blocks left, and read the elevation from the top down.">
+<link rel="stylesheet" href="/assets/style.css">
+<style>
+.field{margin:0 0 14px}
+.field label{display:block;font-size:13px;color:var(--text-dim,#9aa3b2);margin:0 0 6px}
+.field .hint{margin:6px 0 0}
+input[type="text"],textarea{box-sizing:border-box;width:100%;min-height:44px;padding:10px 12px;border-radius:8px;border:1px solid var(--border,#2a2f3a);background:var(--bg-elev,#171a21);color:var(--text,#e6e6e6);font-family:ui-monospace,monospace;font-size:15px;line-height:1.45}
+textarea{min-height:130px;resize:vertical;overflow-wrap:anywhere;white-space:pre-wrap}
+input[type="text"]:focus-visible,textarea:focus-visible{outline:2px solid var(--accent,#6ea8fe);outline-offset:1px}
+.hint{font-size:12px;color:var(--text-dim,#9aa3b2);margin:6px 0 0;line-height:1.45}
+.rack-row{display:grid;gap:14px;grid-template-columns:minmax(0,180px) minmax(0,1fr);align-items:start}
+.actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:16px 0 0}
+.actions button{font:inherit;font-weight:600;padding:10px 22px;border-radius:8px;border:1px solid var(--accent,#6ea8fe);background:var(--accent,#6ea8fe);color:var(--on-accent,#fff);cursor:pointer;min-height:44px}
+.actions button:hover{filter:brightness(1.08)}
+.actions button:focus-visible{outline:3px solid var(--accent,#6ea8fe);outline-offset:2px}
+.actions button.ghost{background:transparent;color:var(--accent,#6ea8fe)}
+.err{color:var(--bad,#f87171);font-size:13px;margin:12px 0 0;min-height:1.2em;line-height:1.5}
+.status{color:var(--good,#4ade80);font-size:13px;min-height:1.2em}
+.out{background:var(--bg-elev,#171a21);border:1px solid var(--border,#2a2f3a);border-radius:10px;padding:16px;margin:18px 0 0}
+.out[hidden]{display:none}
+.label{font-size:11px;letter-spacing:.09em;text-transform:uppercase;color:var(--text-dim,#9aa3b2);margin:0 0 8px}
+.big{font-size:clamp(1.1rem,4vw,1.4rem);font-weight:700;line-height:1.35;margin:0}
+.sub{color:var(--text-dim,#9aa3b2);font-size:13px;line-height:1.5;margin:8px 0 0}
+.facts{display:grid;gap:8px;margin:14px 0 0}
+.facts div{display:flex;justify-content:space-between;gap:12px;align-items:baseline;border-bottom:1px solid var(--border,#2a2f3a);padding:0 0 8px}
+.facts div:last-child{border-bottom:none;padding-bottom:0}
+.facts span{font-size:13px;color:var(--text-dim,#9aa3b2)}
+.facts strong{font-variant-numeric:tabular-nums;font-size:14px;text-align:right;overflow-wrap:anywhere}
+pre.elev{font-family:ui-monospace,monospace;font-size:13px;line-height:1.5;margin:16px 0 0;padding:12px;border-radius:8px;background:var(--bg,#0f1116);border:1px solid var(--border,#2a2f3a);white-space:pre;overflow-x:auto}
+pre.elev span.free{color:var(--text-dim,#9aa3b2)}
+ul.notes{margin:12px 0 0;padding:0 0 0 18px;font-size:13px;line-height:1.55;color:var(--text-dim,#9aa3b2)}
+ul.notes[hidden]{display:none}
+table{display:table;width:100%;border-collapse:collapse;font-size:13px;margin:16px 0 0}
+caption{font-size:11px;letter-spacing:.09em;text-transform:uppercase;color:var(--text-dim,#9aa3b2);text-align:left;padding:0 0 6px}
+th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--border,#2a2f3a);vertical-align:top;overflow-wrap:anywhere}
+thead th{font-size:11px;letter-spacing:.05em;text-transform:uppercase;color:var(--text-dim,#9aa3b2);font-weight:600}
+tbody th{font-weight:700}
+tr:last-child td,tr:last-child th{border-bottom:none}
+td.num,th.num{white-space:nowrap;font-variant-numeric:tabular-nums}
+.note{color:var(--text-dim,#9aa3b2);font-size:0.85rem;line-height:1.55;margin:14px 0 0}
+@media (max-width:600px){
+  .rack-row{grid-template-columns:1fr}
+  .facts div{display:block}
+  .facts strong{display:block;text-align:left;margin:2px 0 0}
+  table,thead,tbody,tr,td,th{display:block}
+  caption{display:block;width:100%}
+  thead{display:none}
+  tr{padding:8px 0;border-bottom:1px solid var(--border,#2a2f3a)}
+  td,th{border-bottom:none;padding:2px 0;text-align:left}
+  td[data-label]::before,th[data-label]::before{content:attr(data-label) ": ";margin-right:.4em;color:var(--text-dim,#9aa3b2)}
+  td.num,th.num{white-space:normal}
+}
+</style>
+</head>
+<body>
+<div id="site-header"></div>
+<main>
+<div class="tool-header">
+<h1>Rack Elevation Planner</h1>
+<p>Give each device its U height and see where it lands in the rack &mdash; and what is left over.</p>
+</div>
+<div class="panel">
+<form id="plan-form" novalidate>
+<div class="rack-row">
+  <div class="field">
+    <label for="rack-u">Rack height (U)</label>
+    <input type="text" id="rack-u" inputmode="numeric" spellcheck="false" autocapitalize="off" autocomplete="off" aria-describedby="rack-hint">
+    <p class="hint" id="rack-hint">42U is the common full-height rack; 1 to 60 is accepted.</p>
+  </div>
+  <div class="field">
+    <label for="devices">Devices, one per line</label>
+    <textarea id="devices" rows="6" spellcheck="false" autocapitalize="off" autocomplete="off" aria-describedby="devices-hint"></textarea>
+    <p class="hint" id="devices-hint">Write <code>name | U height | start U</code>. The start is optional: without it the device goes into the highest free block. Lines starting with # are ignored.</p>
+  </div>
+</div>
+<p class="err" id="plan-err" role="alert" aria-live="polite"></p>
+<div class="actions">
+<button type="submit" id="plan-run">Plan the rack</button>
+<button type="button" class="ghost" id="plan-copy">Copy elevation</button>
+<span class="status" id="plan-status" role="status" aria-live="polite"></span>
+</div>
+<div class="out" id="plan-out" hidden aria-live="polite" aria-atomic="true">
+<p class="label">Result</p>
+<p class="big" id="plan-headline"></p>
+<p class="sub" id="plan-sub"></p>
+<div class="facts" id="plan-facts"></div>
+<pre class="elev" id="plan-elevation"></pre>
+<ul class="notes" id="plan-notes" hidden></ul>
+<table>
+<caption>Device placement</caption>
+<thead><tr><th scope="col">Device</th><th scope="col" class="num">Height</th><th scope="col" class="num">Span</th><th scope="col">Status</th></tr></thead>
+<tbody id="plan-rows"></tbody>
+</table>
+</div>
+</form>
+<p class="note" id="method">Rack units are numbered from the bottom: U1 is the lowest unit and the top of a 42U rack is U42. One U is 44.45&nbsp;mm, the EIA-310 panel pitch. A line is <code>name | U height | start U</code>; the start is the lowest U the device occupies, its footprint is the height, and a device without a start takes the highest free block that still fits. Devices are placed in the order they are listed, so an explicit position written after an automatic one may already be taken; that device is reported as not placed rather than moved. Overlaps, an explicit position past the top and a height with no free block left are all reported, never silently adjusted. The plan covers positions only: rail depth, mounting-hole alignment, weight, airflow and power are not modelled, and a device whose height is measured in half units cannot be placed here. Everything runs in your browser; nothing is sent or stored.</p>
+</div>
+</main>
+<script src="/assets/app.js"></script>
+<script>
+/* rack-elevation-core:start */
+var RackElevationCore = (function(){
+  "use strict";
+  var MM_PER_U = 44.45;
+  var MAX_U = 60;
+  var MAX_DEVICES = 60;
+  var MAX_NAME = 32;
+  var MESSAGES = {
+    badRack: "The rack height must be a whole number from 1 to 60.",
+    empty: "Enter at least one device, one per line.",
+    tooMany: "That is {n} devices; this planner takes at most 60.",
+    shape: "Line {n} needs a name and a U height, separated by | or a comma.",
+    longName: "Line {n}: the device name is longer than 32 characters.",
+    badHeight: "Line {n}: the U height must be a whole number from 1 to 60.",
+    tallHeight: "Line {n}: a {h}U device is taller than the {rack}U rack.",
+    badStart: "Line {n}: the start U must be a whole number from 1 to 60.",
+    highStart: "Line {n}: the start U cannot be above the top of the {rack}U rack."
+  };
+  var WARNINGS = {
+    duplicate: "Two devices are named {name}; the elevation shows both, so rename one."
+  };
+
+  function fail(message){ throw new Error(message); }
+
+  function whole(raw){
+    var text = raw === undefined || raw === null ? "" : String(raw).trim();
+    if (!/^\d+$/.test(text)) return null;
+    return Number(text);
+  }
+
+  function parseRack(raw){
+    var value = whole(raw === undefined || raw === null ? "42" : raw);
+    if (value === null || value < 1 || value > MAX_U) fail(MESSAGES.badRack);
+    return value;
+  }
+
+  function splitLine(line){
+    var parts = line.split("|");
+    if (parts.length === 1) parts = line.split(",");
+    var out = [];
+    for (var index = 0; index < parts.length; index += 1) out.push(parts[index].trim());
+    return out;
+  }
+
+  function parseHeight(text){
+    var value = whole(String(text).replace(/u$/i, "").trim());
+    return value;
+  }
+
+  function parseDevices(raw, rackU){
+    var text = raw === undefined || raw === null ? "" : String(raw).replace(/\r\n?/g, "\n");
+    var lines = text.split("\n");
+    var devices = [];
+    for (var index = 0; index < lines.length; index += 1){
+      var line = lines[index].trim();
+      if (line === "" || line.charAt(0) === "#") continue;
+      var where = String(index + 1);
+      var parts = splitLine(line);
+      if (parts.length < 2 || parts[0] === "") fail(MESSAGES.shape.replace("{n}", where));
+      var name = parts[0];
+      if (name.length > MAX_NAME) fail(MESSAGES.longName.replace("{n}", where));
+      var height = parseHeight(parts[1]);
+      if (height === null || height < 1) fail(MESSAGES.badHeight.replace("{n}", where));
+      if (height > rackU) fail(MESSAGES.tallHeight.replace("{n}", where).replace("{h}", String(height)).replace("{rack}", String(rackU)));
+      var start = null;
+      if (parts.length > 2 && parts[2] !== ""){
+        start = whole(parts[2]);
+        if (start === null || start < 1) fail(MESSAGES.badStart.replace("{n}", where));
+        if (start > rackU) fail(MESSAGES.highStart.replace("{n}", where).replace("{rack}", String(rackU)));
+      }
+      devices.push({ name: name, height: height, start: start });
+    }
+    if (!devices.length) fail(MESSAGES.empty);
+    if (devices.length > MAX_DEVICES) fail(MESSAGES.tooMany.replace("{n}", String(devices.length)));
+    return devices;
+  }
+
+  function freeRuns(rackU, occupied){
+    var runs = [];
+    var runTop = null;
+    for (var unit = rackU; unit >= 1; unit -= 1){
+      var busy = false;
+      for (var index = 0; index < occupied.length; index += 1){
+        if (unit >= occupied[index].bottom && unit <= occupied[index].top){ busy = true; break; }
+      }
+      if (!busy){
+        if (runTop === null) runTop = unit;
+      } else if (runTop !== null){
+        runs.push({ top: runTop, bottom: unit + 1, size: runTop - unit });
+        runTop = null;
+      }
+    }
+    if (runTop !== null) runs.push({ top: runTop, bottom: 1, size: runTop });
+    return runs;
+  }
+
+  function plan(input){
+    var data = input || {};
+    var rackU = parseRack(data.rackU);
+    var devices = parseDevices(data.devices, rackU);
+    var occupied = [];
+    var placed = [];
+    var seen = {};
+    var warnings = [];
+    var duplicates = {};
+    for (var index = 0; index < devices.length; index += 1){
+      var device = devices[index];
+      var folded = device.name.toLowerCase();
+      if (seen[folded]) duplicates[device.name] = true;
+      seen[folded] = true;
+      var top = null;
+      var bottom = null;
+      var status = "placed";
+      var conflict = null;
+      if (device.start !== null){
+        bottom = device.start;
+        top = bottom + device.height - 1;
+        if (top > rackU){
+          status = "outside";
+          top = null;
+          bottom = null;
+        }
+      } else {
+        var runs = freeRuns(rackU, occupied);
+        var chosen = null;
+        for (var run = 0; run < runs.length; run += 1){
+          if (runs[run].size >= device.height){ chosen = runs[run]; break; }
+        }
+        if (chosen === null) status = "nofit";
+        else {
+          top = chosen.top;
+          bottom = top - device.height + 1;
+        }
+      }
+      if (status === "placed"){
+        for (var other = 0; other < occupied.length; other += 1){
+          var block = occupied[other];
+          if (!(top < block.bottom || bottom > block.top)){
+            status = "overlap";
+            conflict = block.name;
+            break;
+          }
+        }
+      }
+      if (status === "placed"){
+        occupied.push({ name: device.name, top: top, bottom: bottom });
+      }
+      placed.push({
+        name: device.name,
+        height: device.height,
+        start: device.start,
+        top: top,
+        bottom: bottom,
+        status: status,
+        conflict: conflict
+      });
+    }
+    for (var name in duplicates){
+      if (Object.prototype.hasOwnProperty.call(duplicates, name)){
+        warnings.push(WARNINGS.duplicate.replace("{name}", name));
+      }
+    }
+    var usedU = 0;
+    for (var item = 0; item < occupied.length; item += 1) usedU += occupied[item].top - occupied[item].bottom + 1;
+    var free = freeRuns(rackU, occupied);
+    var freeU = rackU - usedU;
+    var largestFree = 0;
+    for (var spare = 0; spare < free.length; spare += 1){
+      if (free[spare].size > largestFree) largestFree = free[spare].size;
+    }
+    var blocks = [];
+    for (var deviceIndex = 0; deviceIndex < occupied.length; deviceIndex += 1){
+      var spot = occupied[deviceIndex];
+      blocks.push({ kind: "device", top: spot.top, bottom: spot.bottom, name: spot.name });
+    }
+    for (var spareIndex = 0; spareIndex < free.length; spareIndex += 1){
+      blocks.push({ kind: "free", top: free[spareIndex].top, bottom: free[spareIndex].bottom, name: "" });
+    }
+    blocks.sort(function(left, right){ return right.top - left.top; });
+    var rows = [];
+    var lines = [];
+    for (var blockIndex = 0; blockIndex < blocks.length; blockIndex += 1){
+      var blockItem = blocks[blockIndex];
+      var span = blockItem.top === blockItem.bottom
+        ? "U" + blockItem.top
+        : "U" + blockItem.top + "\u2013" + "U" + blockItem.bottom;
+      var text = blockItem.kind === "free" ? "free" : blockItem.name;
+      rows.push({ kind: blockItem.kind, top: blockItem.top, bottom: blockItem.bottom, size: blockItem.top - blockItem.bottom + 1, label: span, text: text });
+      lines.push(pad(span, 11) + (blockItem.kind === "free" ? "free (" + (blockItem.top - blockItem.bottom + 1) + "U)" : text));
+    }
+    var placedCount = occupied.length;
+    return {
+      rackU: rackU,
+      rackMm: Math.round(rackU * MM_PER_U * 10) / 10,
+      deviceCount: devices.length,
+      placedCount: placedCount,
+      unplacedCount: devices.length - placedCount,
+      usedU: usedU,
+      freeU: freeU,
+      largestFree: largestFree,
+      blocks: rows,
+      devices: placed,
+      elevation: lines.join("\n"),
+      warnings: warnings,
+      headline: usedU + " of " + rackU + "U used",
+      subline: placedCount + " of " + devices.length + (devices.length === 1 ? " device placed" : " devices placed")
+        + (devices.length - placedCount > 0 ? ", " + (devices.length - placedCount) + " not placed" : "")
+        + ", " + freeU + "U free"
+    };
+  }
+
+  function pad(text, width){
+    while (text.length < width) text += " ";
+    return text;
+  }
+
+  function solve(input){
+    return plan(input);
+  }
+
+  return {
+    MESSAGES: MESSAGES,
+    WARNINGS: WARNINGS,
+    MM_PER_U: MM_PER_U,
+    MAX_U: MAX_U,
+    MAX_DEVICES: MAX_DEVICES,
+    MAX_NAME: MAX_NAME,
+    plan: plan,
+    pad: pad,
+    solve: solve
+  };
+})();
+/* rack-elevation-core:end */
+(function(){
+  "use strict";
+  var C = RackElevationCore;
+  var els = {
+    form: document.getElementById("plan-form"),
+    rackU: document.getElementById("rack-u"),
+    devices: document.getElementById("devices"),
+    err: document.getElementById("plan-err"),
+    run: document.getElementById("plan-run"),
+    copy: document.getElementById("plan-copy"),
+    status: document.getElementById("plan-status"),
+    out: document.getElementById("plan-out"),
+    headline: document.getElementById("plan-headline"),
+    sub: document.getElementById("plan-sub"),
+    facts: document.getElementById("plan-facts"),
+    elevation: document.getElementById("plan-elevation"),
+    notes: document.getElementById("plan-notes"),
+    rows: document.getElementById("plan-rows")
+  };
+  var EXAMPLE = {
+    rackU: "42",
+    devices: [
+      "patch-panel | 1 | 41",
+      "core-switch | 1 | 42",
+      "app-01 | 2 | 39",
+      "app-02 | 2 | 37",
+      "storage | 4 | 1"
+    ].join("\n")
+  };
+  var state = { result: null };
+
+  function clear(node){
+    while (node.firstChild) node.removeChild(node.firstChild);
+  }
+
+  function fact(label, value){
+    var row = document.createElement("div");
+    var key = document.createElement("span");
+    key.textContent = label;
+    var strong = document.createElement("strong");
+    strong.textContent = value;
+    row.appendChild(key);
+    row.appendChild(strong);
+    els.facts.appendChild(row);
+  }
+
+  function formatMm(value){
+    var parts = String(value).split(".");
+    var whole = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+    return parts.length > 1 ? whole + "." + parts[1] : whole;
+  }
+
+  function statusText(device){
+    if (device.status === "placed") return "placed";
+    if (device.status === "overlap") return "overlaps " + device.conflict;
+    if (device.status === "outside") return "above the rack";
+    return "no space";
+  }
+
+  function spanText(device){
+    if (device.top === null) return "\u2014";
+    return device.top === device.bottom ? "U" + device.top : "U" + device.top + "\u2013U" + device.bottom;
+  }
+
+  function render(result){
+    els.headline.textContent = result.headline;
+    els.sub.textContent = result.subline;
+    clear(els.facts);
+    fact("Rack height", result.rackU + "U \u00b7 " + formatMm(result.rackMm) + " mm");
+    fact("Devices", String(result.deviceCount));
+    fact("Placed", String(result.placedCount));
+    fact("Used", result.usedU + "U");
+    fact("Free", result.freeU + "U");
+    fact("Largest free block", result.largestFree + "U");
+    els.elevation.textContent = "";
+    for (var index = 0; index < result.blocks.length; index += 1){
+      var block = result.blocks[index];
+      if (block.kind === "free"){
+        var spare = document.createElement("span");
+        spare.className = "free";
+        spare.textContent = C.pad(block.label, 11) + "free (" + block.size + "U)\n";
+        els.elevation.appendChild(spare);
+      } else {
+        els.elevation.appendChild(document.createTextNode(C.pad(block.label, 11) + block.text + "\n"));
+      }
+    }
+    clear(els.rows);
+    for (var deviceIndex = 0; deviceIndex < result.devices.length; deviceIndex += 1){
+      var device = result.devices[deviceIndex];
+      var line = document.createElement("tr");
+      var name = document.createElement("th");
+      name.setAttribute("scope", "row");
+      name.setAttribute("data-label", "Device");
+      name.textContent = device.name;
+      line.appendChild(name);
+      var height = document.createElement("td");
+      height.className = "num";
+      height.setAttribute("data-label", "Height");
+      height.textContent = device.height + "U";
+      line.appendChild(height);
+      var span = document.createElement("td");
+      span.className = "num";
+      span.setAttribute("data-label", "Span");
+      span.textContent = spanText(device);
+      line.appendChild(span);
+      var status = document.createElement("td");
+      status.setAttribute("data-label", "Status");
+      status.textContent = statusText(device);
+      line.appendChild(status);
+      els.rows.appendChild(line);
+    }
+    clear(els.notes);
+    if (result.warnings.length){
+      for (var warning = 0; warning < result.warnings.length; warning += 1){
+        var item = document.createElement("li");
+        item.textContent = result.warnings[warning];
+        els.notes.appendChild(item);
+      }
+      els.notes.hidden = false;
+    } else {
+      els.notes.hidden = true;
+    }
+    els.out.hidden = false;
+  }
+
+  function run(){
+    var result;
+    try {
+      result = C.plan({ rackU: els.rackU.value, devices: els.devices.value });
+    } catch (error){
+      state.result = null;
+      els.err.textContent = error.message;
+      els.out.hidden = true;
+      els.status.textContent = "";
+      return;
+    }
+    state.result = result;
+    els.err.textContent = "";
+    els.status.textContent = "";
+    render(result);
+  }
+
+  function copyElevation(){
+    if (!state.result){
+      els.status.textContent = "Plan the rack first.";
+      return;
+    }
+    var text = state.result.elevation;
+    if (!navigator.clipboard || typeof navigator.clipboard.writeText !== "function"){
+      els.status.textContent = "Copy is not available; select the elevation instead.";
+      return;
+    }
+    navigator.clipboard.writeText(text).then(function(){
+      els.status.textContent = "Copied.";
+    }, function(){
+      els.status.textContent = "Copy was refused; select the elevation instead.";
+    });
+  }
+
+  els.form.addEventListener("submit", function(event){
+    event.preventDefault();
+    run();
+  });
+  els.copy.addEventListener("click", copyElevation);
+  els.devices.addEventListener("input", function(){
+    els.err.textContent = "";
+    els.status.textContent = "";
+  });
+  els.rackU.addEventListener("input", function(){
+    els.err.textContent = "";
+    els.status.textContent = "";
+  });
+  els.devices.addEventListener("keydown", function(event){
+    if ((event.ctrlKey || event.metaKey) && event.key === "Enter"){
+      event.preventDefault();
+      run();
+    }
+  });
+
+  els.rackU.value = EXAMPLE.rackU;
+  els.devices.value = EXAMPLE.devices;
+  els.devices.scrollTop = 0;
+  run();
+})();
+</script>
+</body>
+</html>
