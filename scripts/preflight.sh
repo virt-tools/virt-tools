@@ -621,6 +621,7 @@ node tests/gradation_coefficients_calculator.test.cjs
 node tests/s_parameter_converter.test.cjs
 node tests/metal_hardness_converter.test.cjs
 node tests/salt_conversion_calculator.test.cjs
+node tests/sail_area_displacement_ratio.test.cjs
 
 python3 -m unittest discover -s tests -p 'test_*.py'
 
