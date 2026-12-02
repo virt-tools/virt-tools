@@ -649,6 +649,7 @@ node tests/jwe_token_inspector.test.cjs
 node tests/json5_jsonc_converter.test.cjs
 node tests/color_difference_calculator.test.cjs
 node tests/catch_can_irrigation_audit.test.cjs
+node tests/diffraction_limit_aperture.test.cjs
 
 python3 -m unittest discover -s tests -p 'test_*.py'
 
