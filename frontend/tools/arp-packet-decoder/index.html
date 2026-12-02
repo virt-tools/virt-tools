@@ -1,0 +1,446 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<script src="/assets/theme-init.js"></script>
+<title>ARP Packet Decoder &mdash; Virtual Tools</title>
+<meta name="description" content="Decode an ARP packet or the Ethernet frame that carries one: header hardware and protocol types, opcode, sender and target MAC and IPv4 addresses, plus request, reply, probe and gratuitous-ARP classification. Runs in your browser.">
+<link rel="stylesheet" href="/assets/style.css">
+<style>
+.arp-shell{max-width:960px;margin:0 auto}
+.lead,.hint{color:var(--text-dim,#9aa3b2)}
+.panel,.result{background:var(--bg-elev,#171a21);border:1px solid var(--border,#2a2f3a);border-radius:10px;padding:16px;margin:16px 0}
+h2{font-size:1.02rem;margin:0 0 6px}
+.field{display:flex;flex-direction:column;gap:5px;margin-top:10px;min-width:0}
+.field label{font-size:12px;letter-spacing:.05em;text-transform:uppercase;color:var(--text-dim,#9aa3b2)}
+textarea{box-sizing:border-box;width:100%;min-height:11rem;background:var(--bg,#0d1117);color:var(--text,#e6e6e6);
+  border:1px solid var(--border,#2a2f3a);border-radius:8px;padding:9px 10px;font:inherit;
+  font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:.88rem;line-height:1.55;resize:vertical}
+textarea:focus-visible,input:focus-visible{outline:2px solid var(--accent,#6ea8fe);outline-offset:1px}
+.hint{font-size:12px;margin:0;line-height:1.5}
+.actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}
+button{font:inherit;font-weight:600;padding:10px 18px;border-radius:8px;border:1px solid var(--accent,#6ea8fe);
+  background:var(--accent,#6ea8fe);color:#0b1017;cursor:pointer;min-height:44px}
+button.ghost{background:transparent;color:var(--accent,#6ea8fe)}
+button:hover{filter:brightness(1.08)}
+button:focus-visible{outline:3px solid var(--accent,#6ea8fe);outline-offset:2px}
+.status{min-height:1.3rem;margin:10px 0 0;font-size:14px}
+.error{color:var(--bad,#f87171);font-size:13px;line-height:1.5;margin:10px 0 0}
+#error[hidden]{display:none}
+.verdict{font-size:1.2rem;font-weight:700;margin:2px 0 4px;overflow-wrap:anywhere}
+.badge{display:inline-block;font:700 11px/1 ui-monospace,monospace;letter-spacing:.06em;text-transform:uppercase;
+  padding:5px 8px;border-radius:6px;border:1px solid var(--border,#2a2f3a);color:var(--text-dim,#9aa3b2);margin-left:8px;vertical-align:.12em}
+.verdict .badge{display:block;width:max-content;margin:8px 0 0}
+.table-wrap{overflow-x:auto;margin-top:14px}
+table{border-collapse:collapse;width:100%;font-size:.92rem}
+th,td{text-align:left;padding:.45rem .5rem;border-bottom:1px solid var(--border,#2a2f3a);vertical-align:top}
+th{font-size:12px;color:var(--text-dim,#9aa3b2);font-weight:600;white-space:nowrap}
+tbody tr:last-child td{border-bottom:0}
+td code{font-size:.92em;overflow-wrap:anywhere}
+ul{margin:.5rem 0 0;padding-left:1.15rem}
+li{margin:.25rem 0;line-height:1.5}
+#warnings:empty,#notes:empty{display:none}
+h3{font-size:.95rem;margin:18px 0 4px}
+@media(max-width:720px){
+  .actions>*{flex:1 1 10rem}
+  .panel,.result{padding:12px}
+  table{font-size:.85rem}
+  th,td{padding:.4rem .3rem}
+  th{white-space:normal}
+  textarea{min-height:9rem}
+}
+</style></head>
+<body>
+<div id="site-header"></div>
+<main class="tool-container"><div class="arp-shell">
+<h1>ARP Packet Decoder</h1>
+<p class="lead">Paste the hex bytes of an ARP packet, or of a whole Ethernet frame that carries one, and the page decodes the header and both address pairs. It also says what the packet is doing: a request or a reply, an address probe, or a gratuitous announcement. Everything runs in your browser.</p>
+
+<form id="arp-form" novalidate>
+<section class="panel" aria-labelledby="input-title">
+<h2 id="input-title">Packet bytes</h2>
+<div class="field">
+<label for="bytes">Hex dump</label>
+<textarea id="bytes" spellcheck="false" autocomplete="off" aria-describedby="bytes-hint"></textarea>
+<p class="hint" id="bytes-hint">Spaces, colons and Wireshark offsets are fine. A 14-byte Ethernet header (or an 18-byte 802.1Q tag) is detected and removed when the EtherType is 0x0806; otherwise the bytes are read as a bare ARP payload.</p>
+</div>
+<div class="actions">
+<button type="submit" id="decode">Decode packet</button>
+<button type="button" class="ghost" id="example">Load example</button>
+<button type="button" class="ghost" id="clear">Clear</button>
+</div>
+<p id="status" class="status" role="status" aria-live="polite">&nbsp;</p>
+<p id="error" class="error" role="alert" hidden></p>
+</section>
+</form>
+
+<section class="result" aria-labelledby="result-title">
+<h2 id="result-title">Decoded packet</h2>
+<p id="verdict" class="verdict">&nbsp;</p>
+<p id="summary" class="hint" style="margin:0">&nbsp;</p>
+<ul id="warnings"></ul>
+<div class="table-wrap" id="field-wrap" hidden>
+<table>
+<thead><tr><th scope="col">Field</th><th scope="col">Value</th><th scope="col">Offset</th></tr></thead>
+<tbody id="field-rows"></tbody>
+</table>
+</div>
+<ul id="notes"></ul>
+<h3>How the header is laid out</h3>
+<ul class="explain">
+<li>The fixed header is 8 bytes: hardware type and protocol type (2 bytes each), the hardware and protocol address lengths (1 byte each), then the opcode (2 bytes), all big-endian.</li>
+<li>Each address pair follows at its declared length: sender hardware, sender protocol, target hardware, target protocol. Ethernet hardware addresses are 6 bytes and IPv4 protocol addresses are 4, giving the familiar 28-byte ARP packet.</li>
+<li>Opcode 1 is a request and opcode 2 is a reply; the other opcode numbers belong to RARP, DRARP, InARP and the MARS registries and are named from the IANA table.</li>
+<li>A request normally leaves the target hardware address empty or set to the broadcast address, because that value is what the request is trying to learn.</li>
+<li>An ARP Probe is a request whose sender protocol address is all zeros; it asks whether an address is already in use without polluting anyone&rsquo;s cache. An announcement repeats the same protocol address as sender and target.</li>
+<li>Trailing bytes after the declared addresses are reported as padding: Ethernet pads a short frame to 60 bytes, and the extra bytes are not part of the ARP packet.</li>
+</ul>
+<h3>What this does not do</h3>
+<ul class="limits">
+<li>It decodes one packet at a time and does not reassemble captures or read pcap files.</li>
+<li>Only the ARP layout is parsed. IPv4 addresses are printed in dotted quad; other protocol address lengths are shown as bytes rather than guessed.</li>
+<li>It does not judge whether an address is legitimate or whether a reply is trustworthy; it only reports what the bytes say.</li>
+<li>Nothing is uploaded, stored or sent anywhere, and no account is needed.</li>
+</ul>
+</section>
+</div></main>
+<script src="/assets/app.js"></script>
+<script>
+/* arp-core:start */
+const ArpPacketCore=(()=>{'use strict';
+const MAX_BYTES=2048;
+const MAX_TEXT=20000;
+const OPCODES={0:'Reserved',1:'REQUEST',2:'REPLY',3:'request Reverse',4:'reply Reverse',
+  5:'DRARP-Request',6:'DRARP-Reply',7:'DRARP-Error',8:'InARP-Request',9:'InARP-Reply',10:'ARP-NAK',
+  11:'MARS-Request',12:'MARS-Multi',13:'MARS-MServ',14:'MARS-Join',15:'MARS-Leave',16:'MARS-NAK',
+  17:'MARS-Unserv',18:'MARS-SJoin',19:'MARS-SLeave',20:'MARS-Grouplist-Request',
+  21:'MARS-Grouplist-Reply',22:'MARS-Redirect-Map',23:'MAPOS-UNARP',24:'OP_EXP1',25:'OP_EXP2',65535:'Reserved'};
+const HARDWARE_TYPES={0:'Reserved',1:'Ethernet (10Mb)',2:'Experimental Ethernet (3Mb)',3:'Amateur Radio AX.25',
+  4:'Proteon ProNET Token Ring',5:'Chaos'};
+const DEFAULTS={
+  bytes:'0000  ff ff ff ff ff ff aa bb cc dd ee ff 08 06 00 01\n'
+    +'0010  08 00 06 04 00 01 aa bb cc dd ee ff c0 a8 01 32\n'
+    +'0020  00 00 00 00 00 00 c0 a8 01 01'
+};
+
+function hex2(value){return (value<16?'0':'')+value.toString(16);}
+function clip(text){return text.length>60?text.slice(0,60)+'...':text;}
+function bytesText(list){return list.map(function(value){return hex2(value);}).join(' ');}
+function formatMac(list){return list.map(hex2).join(':');}
+function allZero(list){return list.every(function(value){return value===0;});}
+function allOnes(list){return list.every(function(value){return value===0xff;});}
+function multicastMac(list){return list.length>0&&(list[0]&1)===1;}
+function formatIPv4(list){return list[0]+'.'+list[1]+'.'+list[2]+'.'+list[3];}
+
+function formatHardware(list){
+  if(list.length===6)return formatMac(list);
+  return bytesText(list);
+}
+function formatProtocol(list,protocolType){
+  if(protocolType===0x0800&&list.length===4)return formatIPv4(list);
+  return bytesText(list);
+}
+
+/* Parse hex from plain, colon-separated, Wireshark or hexdump-style text. */
+function parseHex(raw){
+  const text=String(raw===undefined||raw===null?'':raw);
+  if(text.trim()==='')throw Error('Paste the bytes of an ARP packet or of an Ethernet frame that carries one.');
+  if(text.length>MAX_TEXT)throw Error('The input is longer than '+MAX_TEXT+' characters; this page decodes a single packet.');
+  const lines=text.replace(/\r/g,'').split('\n');
+  const bytes=[];
+  for(let index=0;index<lines.length;index+=1){
+    const where='Line '+(index+1);
+    let line=lines[index].trim();
+    if(line===''||line.charAt(0)==='#')continue;
+    const offset=/^[0-9a-fA-F]{4,10}:?[ \t]+/.exec(line);
+    if(offset)line=line.slice(offset[0].length);
+    const gutter=line.search(/[ \t]{2,}/);
+    if(gutter>=0)line=line.slice(0,gutter);
+    line=line.replace(/0x/gi,'').replace(/[\s,;:.\-]/g,'');
+    if(line==='')continue;
+    if(/[^0-9a-fA-F]/.test(line))
+      throw Error(where+' contains characters that are not hexadecimal bytes: "'+clip(lines[index].trim())+'".');
+    if(line.length%2!==0)
+      throw Error(where+' has an odd number of hex digits; each byte needs two, such as 08.');
+    for(let i=0;i<line.length;i+=2)bytes.push(parseInt(line.slice(i,i+2),16));
+  }
+  if(bytes.length===0)throw Error('No hex bytes were found in the input.');
+  if(bytes.length>MAX_BYTES)throw Error('The input is '+bytes.length+' bytes; this page decodes at most '+MAX_BYTES+'.');
+  return bytes;
+}
+
+function attempt(bytes,offset,frame){
+  const available=bytes.length-offset;
+  if(available<8)
+    return {ok:false,error:'An ARP header is 8 bytes, but only '+available+' byte(s) were found'+(frame?' after the Ethernet header':'')+'.'};
+  const hlen=bytes[offset+4];
+  const plen=bytes[offset+5];
+  if(hlen===0||plen===0)
+    return {ok:false,error:'The header declares a hardware address length of '+hlen+' and a protocol address length of '+plen+'; neither can be zero.'};
+  const need=8+2*hlen+2*plen;
+  if(available<need)
+    return {ok:false,error:'With hlen '+hlen+' and plen '+plen+' the packet needs '+need+' bytes, but only '+available+' were found'+(frame?' after the Ethernet header':'')+'.'};
+  const start=offset;
+  const packet={
+    hardwareType:(bytes[start]<<8)|bytes[start+1],
+    protocolType:(bytes[start+2]<<8)|bytes[start+3],
+    hardwareLength:hlen,
+    protocolLength:plen,
+    opcode:(bytes[start+6]<<8)|bytes[start+7],
+    senderHardware:bytes.slice(start+8,start+8+hlen),
+    senderProtocol:bytes.slice(start+8+hlen,start+8+hlen+plen),
+    targetHardware:bytes.slice(start+8+hlen+plen,start+8+2*hlen+plen),
+    targetProtocol:bytes.slice(start+8+2*hlen+plen,start+8+2*hlen+2*plen)
+  };
+  packet.hardwareTypeName=HARDWARE_TYPES[packet.hardwareType]||null;
+  packet.opcodeName=OPCODES[packet.opcode]||null;
+  packet.senderHardwareText=formatHardware(packet.senderHardware);
+  packet.targetHardwareText=formatHardware(packet.targetHardware);
+  packet.senderProtocolText=formatProtocol(packet.senderProtocol,packet.protocolType);
+  packet.targetProtocolText=formatProtocol(packet.targetProtocol,packet.protocolType);
+  packet.offset=start;
+  packet.padding=available-need;
+  return {ok:true,packet:packet,frame:frame};
+}
+
+function sameAddress(left,right){
+  if(left.length!==right.length)return false;
+  for(let i=0;i<left.length;i+=1)if(left[i]!==right[i])return false;
+  return true;
+}
+
+function isArpRequest(packet){
+  if(packet.opcode!==1&&packet.opcode!==2)return 'other';
+  if(packet.opcode===1){
+    if(allZero(packet.senderProtocol))return 'probe';
+    if(sameAddress(packet.senderProtocol,packet.targetProtocol))return 'announcement';
+    return 'request';
+  }
+  if(sameAddress(packet.senderProtocol,packet.targetProtocol))return 'gratuitous-reply';
+  return 'reply';
+}
+
+function decode(raw){
+  const bytes=parseHex(raw);
+  let framed=null;
+  if(bytes.length>=22&&bytes[12]===0x08&&bytes[13]===0x06){
+    framed={offset:14,frame:{dest:bytes.slice(0,6),src:bytes.slice(6,12),vlan:null,headerLength:14}};
+  } else if(bytes.length>=26&&bytes[12]===0x81&&bytes[13]===0x00&&
+            bytes[16]===0x08&&bytes[17]===0x06){
+    const tci=(bytes[14]<<8)|bytes[15];
+    framed={offset:18,frame:{dest:bytes.slice(0,6),src:bytes.slice(6,12),
+      vlan:{id:tci&0x0fff,pcp:tci>>13,dei:(tci>>12)&1},headerLength:18}};
+  }
+  if(framed){
+    const result=attempt(bytes,framed.offset,framed.frame);
+    if(result.ok)return analyse(result.packet,framed.frame,false);
+    /* A bare payload can also happen to carry 0x0806 at bytes 13-14. Accept
+       that reading only when it parses as a plain Ethernet/IPv4 ARP packet. */
+    const bare=attempt(bytes,0,null);
+    if(bare.ok&&bare.packet.hardwareType===1&&bare.packet.hardwareLength===6&&
+       bare.packet.protocolLength===4){
+      return analyse(bare.packet,null,true);
+    }
+    throw Error(result.error);
+  }
+  const result=attempt(bytes,0,null);
+  if(result.ok)return analyse(result.packet,null,false);
+  let message=result.error;
+  if(bytes.length>=22&&bytes[12]===0x08&&bytes[13]===0x00)
+    message+=' This looks like an Ethernet frame carrying IPv4 (EtherType 0x0800), not ARP.';
+  else if(bytes.length>=22&&bytes[12]===0x86&&bytes[13]===0xdd)
+    message+=' This looks like an Ethernet frame carrying IPv6 (EtherType 0x86dd), not ARP.';
+  else if(bytes.length>=42)
+    message+=' This looks like a full Ethernet frame whose EtherType is not 0x0806 (ARP), so its payload is not an ARP packet.';
+  throw Error(message);
+}
+
+function analyse(packet,frame,bareFallback){
+  const warnings=[];
+  const notes=[];
+  const kind=isArpRequest(packet);
+
+  if(frame){
+    let target=formatMac(frame.dest);
+    if(allOnes(frame.dest))target+=' (broadcast)';
+    else if(multicastMac(frame.dest))target+=' (multicast)';
+    notes.push('Ethernet frame: destination '+target+', source '+formatMac(frame.src)+'.');
+    if(frame.vlan)notes.push('The frame carries an 802.1Q tag, so the ARP payload starts at byte 19: VLAN id '+frame.vlan.id+', priority '+frame.vlan.pcp+', drop-eligible bit '+frame.vlan.dei+'.');
+    else notes.push('EtherType 0x0806 marks the payload as ARP, so the 14-byte Ethernet header was removed before decoding.');
+  } else {
+    notes.push(bareFallback
+      ? 'These bytes also carry 0x0806 where an Ethernet EtherType would sit, but they only parse as a bare Ethernet/IPv4 ARP payload, so that reading was used.'
+      : 'The bytes were read as a bare ARP payload, without an Ethernet header.');
+  }
+
+  const need=8+2*packet.hardwareLength+2*packet.protocolLength;
+  notes.push('The 8-byte header plus '+packet.hardwareLength+'-byte hardware and '+packet.protocolLength+'-byte protocol addresses makes a '+need+'-byte ARP packet.');
+  if(packet.padding>0)notes.push(packet.padding+' trailing byte(s) follow the declared addresses and were treated as padding; Ethernet pads short frames to 60 bytes.');
+
+  if(packet.hardwareType===1&&packet.hardwareLength!==6)
+    warnings.push('The hardware type is Ethernet but hlen is '+packet.hardwareLength+', not 6; the hardware addresses are shown as raw bytes.');
+  if(packet.protocolType===0x0800&&packet.protocolLength!==4)
+    warnings.push('The protocol type is IPv4 but plen is '+packet.protocolLength+', not 4, so the protocol addresses are shown as raw bytes.');
+  if(packet.opcodeName===null)
+    warnings.push('Opcode '+packet.opcode+' is not in the IANA operation-code table up to 25; it is unassigned or reserved.');
+  if(allZero(packet.senderHardware))
+    warnings.push('The sender hardware address is all zeros, which no station on the link owns.');
+  else if(multicastMac(packet.senderHardware))
+    warnings.push('The sender hardware address has the group bit set, so it names a multicast or broadcast address rather than one station.');
+
+  if(kind==='request'){
+    if(allZero(packet.targetHardware))notes.push('The target hardware address is empty, the usual form for a request: that value is what the sender is asking for.');
+    else if(allOnes(packet.targetHardware))notes.push('The target hardware address is the broadcast address, which RFC 826 also allows when the value is not yet known.');
+    else notes.push('The target hardware address names one station, so this request is addressed rather than left open.');
+  }
+  if(kind==='probe')notes.push('The sender protocol address is all zeros, so this is an ARP Probe as RFC 5227 section 2.1.1 defines it: the sender is checking whether the target address is already in use.');
+  if(kind==='announcement')notes.push('Sender and target protocol addresses are the same, so this is the gratuitous form of an ARP announcement, which RFC 5227 section 3 sends as a request rather than a reply.');
+  if(kind==='gratuitous-reply')notes.push('Sender and target protocol addresses are the same, the gratuitous-reply form hosts send to refresh a neighbour cache without a prior request.');
+  if(kind==='reply'){
+    if(allZero(packet.targetHardware))warnings.push('A reply should name the target hardware address; this one is all zeros.');
+    if(allZero(packet.senderProtocol))warnings.push('The reply carries an all-zero sender protocol address, so it does not say which address the hardware address belongs to.');
+  }
+  if(kind==='other'&&packet.opcode!==1&&packet.opcode!==2)
+    notes.push('Only opcodes 1 and 2 are the classic request and reply; this packet belongs to another registry entry and is decoded without interpretation.');
+
+  let verdict;
+  if(packet.opcode===1){
+    verdict='ARP request \u2014 who has '+packet.targetProtocolText+'? Tell '+packet.senderProtocolText;
+    if(kind==='probe')verdict='ARP probe \u2014 is '+packet.targetProtocolText+' already in use?';
+    else if(kind==='announcement')verdict='ARP announcement \u2014 '+packet.senderProtocolText+' is claimed at '+packet.senderHardwareText;
+  } else if(packet.opcode===2){
+    verdict='ARP reply \u2014 '+packet.senderProtocolText+' is at '+packet.senderHardwareText;
+  } else {
+    verdict='ARP opcode '+packet.opcode+(packet.opcodeName?' ('+packet.opcodeName+')':'')+' \u2014 not a request or a reply';
+  }
+
+  const KIND_LABELS={request:'request',reply:'reply',probe:'ARP probe',
+    announcement:'gratuitous request','gratuitous-reply':'gratuitous reply',other:'other opcode'};
+  return {
+    kind:kind,
+    kindLabel:KIND_LABELS[kind],
+    verdict:verdict,
+    packet:packet,
+    frame:frame,
+    notes:notes,
+    warnings:warnings,
+    payloadBytes:need
+  };
+}
+
+function fields(result){
+  const packet=result.packet;
+  const rows=[
+    ['Hardware type',packet.hardwareType+' (0x'+packet.hardwareType.toString(16).padStart(4,'0')+')'+(packet.hardwareTypeName?' \u2014 '+packet.hardwareTypeName:''),'0\u20131'],
+    ['Protocol type',('0x'+packet.protocolType.toString(16).padStart(4,'0'))+(packet.protocolType===0x0800?' \u2014 IPv4':''),'2\u20133'],
+    ['Hardware address length',String(packet.hardwareLength)+' byte(s)','4'],
+    ['Protocol address length',String(packet.protocolLength)+' byte(s)','5'],
+    ['Opcode',packet.opcode+(packet.opcodeName?' \u2014 '+packet.opcodeName:''),'6\u20137'],
+    ['Sender hardware address',packet.senderHardwareText,'8'],
+    ['Sender protocol address',packet.senderProtocolText,String(8+packet.hardwareLength)],
+    ['Target hardware address',packet.targetHardwareText,String(8+packet.hardwareLength+packet.protocolLength)],
+    ['Target protocol address',packet.targetProtocolText,String(8+2*packet.hardwareLength+packet.protocolLength)]
+  ];
+  return rows;
+}
+
+return {parseHex:parseHex,decode:decode,fields:fields,formatMac:formatMac,formatIPv4:formatIPv4,
+  isArpRequest:isArpRequest,DEFAULTS:DEFAULTS,OPCODES:OPCODES,HARDWARE_TYPES:HARDWARE_TYPES};
+})();
+/* arp-core:end */
+</script>
+<script>
+(function(){
+  'use strict';
+  var core=ArpPacketCore;
+  var form=document.getElementById('arp-form');
+  var input=document.getElementById('bytes');
+  var statusEl=document.getElementById('status');
+  var errorEl=document.getElementById('error');
+  var verdictEl=document.getElementById('verdict');
+  var summaryEl=document.getElementById('summary');
+  var warningsEl=document.getElementById('warnings');
+  var notesEl=document.getElementById('notes');
+  var fieldWrap=document.getElementById('field-wrap');
+  var fieldRows=document.getElementById('field-rows');
+
+  function clear(node){while(node.firstChild)node.removeChild(node.firstChild);}
+  function reset(){
+    verdictEl.textContent='not decoded';
+    summaryEl.textContent='';
+    clear(warningsEl);clear(notesEl);clear(fieldRows);
+    fieldWrap.hidden=true;
+  }
+  function showError(message){
+    errorEl.textContent=message;
+    errorEl.hidden=false;
+    statusEl.textContent='Not decoded: fix the input above.';
+    reset();
+  }
+  function render(result){
+    verdictEl.textContent=result.verdict;
+    var badge=document.createElement('span');
+    badge.className='badge';
+    badge.textContent=result.kindLabel;
+    verdictEl.appendChild(badge);
+    summaryEl.textContent='Opcode '+result.packet.opcode+
+      (result.packet.opcodeName?' ('+result.packet.opcodeName+')':'')+' \u2014 '+result.payloadBytes+
+      '-byte ARP payload'+(result.frame?', inside an Ethernet frame':', read without an Ethernet header')+'.';
+    clear(warningsEl);
+    result.warnings.forEach(function(warning){
+      var li=document.createElement('li');li.textContent=warning;warningsEl.appendChild(li);
+    });
+    clear(notesEl);
+    result.notes.forEach(function(note){
+      var li=document.createElement('li');li.textContent=note;notesEl.appendChild(li);
+    });
+    clear(fieldRows);
+    core.fields(result).forEach(function(row){
+      var tr=document.createElement('tr');
+      var name=document.createElement('th');
+      name.scope='row';name.textContent=row[0];
+      tr.appendChild(name);
+      var value=document.createElement('td');
+      var code=document.createElement('code');
+      code.textContent=row[1];
+      value.appendChild(code);tr.appendChild(value);
+      var offset=document.createElement('td');
+      offset.textContent=row[2];
+      tr.appendChild(offset);
+      fieldRows.appendChild(tr);
+    });
+    fieldWrap.hidden=false;
+    errorEl.hidden=true;
+    errorEl.textContent='';
+    statusEl.textContent='Decoded '+result.payloadBytes+' ARP byte(s)'+(result.warnings.length?' with '+result.warnings.length+' warning(s)':'')+'.';
+  }
+  function run(){
+    var result;
+    try{
+      result=core.decode(input.value);
+    }catch(error){
+      showError(error.message);
+      return;
+    }
+    render(result);
+  }
+  form.addEventListener('submit',function(event){event.preventDefault();run();});
+  document.getElementById('example').addEventListener('click',function(){
+    input.value=core.DEFAULTS.bytes;
+    run();
+    input.focus();
+  });
+  document.getElementById('clear').addEventListener('click',function(){
+    input.value='';
+    errorEl.hidden=true;errorEl.textContent='';
+    statusEl.textContent='Field cleared.';
+    reset();
+    input.focus();
+  });
+  input.value=core.DEFAULTS.bytes;
+  run();
+})();
+</script>
+</body>
+</html>

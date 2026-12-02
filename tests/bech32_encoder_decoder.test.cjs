@@ -52,8 +52,8 @@ for (const source of record.sources) {
 assert.ok(record.sources.some((source) => source.url.includes('bip-0173')), 'BIP-173 is cited');
 assert.ok(record.sources.some((source) => source.url.includes('bip-0350')), 'BIP-350 is cited');
 
-assert.equal(catalog.tools.length, 2652, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2391, 'public tools');
+assert.equal(catalog.tools.length, 2653, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2392, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Encoding').length, 63, 'Encoding count');
 
 // ---- Every catalog case replays through the same core the page uses.
