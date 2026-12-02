@@ -665,6 +665,7 @@ node tests/mollweide_projection.test.cjs
 node tests/swim_stroke_efficiency_calculator.test.cjs
 node tests/lightning_distance_calculator.test.cjs
 node tests/run_walk_interval_planner.test.cjs
+node tests/race_carbohydrate_fueling_planner.test.cjs
 
 python3 -m unittest discover -s tests -p 'test_*.py'
 
