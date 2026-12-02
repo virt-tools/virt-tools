@@ -240,10 +240,10 @@ assert.equal(new Set(record.tags).size, record.tags.length, 'tags are internally
 const pageDirs = fs.readdirSync(path.join(root, 'frontend/tools'), { withFileTypes: true })
   .filter((entry) => entry.isDirectory() && fs.existsSync(path.join(root, 'frontend/tools', entry.name, 'index.html')))
   .length;
-assert.equal(catalog.tools.length, 2643, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2382, 'public tools');
+assert.equal(catalog.tools.length, 2644, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2383, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.listed).length, pageDirs, 'listed records and page directories agree');
-assert.equal(catalog.tools.filter((tool) => tool.category === 'Encoding').length, 62, 'Encoding count');
+assert.equal(catalog.tools.filter((tool) => tool.category === 'Encoding').length, 63, 'Encoding count');
 
 // ---- Page contract: shared assets, labelled controls, no storage or network.
 const markupIds = new Set([...html.matchAll(/\sid="([^"]+)"/g)].map((match) => match[1]));
