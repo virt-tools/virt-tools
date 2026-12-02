@@ -241,8 +241,8 @@ assert.equal(record.risk, 'low', 'risk stays low: the page only parses text');
 assert.equal(record.maturity, 'draft', 'maturity is draft like the other new converters');
 assert.ok(record.sources.length >= 2, 'the JSON5 and JSON sources are cited');
 assert.ok(record.sources.every((source) => /^https:\/\//.test(source.url)), 'sources are https');
-assert.equal(catalog.tools.length, 2664, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2403, 'public tools');
+assert.equal(catalog.tools.length, 2665, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2404, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Encoding').length, 63, 'Encoding count');
 
 // ---- Page contract: shared assets, labelled controls, no storage or network.

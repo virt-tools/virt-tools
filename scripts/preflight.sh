@@ -667,6 +667,7 @@ node tests/lightning_distance_calculator.test.cjs
 node tests/run_walk_interval_planner.test.cjs
 node tests/race_carbohydrate_fueling_planner.test.cjs
 node tests/kombucha_batch_planner.test.cjs
+node tests/guitar_string_spacing.test.cjs
 
 python3 -m unittest discover -s tests -p 'test_*.py'
 
