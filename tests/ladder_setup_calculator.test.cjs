@@ -179,8 +179,8 @@ assert.ok(/@media \(max-width:360px\)/.test(html), 'small-screen rule missing');
 assert.ok(!/style="[^"]*width:\s*\d{3,}px/.test(html), 'fixed wide inline styles');
 
 const publicCount = catalog.tools.filter((tool) => tool.listed).length;
-assert.equal(publicCount, 2399, 'the catalog keeps growing: ' + publicCount);
-assert.equal(catalog.tools.filter((tool) => tool.category === 'Safety & Emergency').length, 54,
+assert.equal(publicCount, 2400, 'the catalog keeps growing: ' + publicCount);
+assert.equal(catalog.tools.filter((tool) => tool.category === 'Safety & Emergency').length, 55,
   'Safety & Emergency count');
 
 console.log('ladder-setup-calculator: 24 catalog cases, ' + fixture.vectors.length +

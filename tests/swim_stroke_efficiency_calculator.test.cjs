@@ -188,8 +188,8 @@ assert.ok(lastInline > -1 && html.slice(lastScript, lastInline + 8) === '<script
 assert.ok(!html.includes('http://') && !html.includes('https://'), 'no absolute URLs in the page source');
 assert.ok(!/unsafe-eval/.test(html), 'no eval permission requested');
 
-assert.equal(catalog.tools.length, 2660, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2399, 'public tools');
+assert.equal(catalog.tools.length, 2661, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2400, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Health').length, 49, 'Health count');
 
 console.log('swim stroke efficiency: ' + entry.testCases.length + ' catalog cases, ' + checked + ' seeded geometries, warnings and page contract pass');

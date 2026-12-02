@@ -663,6 +663,7 @@ node tests/bunker_tank_ullage_calculator.test.cjs
 node tests/slider_crank_piston_motion_calculator.test.cjs
 node tests/mollweide_projection.test.cjs
 node tests/swim_stroke_efficiency_calculator.test.cjs
+node tests/lightning_distance_calculator.test.cjs
 
 python3 -m unittest discover -s tests -p 'test_*.py'
 
