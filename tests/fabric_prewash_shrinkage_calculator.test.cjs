@@ -167,9 +167,9 @@ assert.equal(goldens, 10, 'golden cases');
 assert.equal(refusals, 16, 'refusal cases');
 
 // ---- Catalog totals pinned site-wide.
-assert.equal(catalog.tools.length, 2655, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2394, 'public tools');
-assert.equal(catalog.tools.filter((tool) => tool.category === 'Crafts & Hobbies').length, 62,
+assert.equal(catalog.tools.length, 2656, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2395, 'public tools');
+assert.equal(catalog.tools.filter((tool) => tool.category === 'Crafts & Hobbies').length, 63,
   'Crafts & Hobbies count');
 
 // ---- Page contract.

@@ -658,6 +658,7 @@ node tests/memory_watermark_planner.test.cjs
 node tests/arp_packet_decoder.test.cjs
 node tests/iptables_rule_explainer.test.cjs
 node tests/borehole_log_drafter.test.cjs
+node tests/bowl_blank_calculator.test.cjs
 
 python3 -m unittest discover -s tests -p 'test_*.py'
 

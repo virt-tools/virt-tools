@@ -44,8 +44,8 @@ for (const source of record.sources) {
 assert.ok(record.sources.some((source) => source.url === 'https://www.engineersedge.com/mechanical,045tolerances/measuring_pitch_diameters_14259.htm'), 'Engineers Edge source');
 assert.ok(record.sources.some((source) => source.url === 'https://littlemachineshop.com/instructions/threewiremethod.pdf'), 'LittleMachineShop source');
 
-assert.equal(catalog.tools.length, 2655, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2394, 'public tools');
+assert.equal(catalog.tools.length, 2656, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2395, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Mechanical & Structural Engineering').length, 62, 'Mechanical & Structural Engineering count');
 
 // The slug, name, aliases and tags must not be shared with another record.
