@@ -661,6 +661,7 @@ node tests/borehole_log_drafter.test.cjs
 node tests/bowl_blank_calculator.test.cjs
 node tests/bunker_tank_ullage_calculator.test.cjs
 node tests/slider_crank_piston_motion_calculator.test.cjs
+node tests/mollweide_projection.test.cjs
 
 python3 -m unittest discover -s tests -p 'test_*.py'
 
