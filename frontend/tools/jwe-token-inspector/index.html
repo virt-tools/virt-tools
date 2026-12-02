@@ -1,0 +1,542 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<script src="/assets/theme-init.js"></script>
+<title>JWE Token Inspector &mdash; Virtual Tools</title>
+<meta name="description" content="Inspect an encrypted JWT (JWE compact serialization): decode the protected header, list every segment's byte size and audit the alg, enc, IV, wrapped key and authentication tag against RFC 7516 and RFC 7518.">
+<link rel="stylesheet" href="/assets/style.css">
+<style>
+.field{display:flex;flex-direction:column;gap:6px;margin:0}
+.field label{font-size:13px;color:var(--text-dim,#9aa3b2)}
+textarea#token{box-sizing:border-box;width:100%;min-height:120px;padding:10px 12px;border-radius:8px;
+  border:1px solid var(--border,#2a2f3a);background:var(--bg-elev,#171a21);color:var(--text,#e6e6e6);
+  font-family:ui-monospace,monospace;font-size:13px;line-height:1.45;resize:vertical;outline:none;
+  overflow-wrap:anywhere;word-break:break-all}
+textarea#token:focus-visible{outline:2px solid var(--accent,#6ea8fe);outline-offset:1px}
+textarea#token::placeholder{color:var(--text-dim,#9aa3b2)}
+.actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:12px 0 0}
+.actions button{font:inherit;font-weight:600;padding:10px 22px;border-radius:8px;border:1px solid var(--accent,#6ea8fe);background:var(--accent,#6ea8fe);color:#0b1017;cursor:pointer;min-height:44px}
+.actions button:hover{filter:brightness(1.08)}
+.actions button:focus-visible{outline:3px solid var(--accent,#6ea8fe);outline-offset:2px}
+.actions button.ghost{background:transparent;color:var(--accent,#6ea8fe)}
+.err{color:var(--bad,#f87171);font-size:13px;margin:10px 0 0;min-height:1.2em}
+.out{background:var(--bg-elev,#171a21);border:1px solid var(--border,#2a2f3a);border-radius:10px;padding:16px;margin:16px 0 0}
+.out .label{text-align:center;font-size:11px;letter-spacing:.09em;text-transform:uppercase;color:var(--text-dim,#9aa3b2)}
+.out .big{font-size:clamp(1.15rem,5.4vw,1.6rem);font-weight:800;font-family:ui-monospace,monospace;text-align:center;padding:2px 0 4px;overflow-wrap:anywhere;line-height:1.3}
+.out .sub{text-align:center;color:var(--text-dim,#9aa3b2);font-size:13px;margin:4px 0 0;line-height:1.45;overflow-wrap:anywhere}
+.sect{border-top:1px solid var(--border,#2a2f3a);margin:14px 0 0;padding:12px 0 0}
+.sect h2{font-size:12px;letter-spacing:.07em;text-transform:uppercase;color:var(--text-dim,#9aa3b2);margin:0 0 8px;font-weight:600}
+pre#header-json{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;font-family:ui-monospace,monospace;font-size:12.5px;line-height:1.5;color:var(--text,#e6e6e6)}
+.segments{display:grid;gap:6px}
+.segment{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;align-items:baseline;padding:6px 0;border-bottom:1px solid var(--border,#2a2f3a)}
+.segment:last-child{border-bottom:none}
+.segment .name{font-size:13.5px;color:var(--text,#e6e6e6)}
+.segment .size{font-family:ui-monospace,monospace;font-size:13px;font-weight:700;color:var(--accent,#6ea8fe);white-space:nowrap}
+.segment .note{grid-column:1 / -1;font-size:12.5px;color:var(--text-dim,#9aa3b2);line-height:1.4;overflow-wrap:anywhere}
+.checks{display:grid;gap:8px;margin:0;padding:0;list-style:none}
+.checks li{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px;align-items:start;font-size:13.5px;line-height:1.45}
+.badge{font:700 10.5px/1 ui-monospace,monospace;letter-spacing:.06em;text-transform:uppercase;padding:4px 6px;border-radius:5px;border:1px solid;white-space:nowrap}
+.badge.ok{color:#34d399;border-color:#34d399}
+.badge.warn{color:#fbbf24;border-color:#fbbf24}
+.badge.info{color:var(--text-dim,#9aa3b2);border-color:var(--border,#2a2f3a)}
+.checks .text{overflow-wrap:anywhere}
+.note{color:var(--text-dim,#9aa3b2);font-size:.85rem;margin:14px 0 0;line-height:1.5}
+@media (max-width:420px){
+  .actions button{flex:1 1 auto}
+  .segment{grid-template-columns:minmax(0,1fr)}
+  .segment .size{text-align:left}
+  .checks li{grid-template-columns:minmax(0,1fr);gap:4px}
+  .badge{justify-self:start}
+}
+</style>
+</head>
+<body>
+<div id="site-header"></div>
+<main>
+<div class="tool-header">
+<h1>JWE Token Inspector</h1>
+<p>Read the protected header of an encrypted JWT and audit its five segments against the JWE specification, without a key.</p>
+</div>
+<div class="panel">
+<form id="inspect-form" novalidate>
+<div class="field">
+<label for="token">JWE compact serialization</label>
+<textarea id="token" rows="4" spellcheck="false" autocomplete="off" placeholder="eyJhbGciOiJSU0EtT0FFUCIsImVuYyI6IkEyNTZHQ00ifQ..."></textarea>
+</div>
+<div class="err" id="err" role="alert" aria-live="polite"></div>
+<div class="actions">
+<button type="submit">Inspect token</button>
+<button type="button" class="ghost" id="example">Load example</button>
+</div>
+</form>
+<div class="out" id="out" aria-live="polite" aria-atomic="true"></div>
+<p class="note">A JWE hides its plaintext until it is decrypted, so this page works on what is visible: the protected header and the size of each segment. It checks the algorithm pair against RFC 7518 and reports a non-standard IV, authentication tag or wrapped key as a warning rather than a verdict, because a lenient recipient can still accept it. It never decrypts, never checks the authentication tag, and never needs the private key.</p>
+</div>
+</main>
+<script src="/assets/app.js"></script>
+<script>
+/* jwe-core:start */
+var JweCore = (function(){
+  "use strict";
+  var B64URL = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+  var CEK_BYTES = {
+    "A128GCM": 16,
+    "A192GCM": 24,
+    "A256GCM": 32,
+    "A128CBC-HS256": 32,
+    "A192CBC-HS384": 48,
+    "A256CBC-HS512": 64
+  };
+  var ENC_INFO = {
+    "A128GCM": {cek: 16, iv: 12, tag: 16, mode: "gcm", keyBits: 128},
+    "A192GCM": {cek: 24, iv: 12, tag: 16, mode: "gcm", keyBits: 192},
+    "A256GCM": {cek: 32, iv: 12, tag: 16, mode: "gcm", keyBits: 256},
+    "A128CBC-HS256": {cek: 32, iv: 16, tag: 16, mode: "cbc", keyBits: 256},
+    "A192CBC-HS384": {cek: 48, iv: 16, tag: 24, mode: "cbc", keyBits: 384},
+    "A256CBC-HS512": {cek: 64, iv: 16, tag: 32, mode: "cbc", keyBits: 512}
+  };
+  var ALG_INFO = {
+    "RSA1_5": {kind: "rsa", label: "RSAES-PKCS1-v1_5"},
+    "RSA-OAEP": {kind: "rsa", label: "RSAES OAEP using SHA-1 and MGF1-SHA-1"},
+    "RSA-OAEP-256": {kind: "rsa", label: "RSAES OAEP using SHA-256 and MGF1-SHA-256"},
+    "RSA-OAEP-384": {kind: "rsa", label: "RSAES OAEP using SHA-384 and MGF1-SHA-384"},
+    "RSA-OAEP-512": {kind: "rsa", label: "RSAES OAEP using SHA-512 and MGF1-SHA-512"},
+    "A128KW": {kind: "kw", label: "AES Key Wrap with a 128-bit key", keyBytes: 16},
+    "A192KW": {kind: "kw", label: "AES Key Wrap with a 192-bit key", keyBytes: 24},
+    "A256KW": {kind: "kw", label: "AES Key Wrap with a 256-bit key", keyBytes: 32},
+    "A128GCMKW": {kind: "gcmkw", label: "AES GCM key wrapping with a 128-bit key", keyBytes: 16},
+    "A192GCMKW": {kind: "gcmkw", label: "AES GCM key wrapping with a 192-bit key", keyBytes: 24},
+    "A256GCMKW": {kind: "gcmkw", label: "AES GCM key wrapping with a 256-bit key", keyBytes: 32},
+    "dir": {kind: "dir", label: "direct encryption with the shared symmetric key"},
+    "ECDH-ES": {kind: "ecdh", label: "ECDH-ES direct key agreement", wrapped: false},
+    "ECDH-ES+A128KW": {kind: "ecdh", label: "ECDH-ES key agreement wrapping the CEK with A128KW", wrapped: true, keyBytes: 16},
+    "ECDH-ES+A192KW": {kind: "ecdh", label: "ECDH-ES key agreement wrapping the CEK with A192KW", wrapped: true, keyBytes: 24},
+    "ECDH-ES+A256KW": {kind: "ecdh", label: "ECDH-ES key agreement wrapping the CEK with A256KW", wrapped: true, keyBytes: 32},
+    "PBES2-HS256+A128KW": {kind: "pbes2", label: "PBES2 salt and iteration count with HMAC-SHA-256 and A128KW", keyBytes: 16},
+    "PBES2-HS384+A192KW": {kind: "pbes2", label: "PBES2 salt and iteration count with HMAC-SHA-384 and A192KW", keyBytes: 24},
+    "PBES2-HS512+A256KW": {kind: "pbes2", label: "PBES2 salt and iteration count with HMAC-SHA-512 and A256KW", keyBytes: 32}
+  };
+  var SEGMENT_NAMES = ["Protected header", "Encrypted key", "Initialization vector", "Ciphertext", "Authentication tag"];
+
+  function fail(message){
+    throw new Error(message);
+  }
+
+  function encodeBytes(bytes){
+    var out = "";
+    var buffer = 0;
+    var bits = 0;
+    for (var index = 0; index < bytes.length; index += 1){
+      buffer = (buffer << 8) | (bytes[index] & 0xff);
+      bits += 8;
+      while (bits >= 6){
+        bits -= 6;
+        out += B64URL.charAt((buffer >> bits) & 0x3f);
+        buffer &= (1 << bits) - 1;
+      }
+    }
+    if (bits > 0) out += B64URL.charAt((buffer << (6 - bits)) & 0x3f);
+    return out;
+  }
+
+  function example(){
+    var header = '{"alg":"RSA-OAEP","enc":"A256GCM","kid":"2026-01","zip":"DEF"}';
+    var key = [];
+    var iv = [];
+    var ciphertext = [];
+    var tag = [];
+    var index;
+    for (index = 0; index < 256; index += 1) key.push((index * 7 + 11) & 0xff);
+    for (index = 0; index < 12; index += 1) iv.push((index * 3 + 1) & 0xff);
+    for (index = 0; index < 96; index += 1) ciphertext.push((index * 13 + 5) & 0xff);
+    for (index = 0; index < 16; index += 1) tag.push((index * 5 + 2) & 0xff);
+    var bytes = [];
+    for (index = 0; index < header.length; index += 1) bytes.push(header.charCodeAt(index));
+    return [encodeBytes(bytes), encodeBytes(key), encodeBytes(iv), encodeBytes(ciphertext), encodeBytes(tag)].join(".");
+  }
+
+  function group(value){
+    return String(value).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+  }
+
+  function plural(count, one, many){
+    return count === 1 ? one : many;
+  }
+
+  function decodeSegment(segment, label){
+    var raw = String(segment == null ? "" : segment);
+    if (/[^A-Za-z0-9_-]/.test(raw)) fail(label + " is not base64url: only A-Z, a-z, 0-9, hyphen and underscore are allowed.");
+    if (raw.length % 4 === 1) fail(label + " is not valid base64url: its length leaves one spare character.");
+    var bytes = [];
+    var buffer = 0;
+    var bits = 0;
+    for (var index = 0; index < raw.length; index += 1){
+      buffer = (buffer << 6) | B64URL.indexOf(raw.charAt(index));
+      bits += 6;
+      if (bits >= 8){
+        bits -= 8;
+        bytes.push((buffer >> bits) & 0xff);
+        buffer &= (1 << bits) - 1;
+      }
+    }
+    return bytes;
+  }
+
+  function utf8(bytes){
+    var out = "";
+    var index = 0;
+    while (index < bytes.length){
+      var lead = bytes[index];
+      index += 1;
+      if (lead < 0x80){
+        out += String.fromCharCode(lead);
+      } else if (lead >= 0xc2 && lead < 0xe0){
+        out += String.fromCharCode(((lead & 0x1f) << 6) | (bytes[index] & 0x3f));
+        index += 1;
+      } else if (lead >= 0xe0 && lead < 0xf0){
+        out += String.fromCharCode(((lead & 0x0f) << 12) | ((bytes[index] & 0x3f) << 6) | (bytes[index + 1] & 0x3f));
+        index += 2;
+      } else if (lead >= 0xf0 && lead < 0xf5){
+        var point = ((lead & 0x07) << 18) | ((bytes[index] & 0x3f) << 12) | ((bytes[index + 1] & 0x3f) << 6) | (bytes[index + 2] & 0x3f);
+        point -= 0x10000;
+        out += String.fromCharCode(0xd800 + (point >> 10), 0xdc00 + (point & 0x3ff));
+        index += 3;
+      } else {
+        fail("The protected header is not valid UTF-8.");
+      }
+    }
+    return out;
+  }
+
+  function check(level, text){
+    return {level: level, text: text};
+  }
+
+  function keyRule(alg, cek){
+    var info = ALG_INFO[alg];
+    if (info.kind === "dir") return 0;
+    if (info.kind === "ecdh" && !info.wrapped) return 0;
+    if (info.kind === "kw" || info.kind === "pbes2" || info.kind === "ecdh") return cek + 8;
+    if (info.kind === "gcmkw") return cek + 16;
+    return null;
+  }
+
+  function keyRuleText(alg, cek, expected){
+    var info = ALG_INFO[alg];
+    if (info.kind === "dir"){
+      return "alg dir uses the shared key directly, so the encrypted key is empty (RFC 7518 section 4.5).";
+    }
+    if (info.kind === "ecdh" && !info.wrapped){
+      return "ECDH-ES derives the content encryption key, so the encrypted key is empty (RFC 7518 section 4.6).";
+    }
+    return "alg " + alg + " wraps a " + cek + "-byte content encryption key into " + expected + " bytes.";
+  }
+
+  function inspect(text){
+    var raw = String(text == null ? "" : text).replace(/\s+/g, "");
+    if (!raw) fail("Paste a JWE compact serialization to inspect.");
+    if (raw.indexOf("=") > -1) fail("A compact JWE is base64url without padding; remove the equals signs.");
+    var parts = raw.split(".");
+    if (parts.length === 3) fail("This looks like a JWS, which has three segments; a JWE has five.");
+    if (parts.length !== 5) fail("A JWE compact serialization has five dot-separated segments; this one has " + parts.length + ".");
+    if (!parts[0]) fail("The protected header segment is empty.");
+    if (!parts[2]) fail("The initialization vector segment is empty.");
+    if (!parts[3]) fail("The ciphertext segment is empty.");
+    if (!parts[4]) fail("The authentication tag segment is empty.");
+
+    var headerBytes = decodeSegment(parts[0], "The protected header");
+    var header = null;
+    try {
+      header = JSON.parse(utf8(headerBytes));
+    } catch (error){
+      fail("The protected header does not decode to JSON.");
+    }
+    if (!header || typeof header !== "object" || Object.prototype.toString.call(header) === "[object Array]"){
+      fail("The protected header must be a JSON object.");
+    }
+
+    var keyBytes = decodeSegment(parts[1], "The encrypted key");
+    var ivBytes = decodeSegment(parts[2], "The initialization vector");
+    var ciphertextBytes = decodeSegment(parts[3], "The ciphertext");
+    var tagBytes = decodeSegment(parts[4], "The authentication tag");
+
+    var alg = typeof header.alg === "string" ? header.alg : null;
+    var enc = typeof header.enc === "string" ? header.enc : null;
+    var encInfo = enc && ENC_INFO[enc] ? ENC_INFO[enc] : null;
+    var algInfo = alg && ALG_INFO[alg] ? ALG_INFO[alg] : null;
+
+    var segments = [
+      {name: SEGMENT_NAMES[0], bytes: headerBytes.length, note: "base64url-encoded JSON"},
+      {name: SEGMENT_NAMES[1], bytes: keyBytes.length, note: ""},
+      {name: SEGMENT_NAMES[2], bytes: ivBytes.length, note: ""},
+      {name: SEGMENT_NAMES[3], bytes: ciphertextBytes.length, note: "the encrypted plaintext"},
+      {name: SEGMENT_NAMES[4], bytes: tagBytes.length, note: ""}
+    ];
+    var totalBytes = raw.length;
+
+    var checks = [];
+    checks.push(check("ok", "Five base64url segments with no padding, which is the compact serialization of RFC 7516 section 3.1."));
+
+    if (!alg){
+      checks.push(check("warn", "The protected header has no alg, which RFC 7516 section 4.1.1 requires."));
+    } else if (!algInfo){
+      checks.push(check("warn", "alg " + alg + " is not one of the registered algorithms this page knows."));
+    } else {
+      checks.push(check("ok", "alg " + alg + ": " + algInfo.label + "."));
+    }
+
+    if (!enc){
+      checks.push(check("warn", "The protected header has no enc, which RFC 7516 section 4.1.2 requires."));
+    } else if (!encInfo){
+      checks.push(check("warn", "enc " + enc + " is not one of the registered content encryption algorithms this page knows."));
+    } else {
+      checks.push(check("ok", "enc " + enc + ": AES-" + (encInfo.mode === "gcm" ? "GCM" : "CBC") + ", a " + (encInfo.cek * 8) + "-bit content encryption key, a " + (encInfo.iv * 8) + "-bit IV and a " + (encInfo.tag * 8) + "-bit tag."));
+    }
+
+    if (algInfo && encInfo){
+      var rule = keyRule(alg, encInfo.cek);
+      if (rule === null){
+        if (keyBytes.length === 0){
+          checks.push(check("warn", "alg " + alg + " carries the wrapped key in the encrypted key segment, but that segment is empty."));
+        } else {
+          checks.push(check("ok", "The encrypted key is " + group(keyBytes.length) + " bytes, the size of the recipient's RSA ciphertext."));
+        }
+        segments[1].note = "wrapped content encryption key";
+      } else if (keyBytes.length === rule){
+        checks.push(check("ok", keyRuleText(alg, encInfo.cek, rule)));
+        segments[1].note = rule === 0 ? "empty by design for " + alg : "wrapped content encryption key";
+      } else if (rule === 0){
+        checks.push(check("warn", "alg " + alg + " derives the content encryption key directly, so the encrypted key must be empty; this segment has " + keyBytes.length + " " + plural(keyBytes.length, "byte", "bytes") + "."));
+        segments[1].note = "should be empty for " + alg;
+      } else {
+        checks.push(check("warn", "alg " + alg + " should wrap a " + encInfo.cek + "-byte key into " + rule + " bytes, but the encrypted key is " + keyBytes.length + " bytes."));
+        segments[1].note = "wrapped content encryption key";
+      }
+
+      if (ivBytes.length === encInfo.iv){
+        checks.push(check("ok", "The IV is " + ivBytes.length + " bytes, the " + (encInfo.iv * 8) + "-bit value " + enc + " uses."));
+        segments[2].note = encInfo.iv * 8 + "-bit IV";
+      } else {
+        checks.push(check("warn", enc + " uses a " + (encInfo.iv * 8) + "-bit (" + encInfo.iv + "-byte) IV, but this one is " + ivBytes.length + " bytes."));
+        segments[2].note = "unexpected size for " + enc;
+      }
+
+      if (tagBytes.length === encInfo.tag){
+        checks.push(check("ok", "The authentication tag is " + tagBytes.length + " bytes, the " + (encInfo.tag * 8) + "-bit tag " + enc + " produces."));
+        segments[4].note = encInfo.tag * 8 + "-bit tag";
+      } else {
+        checks.push(check("warn", enc + " produces a " + (encInfo.tag * 8) + "-bit (" + encInfo.tag + "-byte) authentication tag, but this one is " + tagBytes.length + " bytes."));
+        segments[4].note = "unexpected size for " + enc;
+      }
+
+      if (encInfo.mode === "cbc"){
+        if (ciphertextBytes.length % 16 === 0){
+          checks.push(check("ok", "The ciphertext is " + ciphertextBytes.length + " bytes, a whole number of 16-byte CBC blocks."));
+        } else {
+          checks.push(check("warn", "AES-CBC ciphertext is always a whole number of 16-byte blocks after PKCS #7 padding; this one is " + ciphertextBytes.length + " bytes."));
+        }
+      }
+    }
+
+    if (algInfo && (algInfo.kind === "ecdh" || algInfo.kind === "pbes2")){
+      if (algInfo.kind === "ecdh"){
+        if (header.epk && typeof header.epk === "object"){
+          checks.push(check("ok", "epk is present, the ephemeral public key ECDH-ES needs (RFC 7518 section 4.6.1.1)."));
+        } else {
+          checks.push(check("warn", "alg " + alg + " requires the epk header parameter, which is missing."));
+        }
+      }
+      if (algInfo.kind === "pbes2"){
+        var salt = typeof header.p2s === "string" ? decodeSegment(header.p2s, "p2s") : null;
+        if (!salt){
+          checks.push(check("warn", "PBES2 requires the p2s salt header parameter, which is missing."));
+        } else if (salt.length < 8){
+          checks.push(check("warn", "p2s decodes to " + salt.length + " bytes; RFC 7518 section 4.8.1.1 requires a salt of at least 8 octets."));
+        } else {
+          checks.push(check("ok", "p2s decodes to " + salt.length + " bytes of salt (RFC 7518 requires at least 8)."));
+        }
+        if (typeof header.p2c !== "number" || header.p2c < 1 || Math.floor(header.p2c) !== header.p2c){
+          checks.push(check("warn", "PBES2 requires p2c, a positive iteration count, which is missing or not a whole number."));
+        } else {
+          checks.push(check("ok", "p2c sets " + group(header.p2c) + " PBKDF2 iterations."));
+        }
+      }
+    }
+
+    if (Object.prototype.hasOwnProperty.call(header, "zip")){
+      if (header.zip === "DEF"){
+        checks.push(check("ok", "zip DEF: the plaintext is DEFLATE-compressed before encryption."));
+      } else {
+        checks.push(check("warn", "zip is set to " + String(header.zip) + "; DEF is the only value RFC 7516 section 4.1.3 registers."));
+      }
+    }
+    if (Object.prototype.hasOwnProperty.call(header, "crit")){
+      if (Object.prototype.toString.call(header.crit) === "[object Array]" && header.crit.length){
+        checks.push(check("warn", "crit lists " + header.crit.length + " " + plural(header.crit.length, "parameter", "parameters") + " (" + header.crit.join(", ") + "); a recipient must understand each one."));
+      } else {
+        checks.push(check("warn", "crit is present but is not a non-empty array of header names."));
+      }
+    }
+    if (typeof header.kid === "string" && header.kid){
+      checks.push(check("info", "kid " + header.kid + " names the key the sender used."));
+      segments[0].note = "base64url-encoded JSON, kid " + header.kid;
+    }
+
+    var warnings = checks.filter(function(item){ return item.level === "warn"; }).length;
+    var headline = (alg || "no alg") + " / " + (enc || "no enc");
+    var subline = "Five segments, " + group(totalBytes) + " characters"
+      + (warnings ? ", " + warnings + " " + plural(warnings, "warning", "warnings") : ", no size warnings");
+
+    return {
+      header: header,
+      headerText: JSON.stringify(header, null, 2),
+      alg: alg,
+      enc: enc,
+      kid: typeof header.kid === "string" ? header.kid : null,
+      segments: segments,
+      totalBytes: totalBytes,
+      checks: checks,
+      warnings: warnings,
+      headline: headline,
+      subline: subline
+    };
+  }
+
+  return {
+    inspect: inspect,
+    example: example,
+    decodeSegment: decodeSegment,
+    algorithms: ALG_INFO,
+    encryptions: ENC_INFO
+  };
+})();
+/* jwe-core:end */
+(function(){
+  "use strict";
+  var C = JweCore;
+  var els = {
+    form: document.getElementById("inspect-form"),
+    token: document.getElementById("token"),
+    example: document.getElementById("example"),
+    err: document.getElementById("err"),
+    out: document.getElementById("out")
+  };
+
+  function addLine(parent, className, text){
+    var node = document.createElement("div");
+    node.className = className;
+    node.textContent = text;
+    parent.appendChild(node);
+  }
+
+  function section(parent, title){
+    var wrap = document.createElement("div");
+    wrap.className = "sect";
+    var heading = document.createElement("h2");
+    heading.textContent = title;
+    wrap.appendChild(heading);
+    parent.appendChild(wrap);
+    return wrap;
+  }
+
+  function render(result){
+    els.out.textContent = "";
+    addLine(els.out, "label", "Key management / content encryption");
+    addLine(els.out, "big", result.headline);
+    addLine(els.out, "sub", result.subline);
+
+    var headerSection = section(els.out, "Protected header");
+    var pre = document.createElement("pre");
+    pre.id = "header-json";
+    pre.textContent = result.headerText;
+    headerSection.appendChild(pre);
+
+    var segmentSection = section(els.out, "Segments");
+    var list = document.createElement("div");
+    list.className = "segments";
+    result.segments.forEach(function(segment){
+      var row = document.createElement("div");
+      row.className = "segment";
+      var name = document.createElement("span");
+      name.className = "name";
+      name.textContent = segment.name;
+      var size = document.createElement("span");
+      size.className = "size";
+      size.textContent = segment.bytes === 0 ? "empty" : segment.bytes + (segment.bytes === 1 ? " byte" : " bytes");
+      row.appendChild(name);
+      row.appendChild(size);
+      if (segment.note){
+        var note = document.createElement("span");
+        note.className = "note";
+        note.textContent = segment.note;
+        row.appendChild(note);
+      }
+      list.appendChild(row);
+    });
+    segmentSection.appendChild(list);
+
+    var checkSection = section(els.out, "Checks");
+    var items = document.createElement("ul");
+    items.className = "checks";
+    result.checks.forEach(function(item){
+      var li = document.createElement("li");
+      var badge = document.createElement("span");
+      badge.className = "badge " + item.level;
+      badge.textContent = item.level === "ok" ? "OK" : item.level === "warn" ? "Warn" : "Info";
+      var text = document.createElement("span");
+      text.className = "text";
+      text.textContent = item.text;
+      li.appendChild(badge);
+      li.appendChild(text);
+      items.appendChild(li);
+    });
+    checkSection.appendChild(items);
+  }
+
+  function placeholder(message){
+    els.out.textContent = "";
+    var node = document.createElement("div");
+    node.className = "sub";
+    node.style.padding = "16px 0 4px";
+    node.textContent = message;
+    els.out.appendChild(node);
+  }
+
+  function calculate(announce){
+    var raw = els.token.value;
+    if (!String(raw).trim()){
+      els.err.textContent = announce ? "Paste a JWE compact serialization to inspect." : "";
+      placeholder("Paste an encrypted JWT to see its header and segment sizes.");
+      return;
+    }
+    var result;
+    try {
+      result = C.inspect(raw);
+    } catch (error){
+      els.err.textContent = error.message;
+      placeholder("Paste the five dot-separated segments of a compact JWE.");
+      return;
+    }
+    els.err.textContent = "";
+    render(result);
+  }
+
+  els.form.addEventListener("submit", function(event){
+    event.preventDefault();
+    calculate(true);
+  });
+  els.token.addEventListener("input", function(){ calculate(false); });
+  els.example.addEventListener("click", function(){
+    els.token.value = C.example();
+    calculate(false);
+    els.token.focus();
+  });
+
+  els.token.value = C.example();
+  calculate(false);
+})();
+</script>
+</body>
+</html>

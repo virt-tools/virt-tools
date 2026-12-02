@@ -645,6 +645,7 @@ node tests/subtitle_format_converter.test.cjs
 node tests/legume_cooking_yield.test.cjs
 node tests/hammock_hang_geometry_calculator.test.cjs
 node tests/magnetic_field_strength_converter.test.cjs
+node tests/jwe_token_inspector.test.cjs
 
 python3 -m unittest discover -s tests -p 'test_*.py'
 
