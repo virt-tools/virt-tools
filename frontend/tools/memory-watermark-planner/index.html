@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<script src="/assets/theme-init.js"></script>
+<title>Memory Watermark Planner &mdash; Virtual Tools</title>
+<meta name="description" content="Derive a Linux zone's min, low, high and promo watermarks from vm.min_free_kbytes and vm.watermark_scale_factor, see which term sets kswapd's wake-up gap and how much of the zone the high mark reserves.">
+<link rel="stylesheet" href="/assets/style.css">
+<style>
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:14px;margin:0}
+.grid2 .field{min-width:0}
+.grid2 label{display:block;font-size:12px;letter-spacing:.05em;text-transform:uppercase;color:var(--text-dim,#9aa3b2);margin:0 0 6px}
+.grid2 input{font:inherit;padding:9px 10px;border-radius:8px;border:1px solid var(--border,#2a2f3a);
+  background:var(--bg-elev,#171a21);color:var(--text,#e6e6e6);min-height:44px;width:100%;box-sizing:border-box}
+.grid2 input:focus-visible{outline:2px solid var(--accent,#6ea8fe);outline-offset:1px}
+.hint{font-size:12px;color:var(--text-dim,#9aa3b2);margin:6px 0 0;line-height:1.45}
+.actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:14px 0 0}
+.actions button{font:inherit;font-weight:600;padding:10px 22px;border-radius:8px;border:1px solid var(--accent,#6ea8fe);
+  background:var(--accent,#6ea8fe);color:#0b1017;cursor:pointer;min-height:44px}
+.actions button:hover{filter:brightness(1.08)}
+.actions button:focus-visible{outline:3px solid var(--accent,#6ea8fe);outline-offset:2px}
+.actions button.ghost{background:transparent;color:var(--accent,#6ea8fe)}
+.err{color:var(--bad,#f87171);font-size:13px;margin:12px 0 0;min-height:1.2em;line-height:1.45}
+.out{background:var(--bg-elev,#171a21);border:1px solid var(--border,#2a2f3a);border-radius:10px;padding:16px;margin:16px 0 0}
+.out[hidden]{display:none}
+.verdict{text-align:center}
+.verdict .label{font-size:11px;letter-spacing:.09em;text-transform:uppercase;color:var(--text-dim,#9aa3b2)}
+.verdict .big{font-size:clamp(1.7rem,7vw,2.4rem);font-weight:800;line-height:1.15;margin:2px 0 6px;
+  font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.verdict .unit{font-size:.5em;font-weight:700;color:var(--text-dim,#9aa3b2);margin-left:6px;vertical-align:.18em}
+.verdict .alt{font-size:13px;color:var(--text-dim,#9aa3b2);margin:0 0 8px}
+.badge{display:inline-block;font:700 11px/1 ui-monospace,monospace;letter-spacing:.06em;text-transform:uppercase;
+  padding:5px 8px;border-radius:6px;border:1px solid var(--border,#2a2f3a);color:var(--text-dim,#9aa3b2)}
+.badge.scale{border-color:var(--accent,#6ea8fe);color:var(--accent,#6ea8fe)}
+.badge.floor{border-color:var(--warn,#fbbf24);color:var(--warn,#fbbf24)}
+.stats{display:grid;gap:0;margin:14px 0 0;padding:0;list-style:none;border-top:1px solid var(--border,#2a2f3a)}
+.stats li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;align-items:baseline;
+  padding:8px 0;border-bottom:1px solid var(--border,#2a2f3a)}
+.stats li:last-child{border-bottom:none}
+.stats .name{font-size:13.5px;color:var(--text,#e6e6e6);overflow-wrap:anywhere}
+.stats .value{font-family:ui-monospace,monospace;font-size:13px;color:var(--text,#e6e6e6);text-align:right;
+  font-variant-numeric:tabular-nums;white-space:nowrap}
+.out .foot{font-size:12.5px;color:var(--text-dim,#9aa3b2);margin:12px 0 0;line-height:1.5}
+.copy-row{display:flex;justify-content:flex-end;gap:10px;align-items:center;margin:10px 0 0;flex-wrap:wrap}
+.copy-row button{font:inherit;font-size:13px;padding:8px 14px;border-radius:8px;border:1px solid var(--border,#2a2f3a);
+  background:transparent;color:var(--text,#e6e6e6);cursor:pointer;min-height:44px}
+.copy-row button:hover{border-color:var(--accent,#6ea8fe);color:var(--accent,#6ea8fe)}
+.copy-row button:focus-visible{outline:2px solid var(--accent,#6ea8fe);outline-offset:2px}
+.copy-row .status{font-size:12.5px;color:var(--text-dim,#9aa3b2)}
+.note{color:var(--text-dim,#9aa3b2);font-size:.85rem;margin:14px 0 0;line-height:1.55}
+.note code{background:var(--bg-elev-2,#1e222b);padding:1px 5px;border-radius:4px}
+@media (max-width:460px){
+  .actions button{flex:1 1 auto}
+  .stats li{grid-template-columns:minmax(0,1fr)}
+  .stats .value{text-align:left}
+  .copy-row{justify-content:flex-start}
+}
+</style>
+</head>
+<body>
+<div id="site-header"></div>
+<main>
+<div class="tool-header">
+<h1>Memory Watermark Planner</h1>
+<p>Compute the watermarks the Linux VM derives from <code>vm.min_free_kbytes</code> and <code>vm.watermark_scale_factor</code> for one lowmem zone, and see whether the scale factor or the quarter-minimum floor sets kswapd's wake-up gap.</p>
+</div>
+<div class="panel">
+<form id="wm-form" novalidate>
+<div class="grid2">
+<div class="field">
+<label for="lowmem">Lowmem managed memory</label>
+<input type="number" id="lowmem" value="16384" min="64" max="16777216" step="1" inputmode="numeric" aria-describedby="lowmem-hint">
+<p class="hint" id="lowmem-hint">The memory the kernel shares vm.min_free_kbytes across: every zone but highmem and ZONE_MOVABLE. On x86-64 this is effectively the RAM size, in MiB.</p>
+</div>
+<div class="field">
+<label for="zone">This zone's managed memory</label>
+<input type="number" id="zone" value="16384" min="1" max="16777216" step="1" inputmode="numeric" aria-describedby="zone-hint">
+<p class="hint" id="zone-hint">The zone you are tuning, such as Normal, in MiB from <code>/proc/zoneinfo</code>. It cannot exceed the lowmem total.</p>
+</div>
+<div class="field">
+<label for="minfree">vm.min_free_kbytes</label>
+<input type="number" id="minfree" value="16384" min="1" max="4194304" step="1" inputmode="numeric" aria-describedby="minfree-hint">
+<p class="hint" id="minfree-hint">The sysctl value in KiB, read from <code>/proc/sys/vm/min_free_kbytes</code>.</p>
+</div>
+<div class="field">
+<label for="scale">vm.watermark_scale_factor</label>
+<input type="number" id="scale" value="10" min="1" max="3000" step="1" inputmode="numeric" aria-describedby="scale-hint">
+<p class="hint" id="scale-hint">Fractions of 10,000: 10 is the kernel default (0.1 % of the zone), 3000 the maximum.</p>
+</div>
+</div>
+<div class="err" id="err" role="alert" aria-live="polite"></div>
+<div class="actions">
+<button type="submit">Calculate</button>
+<button type="button" class="ghost" id="example">Load example</button>
+</div>
+</form>
+<div class="out" id="out" hidden aria-live="polite" aria-atomic="true">
+<div class="verdict">
+<span class="label">High watermark (kswapd sleeps above it)</span>
+<div class="big"><span id="high">0</span><span class="unit">MiB</span></div>
+<p class="alt" id="high-alt">&mdash;</p>
+<span class="badge" id="bound-badge">&mdash;</span>
+</div>
+<ul class="stats">
+<li><span class="name">Zone min watermark</span><span class="value" id="min">&mdash;</span></li>
+<li><span class="name">Gap between the watermarks</span><span class="value" id="gap">&mdash;</span></li>
+<li><span class="name">Low watermark (kswapd wakes)</span><span class="value" id="low">&mdash;</span></li>
+<li><span class="name">Promo watermark</span><span class="value" id="promo">&mdash;</span></li>
+<li><span class="name">Zone kept free at the high mark</span><span class="value" id="share">&mdash;</span></li>
+<li><span class="name">Proportional share of min_free_kbytes</span><span class="value" id="pages">&mdash;</span></li>
+</ul>
+<p class="foot" id="foot"></p>
+<div class="copy-row">
+<button type="button" id="copy">Copy result</button>
+<span class="status" id="copy-status" role="status" aria-live="polite"></span>
+</div>
+</div>
+<p class="note">The kernel keeps four watermarks per lowmem zone. The total minimum, <code>min_free_kbytes / 4</code> in 4 KiB pages, is handed out in proportion to each zone's managed pages, and that share is the zone's min watermark. The distance to the next mark is the larger of a quarter of that minimum and <code>watermark_scale_factor / 10000</code> of the zone's managed pages; the same distance separates min, low, high and promo, so kswapd wakes once free memory drops under the low mark and sleeps again above the high mark. Promo is the extra mark a reclaim boost targets. The arithmetic runs in whole 4 KiB pages exactly as the kernel does, with the proportional share floored, and reports both pages and MiB. It models one lowmem zone: highmem and ZONE_MOVABLE zones instead take a min of managed/1024 pages clamped to 32-128, and lowmem reserve, watermark boost, per-node differences and memory hotplug are not modelled. This page does not read or change any sysctl and runs entirely in the browser with no storage, uploads or network access.</p>
+</div>
+</main>
+<script src="/assets/app.js"></script>
+<script>
+/* watermarks-core:start */
+var WATERMARKS = (function(){
+  "use strict";
+
+  var PAGE_KIB = 4;
+  var PAGES_PER_MIB = 256;
+  var SCALE_DENOMINATOR = 10000;
+  var MIN_LOWMEM_MIB = 64;
+  var MAX_LOWMEM_MIB = 16777216;
+  var MIN_FREE_KIB_MIN = 1;
+  var MIN_FREE_KIB_MAX = 4194304;
+  var SCALE_MIN = 1;
+  var SCALE_MAX = 3000;
+
+  function fail(message){
+    throw new Error(message);
+  }
+
+  function round(value, places){
+    var factor = Math.pow(10, places);
+    return Math.round(value * factor) / factor;
+  }
+
+  function whole(value, min, max, blank, range){
+    if (value === null || value === undefined) fail(blank);
+    var raw = typeof value === "string" ? value.trim() : value;
+    if (raw === "") fail(blank);
+    var n = Number(raw);
+    if (!isFinite(n)) fail(blank);
+    if (Math.floor(n) !== n || n < min || n > max) fail(range);
+    return n;
+  }
+
+  // The kernel's per-zone watermark derivation, in 4 KiB pages.
+  function analyze(input){
+    var lowmemMib = whole(input.lowmem, MIN_LOWMEM_MIB, MAX_LOWMEM_MIB,
+      "Enter the lowmem size as a whole number of MiB, such as 16384.",
+      "Enter the lowmem size from 64 to 16,777,216 MiB.");
+    var zoneMib = whole(input.zone, 1, MAX_LOWMEM_MIB,
+      "Enter the zone size as a whole number of MiB, such as 8192.",
+      "Enter the zone size from 1 MiB up to the lowmem total.");
+    if (zoneMib > lowmemMib) fail("The zone cannot be larger than the lowmem total.");
+    var minFreeKib = whole(input.minFree, MIN_FREE_KIB_MIN, MIN_FREE_KIB_MAX,
+      "Enter vm.min_free_kbytes as a whole number, such as 16384.",
+      "Enter vm.min_free_kbytes from 1 to 4,194,304.");
+    var scale = whole(input.scale, SCALE_MIN, SCALE_MAX,
+      "Enter the watermark scale factor as a whole number, such as 10.",
+      "Enter a watermark scale factor from 1 to 3000, the kernel's range.");
+
+    var lowmemPages = lowmemMib * PAGES_PER_MIB;
+    var zonePages = zoneMib * PAGES_PER_MIB;
+    var minFreePages = Math.floor(minFreeKib / PAGE_KIB);
+    var zoneMin = Math.floor(minFreePages * zonePages / lowmemPages);
+    var floorGap = Math.floor(zoneMin / 4);
+    var scaleGap = Math.floor(zonePages * scale / SCALE_DENOMINATOR);
+    var gap = Math.max(floorGap, scaleGap);
+
+    var low = zoneMin + gap;
+    var high = low + gap;
+    var promo = high + gap;
+    var bound = scaleGap > floorGap ? "scale" : (scaleGap < floorGap ? "floor" : "tie");
+
+    return {
+      lowmemPages: lowmemPages,
+      zonePages: zonePages,
+      minFreePages: minFreePages,
+      zoneMinPages: zoneMin,
+      floorGapPages: floorGap,
+      scaleGapPages: scaleGap,
+      gapPages: gap,
+      lowPages: low,
+      highPages: high,
+      promoPages: promo,
+      zoneMinMib: round(zoneMin / PAGES_PER_MIB, 2),
+      gapMib: round(gap / PAGES_PER_MIB, 2),
+      lowMib: round(low / PAGES_PER_MIB, 2),
+      highMib: round(high / PAGES_PER_MIB, 2),
+      promoMib: round(promo / PAGES_PER_MIB, 2),
+      highSharePercent: round(high / zonePages * 100, 1),
+      bound: bound,
+      scale: scale,
+      zoneMib: zoneMib,
+      lowmemMib: lowmemMib,
+      minFreeKib: minFreeKib
+    };
+  }
+
+  return {
+    analyze: analyze,
+    round: round,
+    PAGE_KIB: PAGE_KIB,
+    PAGES_PER_MIB: PAGES_PER_MIB,
+    SCALE_DENOMINATOR: SCALE_DENOMINATOR,
+    MIN_LOWMEM_MIB: MIN_LOWMEM_MIB,
+    MAX_LOWMEM_MIB: MAX_LOWMEM_MIB,
+    SCALE_MIN: SCALE_MIN,
+    SCALE_MAX: SCALE_MAX
+  };
+})();
+/* watermarks-core:end */
+
+(function(){
+  "use strict";
+  var form = document.getElementById("wm-form");
+  var lowmemEl = document.getElementById("lowmem");
+  var zoneEl = document.getElementById("zone");
+  var minFreeEl = document.getElementById("minfree");
+  var scaleEl = document.getElementById("scale");
+  var errorBox = document.getElementById("err");
+  var out = document.getElementById("out");
+  var highOut = document.getElementById("high");
+  var highAlt = document.getElementById("high-alt");
+  var badge = document.getElementById("bound-badge");
+  var minOut = document.getElementById("min");
+  var gapOut = document.getElementById("gap");
+  var lowOut = document.getElementById("low");
+  var promoOut = document.getElementById("promo");
+  var shareOut = document.getElementById("share");
+  var pagesOut = document.getElementById("pages");
+  var foot = document.getElementById("foot");
+  var copyButton = document.getElementById("copy");
+  var copyStatus = document.getElementById("copy-status");
+  var lastResult = null;
+
+  function mib(value){
+    return WATERMARKS.round(value, 2).toFixed(2) + " MiB";
+  }
+
+  function pagesMib(pages){
+    return mib(pages / WATERMARKS.PAGES_PER_MIB);
+  }
+
+  function showError(message){
+    errorBox.textContent = message;
+    out.hidden = true;
+    lastResult = null;
+  }
+
+  function boundText(bound){
+    if (bound === "scale") return "Scale factor sets the gap";
+    if (bound === "floor") return "Quarter-min floor sets the gap";
+    return "Scale factor and floor agree";
+  }
+
+  function boundClass(bound){
+    if (bound === "scale") return "badge scale";
+    if (bound === "floor") return "badge floor";
+    return "badge";
+  }
+
+  function refresh(){
+    try {
+      var result = WATERMARKS.analyze({
+        lowmem: lowmemEl.value,
+        zone: zoneEl.value,
+        minFree: minFreeEl.value,
+        scale: scaleEl.value
+      });
+      errorBox.textContent = "";
+      lastResult = result;
+      highOut.textContent = result.highMib.toFixed(2);
+      highAlt.textContent = "kswapd wakes below the low mark of " + result.lowMib.toFixed(2)
+        + " MiB and sleeps again above the high mark";
+      badge.textContent = boundText(result.bound);
+      badge.className = boundClass(result.bound);
+      minOut.textContent = pagesMib(result.zoneMinPages) + " (" + result.zoneMinPages + " pages)";
+      gapOut.textContent = pagesMib(result.gapPages) + " (" + result.gapPages + " pages)";
+      lowOut.textContent = pagesMib(result.lowPages);
+      promoOut.textContent = pagesMib(result.promoPages);
+      shareOut.textContent = result.highSharePercent.toFixed(1) + " %";
+      pagesOut.textContent = result.zoneMinPages + " of " + result.minFreePages + " pages";
+      var gapTerm = result.bound === "floor"
+        ? "a quarter of the min watermark (" + result.floorGapPages + " pages), which beats the scale term ("
+          + result.scaleGapPages + " pages)"
+        : (result.bound === "scale"
+          ? "the scale term (" + result.scaleGapPages + " pages), which beats a quarter of the min watermark ("
+            + result.floorGapPages + " pages)"
+          : "the scale term and a quarter of the min watermark together, which agree at "
+            + result.gapPages + " pages");
+      foot.textContent = "The gap is set by " + gapTerm + ". A " + result.zoneMib
+        + " MiB zone keeps " + result.highMib.toFixed(2) + " MiB free at the high mark, "
+        + result.highSharePercent.toFixed(1) + " % of its managed pages.";
+      out.hidden = false;
+    } catch (error){
+      showError(error.message);
+    }
+  }
+
+  form.addEventListener("submit", function(event){
+    event.preventDefault();
+    refresh();
+  });
+
+  [lowmemEl, zoneEl, minFreeEl, scaleEl].forEach(function(element){
+    element.addEventListener("input", refresh);
+    element.addEventListener("change", refresh);
+  });
+
+  document.getElementById("example").addEventListener("click", function(){
+    lowmemEl.value = "32768";
+    zoneEl.value = "30000";
+    minFreeEl.value = "32768";
+    scaleEl.value = "10";
+    refresh();
+  });
+
+  copyButton.addEventListener("click", function(){
+    if (!lastResult){
+      copyStatus.textContent = "Nothing to copy yet.";
+      return;
+    }
+    var text = "Memory watermarks for a " + lastResult.zoneMib + " MiB zone of " + lastResult.lowmemMib
+      + " MiB lowmem with vm.min_free_kbytes=" + lastResult.minFreeKib + " and scale factor "
+      + lastResult.scale + ": min " + pagesMib(lastResult.zoneMinPages) + ", low "
+      + pagesMib(lastResult.lowPages) + ", high " + pagesMib(lastResult.highPages)
+      + ", promo " + pagesMib(lastResult.promoPages) + "; gap " + pagesMib(lastResult.gapPages)
+      + " set by " + boundText(lastResult.bound).toLowerCase() + ".";
+    if (!navigator.clipboard || !navigator.clipboard.writeText){
+      copyStatus.textContent = "Clipboard unavailable; select the values above.";
+      return;
+    }
+    navigator.clipboard.writeText(text).then(function(){
+      copyStatus.textContent = "Copied.";
+    }, function(){
+      copyStatus.textContent = "Clipboard unavailable; select the values above.";
+    });
+  });
+
+  refresh();
+})();
+</script>
+</body>
+</html>

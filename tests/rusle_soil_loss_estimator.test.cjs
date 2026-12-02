@@ -198,8 +198,8 @@ for (const tool of catalog.tools) {
   }
 }
 assert.ok(!tagOwners.has('soil-loss'), 'no competing soil-loss tag');
-assert.equal(catalog.tools.length, 2650, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2389, 'public total');
+assert.equal(catalog.tools.length, 2651, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2390, 'public total');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Environment').length, 64, 'Environment count');
 
 // ---- Replay every catalogue case.
