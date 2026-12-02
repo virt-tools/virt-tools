@@ -642,6 +642,7 @@ node tests/oscilloscope_rise_time_planner.test.cjs
 node tests/payday_calendar_planner.test.cjs
 node tests/line_ending_converter.test.cjs
 node tests/subtitle_format_converter.test.cjs
+node tests/legume_cooking_yield.test.cjs
 
 python3 -m unittest discover -s tests -p 'test_*.py'
 
