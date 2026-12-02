@@ -141,8 +141,8 @@ assert.equal(new Set(record.aliases).size, record.aliases.length, 'aliases are i
 for (const alias of ['Airy Disk Calculator', 'Diffraction Limit Calculator']) {
   assert.ok(record.aliases.includes(alias), 'alias present: ' + alias);
 }
-assert.equal(catalog.tools.length, 2654, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2393, 'public tools');
+assert.equal(catalog.tools.length, 2655, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2394, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Image').length, 64, 'Image count');
 
 // ---- Slug, name and aliases are unique across every record.
