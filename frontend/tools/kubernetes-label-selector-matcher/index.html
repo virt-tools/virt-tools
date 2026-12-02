@@ -1,0 +1,466 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<script src="/assets/theme-init.js"></script>
+<title>Kubernetes Label Selector Matcher &mdash; Virtual Tools</title>
+<meta name="description" content="Parse a kubectl-style Kubernetes label selector and evaluate it against pasted label sets: apply equality and set-based requirements, see which objects match, and get the exact requirement that rejects each one. Runs in your browser.">
+<link rel="stylesheet" href="/assets/style.css">
+<style>
+.ls-shell{max-width:960px;margin:0 auto}
+.lead,.hint{color:var(--text-dim,#9aa3b2)}
+.panel,.result{background:var(--bg-elev,#171a21);border:1px solid var(--border,#2a2f3a);border-radius:10px;padding:16px;margin:16px 0}
+h2{font-size:1.02rem;margin:0 0 6px}
+.fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 16px;margin-top:10px}
+.field{display:flex;flex-direction:column;gap:5px;min-width:0}
+.field label{font-size:12px;letter-spacing:.05em;text-transform:uppercase;color:var(--text-dim,#9aa3b2)}
+textarea{box-sizing:border-box;width:100%;min-height:9.5rem;background:var(--bg,#0d1117);color:var(--text,#e6e6e6);
+  border:1px solid var(--border,#2a2f3a);border-radius:8px;padding:9px 10px;font:inherit;
+  font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:.9rem;line-height:1.5;resize:vertical}
+textarea:focus-visible,input:focus-visible{outline:2px solid var(--accent,#6ea8fe);outline-offset:1px}
+.hint{font-size:12px;margin:0;line-height:1.5}
+.actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}
+button{font:inherit;font-weight:600;padding:10px 18px;border-radius:8px;border:1px solid var(--accent,#6ea8fe);
+  background:var(--accent,#6ea8fe);color:#0b1017;cursor:pointer;min-height:44px}
+button.ghost{background:transparent;color:var(--accent,#6ea8fe)}
+button:hover{filter:brightness(1.08)}
+button:focus-visible{outline:3px solid var(--accent,#6ea8fe);outline-offset:2px}
+.status{min-height:1.3rem;margin:10px 0 0;font-size:14px}
+.error{color:var(--bad,#f87171);font-size:13px;line-height:1.5;margin:10px 0 0}
+#error[hidden]{display:none}
+.verdict{font-size:1.3rem;font-weight:700;margin:2px 0 4px;overflow-wrap:anywhere}
+.badge{display:inline-block;font:700 11px/1 ui-monospace,monospace;letter-spacing:.06em;text-transform:uppercase;
+  padding:5px 8px;border-radius:6px;border:1px solid var(--border,#2a2f3a);color:var(--text-dim,#9aa3b2);margin-left:8px;vertical-align:.12em}
+.verdict .badge{display:block;width:max-content;margin:8px 0 0}
+.table-wrap{overflow-x:auto;margin-top:14px}
+table{border-collapse:collapse;width:100%;font-size:.92rem}
+th,td{text-align:left;padding:.45rem .5rem;border-bottom:1px solid var(--border,#2a2f3a);vertical-align:top}
+th{font-size:12px;color:var(--text-dim,#9aa3b2);font-weight:600;white-space:nowrap}
+tbody tr:last-child td{border-bottom:0}
+td code{font-size:.9em;overflow-wrap:anywhere}
+.yes{color:var(--good,#3fb950);font-weight:700}
+.no{color:var(--bad,#f87171);font-weight:700}
+ul{margin:.5rem 0 0;padding-left:1.15rem}
+li{margin:.25rem 0;line-height:1.5}
+#warnings:empty{display:none}
+h3{font-size:.95rem;margin:18px 0 4px}
+@media(max-width:720px){
+  .fields{grid-template-columns:1fr}
+  .actions>*{flex:1 1 10rem}
+  .panel,.result{padding:12px}
+  table{font-size:.85rem}
+  th,td{padding:.4rem .3rem}
+  th{white-space:normal}
+  textarea{min-height:8rem}
+}
+</style></head>
+<body>
+<div id="site-header"></div>
+<main class="tool-container"><div class="ls-shell">
+<h1>Kubernetes Label Selector Matcher</h1>
+<p class="lead">Paste a label selector in the <code>kubectl -l</code> form and the label sets you want to test, and the page applies the documented Kubernetes matching rules to every candidate: which ones the selector picks, and for the rest the requirement that rejects them. Everything runs in your browser; the page never contacts a cluster.</p>
+
+<form id="ls-form" novalidate>
+<section class="panel" aria-labelledby="input-title">
+<h2 id="input-title">Selector and label sets</h2>
+<p class="hint">Requirements are comma separated and all must hold. One candidate per line, as <code>key=value</code> pairs separated by commas, optionally prefixed with <code>name:</code>. Blank lines and lines starting with <code>#</code> are ignored.</p>
+<div class="fields">
+<div class="field">
+<label for="selector">Label selector</label>
+<textarea id="selector" spellcheck="false" autocomplete="off" aria-describedby="selector-hint"></textarea>
+<p class="hint" id="selector-hint">Example: <code>app in (web, api),tier!=frontend,partition</code></p>
+</div>
+<div class="field">
+<label for="candidates">Candidate label sets</label>
+<textarea id="candidates" spellcheck="false" autocomplete="off" aria-describedby="candidates-hint"></textarea>
+<p class="hint" id="candidates-hint">Example: <code>web-1: app=web,tier=backend,partition=customerA</code></p>
+</div>
+</div>
+<div class="actions">
+<button id="calculate" class="primary" type="submit">Match candidates</button>
+<button id="example" class="ghost" type="button">Load example</button>
+<button id="reset" class="ghost" type="button">Clear</button>
+</div>
+<p id="status" class="status" role="status" aria-live="polite"></p>
+<p id="error" class="error" role="alert" hidden></p>
+</section>
+</form>
+
+<section class="result" aria-labelledby="result-title">
+<h2 id="result-title">Selector result</h2>
+<p id="verdict" class="verdict">&nbsp;</p>
+<p id="summary" class="hint" style="margin:0">&nbsp;</p>
+<ul id="warnings"></ul>
+<div class="table-wrap" id="req-wrap" hidden>
+<table>
+<thead><tr><th scope="col">Requirement</th><th scope="col">Operator</th><th scope="col">What it requires</th></tr></thead>
+<tbody id="req-rows"></tbody>
+</table>
+</div>
+<div class="table-wrap" id="candidate-wrap" hidden>
+<table>
+<thead><tr><th scope="col">Candidate</th><th scope="col">Labels</th><th scope="col">Result</th><th scope="col">Why</th></tr></thead>
+<tbody id="candidate-rows"></tbody>
+</table>
+</div>
+<h3>How the selector is evaluated</h3>
+<ul id="explanation" class="explain">
+<li>A selector is a comma-separated list of requirements, and every one must hold: the comma is a logical AND. A label selector has no OR operator, so alternatives are written as one set-based requirement such as <code>tier in (frontend, backend)</code>.</li>
+<li><code>=</code> and <code>==</code> require the key to exist with exactly that value. <code>!=</code> also matches an object that has no such key at all, so it excludes a value rather than requiring the key.</li>
+<li><code>in (a, b)</code> requires the key to exist with one of the listed values. <code>notin (a, b)</code> also matches when the key is absent. A bare key requires the key to exist whatever its value, and <code>!key</code> requires it to be absent.</li>
+<li>A label may exist with an empty value: <code>env=</code> selects exactly that empty value, while a bare <code>env</code> selects it however it is valued.</li>
+<li>An empty selector matches every object. The API also has a null selector that matches none, which is a different thing and is not what a blank field means here.</li>
+<li>A key is an optional DNS-subdomain prefix and a name of up to 63 characters, joined by a slash; a value is at most 63 characters and may be empty. Letters, digits, <code>-</code>, <code>_</code> and <code>.</code> are allowed inside, with an alphanumeric at each end.</li>
+</ul>
+<h3>What this does not do</h3>
+<ul id="limits" class="limits">
+<li>It does not contact a cluster or read manifests: you paste the label sets, and only those are tested.</li>
+<li>It models label selectors only. Field selectors such as <code>metadata.name=web-1</code> are a different grammar, and node affinity, topology spread and service endpoint selection are not resolved.</li>
+<li>The undocumented <code>gt</code> and <code>lt</code> operators are refused rather than guessed, so a typo cannot silently select the wrong objects.</li>
+<li>Duplicate label keys in one candidate are refused, because an object's labels are a map and cannot repeat a key.</li>
+<li>Nothing is stored and no account is needed: reloading the page clears the fields.</li>
+</ul>
+</section>
+</div></main>
+<script src="/assets/app.js"></script>
+<script>
+/* label-selector-core:start */
+const KubernetesLabelSelectorCore=(()=>{'use strict';
+const MAX_REQUIREMENTS=64;
+const MAX_CANDIDATES=200;
+const MAX_TEXT=20000;
+const NAME_RE=/^[A-Za-z0-9]([-A-Za-z0-9_.]*[A-Za-z0-9])?$/;
+const CANDIDATE_NAME_RE=/^([^=:]+?)\s*:\s*(.*)$/;
+const DEFAULTS={
+  selector:'app in (web, api),tier!=frontend,partition',
+  candidates:'web-1: app=web,tier=frontend,partition=customerA\n'
+    +'web-2: app=web,tier=backend,partition=customerA\n'
+    +'api-1: app=api,tier=backend\n'
+    +'db-1: app=db,tier=backend,partition=customerB'
+};
+const OPERATOR_NAMES={equals:'equals (=)',notEquals:'not equals (!=)',in:'in a set (in)',notIn:'not in a set (notin)',exists:'exists (bare key)',doesNotExist:'does not exist (!key)'};
+
+function clip(text){return text.length>48?text.slice(0,48)+'...':text;}
+function labelNameOk(name){return name.length>=1&&name.length<=63&&NAME_RE.test(name);}
+
+function validateKey(key,label){
+  const text=String(key);
+  if(text.trim()==='')throw Error(label+' key is empty; a requirement needs a key.');
+  if(text.length>317)throw Error(label+' key is longer than the 317 characters a prefixed label key allows.');
+  const parts=text.split('/');
+  if(parts.length>2)throw Error(label+' key "'+clip(text)+'" contains more than one "/".');
+  let name=text;
+  if(parts.length===2){
+    const prefix=parts[0];name=parts[1];
+    if(prefix.length===0||prefix.length>253||!/^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$/.test(prefix))
+      throw Error(label+' key prefix "'+clip(prefix)+'" is not a DNS subdomain: lowercase letters, digits, "-" and "." only.');
+  }
+  if(!labelNameOk(name))throw Error(label+' key name "'+clip(name)+'" must be 1 to 63 characters of letters, digits, "-", "_" or ".", starting and ending with a letter or digit.');
+}
+
+function validateValue(value,label){
+  const text=String(value);
+  if(text.length>63)throw Error(label+' value is longer than the 63 characters a label value allows.');
+  if(text!==''&&!labelNameOk(text))throw Error(label+' value "'+clip(text)+'" must be empty or 1 to 63 characters of letters, digits, "-", "_" or ".", starting and ending with a letter or digit.');
+}
+
+function splitRequirements(text){
+  const pieces=[];let depth=0;let current='';
+  for(const ch of text){
+    if(ch==='('){depth+=1;if(depth>1)throw Error('A requirement nests parentheses; a value set is a flat list such as tier in (frontend, backend).');}
+    if(ch===')'){depth-=1;if(depth<0)throw Error('The selector closes a ")" that was never opened.');}
+    if(ch===','&&depth===0){pieces.push(current);current='';}
+    else current+=ch;
+  }
+  if(depth!==0)throw Error('The selector has an unclosed "("; every set-based requirement must close it.');
+  pieces.push(current);
+  return pieces;
+}
+
+function splitSet(body,label,key){
+  const values=body.split(',').map(value=>value.trim());
+  for(const value of values){
+    if(value==='')throw Error(label+' has an empty value in its set; remove the stray comma, or use !'+key+' to require the key\'s absence.');
+    validateValue(value,label);
+  }
+  if(new Set(values).size!==values.length)throw Error(label+' lists a value twice; each value only needs to appear once.');
+  return values;
+}
+
+function parseRequirement(segment,index){
+  const label='Requirement '+(index+1);
+  const text=String(segment).trim();
+  if(text==='')throw Error(label+' is empty; remove the extra comma.');
+  if(text.charAt(0)==='!'){
+    const key=text.slice(1).trim();
+    validateKey(key,label);
+    return {key:key,operator:'doesNotExist',values:[]};
+  }
+  const set=/^([^=!]+?)\s+(in|notin)\s+\(([\s\S]*)\)$/.exec(text);
+  if(set){
+    const key=set[1].trim();
+    validateKey(key,label);
+    const body=set[3].trim();
+    if(body==='')throw Error(label+' has an empty value set; list at least one value, or use !'+key+' to require the key\'s absence.');
+    return {key:key,operator:set[2]==='in'?'in':'notIn',values:splitSet(body,label,key)};
+  }
+  if(/[<>]/.test(text))throw Error(label+' uses "<" or ">", which a label selector does not have; the documented forms are =, ==, !=, in, notin, a bare key and !key.');
+  const equality=/^([^=]+?)\s*(!=|==|=)\s*([\s\S]*)$/.exec(text);
+  if(equality){
+    const key=equality[1].trim();
+    const value=equality[3].trim();
+    validateKey(key,label);
+    validateValue(value,label);
+    return {key:key,operator:equality[2]==='!='?'notEquals':'equals',values:[value]};
+  }
+  if(/[\s(]/.test(text)&&/(^|\s)(in|notin)\s*(\(|$)/.test(text))throw Error(label+' has a malformed set-based requirement; write it as key in (value1, value2), with a space on both sides of the operator.');
+  validateKey(text,label);
+  return {key:text,operator:'exists',values:[]};
+}
+
+function parseSelector(raw){
+  const text=String(raw===undefined||raw===null?'':raw);
+  if(text.length>MAX_TEXT)throw Error('The selector is longer than '+MAX_TEXT+' characters; shorten it.');
+  const trimmed=text.trim();
+  if(trimmed==='')return {empty:true,requirements:[],warnings:[]};
+  const pieces=splitRequirements(trimmed);
+  if(pieces.length>MAX_REQUIREMENTS)throw Error('List at most '+MAX_REQUIREMENTS+' requirements; got '+pieces.length+'.');
+  const requirements=pieces.map((piece,index)=>parseRequirement(piece,index));
+  const warnings=[],seen={};
+  requirements.forEach((requirement,index)=>{
+    const signature=requirementText(requirement);
+    if(seen[signature])warnings.push('Requirement '+(index+1)+' repeats "'+signature+'", which changes nothing.');
+    else seen[signature]=true;
+  });
+  return {empty:false,requirements:requirements,warnings:warnings};
+}
+
+function requirementText(requirement){
+  if(requirement.operator==='exists')return requirement.key;
+  if(requirement.operator==='doesNotExist')return '!'+requirement.key;
+  if(requirement.operator==='equals')return requirement.key+'='+requirement.values[0];
+  if(requirement.operator==='notEquals')return requirement.key+'!='+requirement.values[0];
+  if(requirement.operator==='in')return requirement.key+' in ('+requirement.values.join(', ')+')';
+  return requirement.key+' notin ('+requirement.values.join(', ')+')';
+}
+
+function operatorRequirement(requirement){
+  const key=requirement.key;
+  if(requirement.operator==='exists')return 'The key "'+key+'" must exist, whatever its value (an empty value counts).';
+  if(requirement.operator==='doesNotExist')return 'The key "'+key+'" must be absent.';
+  if(requirement.operator==='equals')return 'The key "'+key+'" must exist and equal "'+requirement.values[0]+'".';
+  if(requirement.operator==='notEquals')return 'The key "'+key+'" must be absent, or present with a value other than "'+requirement.values[0]+'".';
+  if(requirement.operator==='in')return 'The key "'+key+'" must exist and hold one of ('+requirement.values.join(', ')+').';
+  return 'The key "'+key+'" must be absent, or hold a value outside ('+requirement.values.join(', ')+').';
+}
+
+function matches(requirement,labels){
+  const has=Object.prototype.hasOwnProperty.call(labels,requirement.key);
+  const value=has?labels[requirement.key]:'';
+  switch(requirement.operator){
+    case 'equals':return has&&value===requirement.values[0];
+    case 'notEquals':return !has||value!==requirement.values[0];
+    case 'in':return has&&requirement.values.indexOf(value)>=0;
+    case 'notIn':return !has||requirement.values.indexOf(value)<0;
+    case 'exists':return has;
+    default:return !has;
+  }
+}
+
+function failureReason(requirement,labels){
+  const has=Object.prototype.hasOwnProperty.call(labels,requirement.key);
+  const value=has?labels[requirement.key]:'';
+  switch(requirement.operator){
+    case 'equals':
+      return has?'The key "'+requirement.key+'" is "'+value+'", not "'+requirement.values[0]+'".':'The key "'+requirement.key+'" is absent.';
+    case 'notEquals':
+      return 'The key "'+requirement.key+'" is "'+requirement.values[0]+'", the value the requirement excludes.';
+    case 'in':
+      return has?'The key "'+requirement.key+'" is "'+value+'", which is not in ('+requirement.values.join(', ')+').':'The key "'+requirement.key+'" is absent, and "in" needs it.';
+    case 'notIn':
+      return 'The key "'+requirement.key+'" is "'+value+'", which is in the excluded set ('+requirement.values.join(', ')+').';
+    case 'exists':
+      return 'The key "'+requirement.key+'" is absent.';
+    default:
+      return 'The key "'+requirement.key+'" is present as "'+value+'".';
+  }
+}
+
+function parseCandidates(raw){
+  const text=String(raw===undefined||raw===null?'':raw);
+  if(text.length>MAX_TEXT)throw Error('The candidate list is longer than '+MAX_TEXT+' characters; shorten it.');
+  const lines=text.split(/\r?\n/);
+  const candidates=[],names={};
+  for(let index=0;index<lines.length;index+=1){
+    const line=lines[index].trim();
+    if(line===''||line.charAt(0)==='#')continue;
+    const where='Candidate line '+(index+1);
+    let name='';
+    let body=line;
+    const named=CANDIDATE_NAME_RE.exec(line);
+    if(named){
+      name=named[1].trim();
+      body=named[2].trim();
+      if(!labelNameOk(name))throw Error(where+' name "'+clip(name)+'" must be 1 to 63 characters of letters, digits, "-", "_" or ".", starting and ending with a letter or digit.');
+      if(names[name])throw Error('Two candidates are named "'+name+'"; name each line once.');
+      names[name]=true;
+    }
+    const labels={};
+    if(body!==''){
+      for(const entry of body.split(',')){
+        const pair=entry.trim();
+        if(pair==='')throw Error(where+' has an empty label; remove the stray comma.');
+        const eq=pair.indexOf('=');
+        if(eq<0)throw Error(where+' has "'+clip(pair)+'" without "="; write each label as key=value.');
+        const key=pair.slice(0,eq).trim();
+        const value=pair.slice(eq+1).trim();
+        const label=name?'Candidate "'+name+'"':where;
+        validateKey(key,label);
+        validateValue(value,label);
+        if(Object.prototype.hasOwnProperty.call(labels,key))throw Error(label+' repeats the label key "'+key+'".');
+        labels[key]=value;
+      }
+    }
+    candidates.push({name:name||('candidate '+(candidates.length+1)),labels:labels});
+    if(candidates.length>MAX_CANDIDATES)throw Error('List at most '+MAX_CANDIDATES+' candidates; got more.');
+  }
+  if(candidates.length===0)throw Error('Add at least one candidate label set; blank input has nothing to match.');
+  return candidates;
+}
+
+function evaluate(selectorText,candidateText){
+  const selector=parseSelector(selectorText);
+  const candidates=parseCandidates(candidateText);
+  let matched=0;
+  const results=candidates.map(candidate=>{
+    const failures=selector.requirements
+      .filter(requirement=>!matches(requirement,candidate.labels))
+      .map(requirement=>({requirement:requirement,reason:failureReason(requirement,candidate.labels)}));
+    if(failures.length===0)matched+=1;
+    return {name:candidate.name,labels:candidate.labels,matches:failures.length===0,failures:failures};
+  });
+  return {selector:selector,candidates:results,matched:matched,total:results.length};
+}
+
+return {parseSelector:parseSelector,parseCandidates:parseCandidates,matches:matches,evaluate:evaluate,
+  requirementText:requirementText,operatorRequirement:operatorRequirement,failureReason:failureReason,
+  validateKey:validateKey,validateValue:validateValue,DEFAULTS:DEFAULTS,OPERATOR_NAMES:OPERATOR_NAMES};
+})();
+/* label-selector-core:end */
+</script>
+<script>
+(function(){
+  'use strict';
+  var core=KubernetesLabelSelectorCore;
+  var form=document.getElementById('ls-form');
+  var selectorInput=document.getElementById('selector');
+  var candidatesInput=document.getElementById('candidates');
+  var statusEl=document.getElementById('status');
+  var errorEl=document.getElementById('error');
+  var verdictEl=document.getElementById('verdict');
+  var summaryEl=document.getElementById('summary');
+  var warningsEl=document.getElementById('warnings');
+  var reqWrap=document.getElementById('req-wrap');
+  var reqRows=document.getElementById('req-rows');
+  var candidateWrap=document.getElementById('candidate-wrap');
+  var candidateRows=document.getElementById('candidate-rows');
+
+  function clear(node){while(node.firstChild)node.removeChild(node.firstChild);}
+  function cell(text,className){
+    var td=document.createElement('td');
+    var span=document.createElement('span');
+    if(className)span.className=className;
+    span.textContent=text;
+    td.appendChild(span);
+    return td;
+  }
+  function labelsText(labels){
+    var keys=Object.keys(labels).sort();
+    if(keys.length===0)return '(no labels)';
+    return keys.map(function(key){return key+'='+labels[key];}).join(', ');
+  }
+  function showError(message){
+    errorEl.textContent=message;
+    errorEl.hidden=false;
+    statusEl.textContent='Not evaluated: fix the input above.';
+    verdictEl.textContent='not computed';
+    summaryEl.textContent='';
+    clear(warningsEl);clear(reqRows);clear(candidateRows);
+    reqWrap.hidden=true;candidateWrap.hidden=true;
+  }
+  function render(result){
+    var selector=result.selector;
+    verdictEl.textContent='Matched '+result.matched+' of '+result.total+(result.total===1?' candidate':' candidates');
+    var badge=document.createElement('span');
+    badge.className='badge';
+    badge.textContent=selector.empty?'empty selector':'AND of '+selector.requirements.length;
+    verdictEl.appendChild(badge);
+    summaryEl.textContent=selector.empty
+      ?'An empty selector matches every object, so all candidates match.'
+      :'Every requirement must hold; the last column names the first one that rejects a candidate.';
+    clear(warningsEl);
+    selector.warnings.forEach(function(warning){
+      var li=document.createElement('li');li.textContent=warning;warningsEl.appendChild(li);
+    });
+    clear(reqRows);
+    selector.requirements.forEach(function(requirement){
+      var tr=document.createElement('tr');
+      var name=document.createElement('td');name.appendChild(document.createTextNode(core.requirementText(requirement)));
+      tr.appendChild(name);
+      tr.appendChild(cell(core.OPERATOR_NAMES[requirement.operator]));
+      tr.appendChild(cell(core.operatorRequirement(requirement)));
+      reqRows.appendChild(tr);
+    });
+    reqWrap.hidden=selector.requirements.length===0;
+    clear(candidateRows);
+    result.candidates.forEach(function(candidate){
+      var tr=document.createElement('tr');
+      var name=document.createElement('td');name.textContent=candidate.name;tr.appendChild(name);
+      var labels=document.createElement('td');var code=document.createElement('code');
+      code.textContent=labelsText(candidate.labels);labels.appendChild(code);tr.appendChild(labels);
+      tr.appendChild(cell(candidate.matches?'match':'no match',candidate.matches?'yes':'no'));
+      var why=candidate.matches?'Matched every requirement.'
+        :candidate.failures[0].reason+(candidate.failures.length>1?' Plus '+(candidate.failures.length-1)+' more failing requirement(s).':'');
+      tr.appendChild(cell(why));
+      candidateRows.appendChild(tr);
+    });
+    candidateWrap.hidden=false;
+    errorEl.hidden=true;
+    errorEl.textContent='';
+    statusEl.textContent='Evaluated '+result.total+' candidate(s) against '+(selector.empty?'an empty selector':selector.requirements.length+' requirement(s)')+'.';
+  }
+  function run(){
+    var result;
+    try{
+      result=core.evaluate(selectorInput.value,candidatesInput.value);
+    }catch(error){
+      showError(error.message);
+      return;
+    }
+    render(result);
+  }
+  form.addEventListener('submit',function(event){event.preventDefault();run();});
+  document.getElementById('example').addEventListener('click',function(){
+    selectorInput.value=core.DEFAULTS.selector;
+    candidatesInput.value=core.DEFAULTS.candidates;
+    run();
+    selectorInput.focus();
+  });
+  document.getElementById('reset').addEventListener('click',function(){
+    selectorInput.value='';candidatesInput.value='';
+    errorEl.hidden=true;errorEl.textContent='';
+    statusEl.textContent='Fields cleared.';
+    verdictEl.textContent='not computed';
+    summaryEl.textContent='';
+    clear(warningsEl);clear(reqRows);clear(candidateRows);
+    reqWrap.hidden=true;candidateWrap.hidden=true;
+    selectorInput.focus();
+  });
+  selectorInput.value=core.DEFAULTS.selector;
+  candidatesInput.value=core.DEFAULTS.candidates;
+  run();
+})();
+</script>
+</body>
+</html>

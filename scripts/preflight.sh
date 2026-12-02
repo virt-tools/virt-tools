@@ -571,6 +571,7 @@ node tests/seed_germination_rate_calculator.test.cjs
 node tests/dissolved_oxygen_saturation.test.cjs
 node tests/tonearm_cartridge_resonance.test.cjs
 node tests/kubernetes_taint_toleration_checker.test.cjs
+node tests/kubernetes_label_selector_matcher.test.cjs
 node tests/vrrp_hsrp_virtual_mac_resolver.test.cjs
 node tests/multipath_delay_spread_analyzer.test.cjs
 node tests/whole_body_vibration.test.cjs
