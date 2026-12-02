@@ -637,6 +637,7 @@ node tests/loudspeaker_spl_power_planner.test.cjs
 node tests/systemd_restart_backoff_planner.test.cjs
 node tests/java_class_file_version_inspector.test.cjs
 node tests/dhcp_message_decoder.test.cjs
+node tests/ntp_packet_decoder.test.cjs
 
 python3 -m unittest discover -s tests -p 'test_*.py'
 
