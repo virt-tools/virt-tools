@@ -95,9 +95,9 @@ for (const source of record.sources) {
 assert.ok(record.sources.some((source) => source.url.includes('iso.org')), 'ISO 6976 is cited');
 assert.ok(record.sources.some((source) => source.url.includes('nationalgas.com')), 'the UK gas-quality guide is cited');
 
-assert.equal(catalog.tools.length, 2656, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2395, 'public tools');
-assert.equal(catalog.tools.filter((tool) => tool.category === 'Oil, Gas & Marine Engineering').length, 62,
+assert.equal(catalog.tools.length, 2657, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2396, 'public tools');
+assert.equal(catalog.tools.filter((tool) => tool.category === 'Oil, Gas & Marine Engineering').length, 63,
   'Oil, Gas & Marine Engineering count');
 
 // ---- Every catalog case replays through the same core the page uses.
