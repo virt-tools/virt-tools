@@ -656,6 +656,7 @@ node tests/vapor_pressure_deficit.test.cjs
 node tests/baffle_step.test.cjs
 node tests/memory_watermark_planner.test.cjs
 node tests/arp_packet_decoder.test.cjs
+node tests/iptables_rule_explainer.test.cjs
 
 python3 -m unittest discover -s tests -p 'test_*.py'
 
