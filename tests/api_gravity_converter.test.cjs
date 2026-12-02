@@ -138,10 +138,10 @@ refuses({}, 'Choose API gravity, specific gravity or density.');
 const catalog = JSON.parse(fs.readFileSync(path.join(root, 'frontend/assets/tool-catalog.json'), 'utf8'));
 const pageDirs = fs.readdirSync(path.join(root, 'frontend', 'tools'), { withFileTypes: true })
   .filter((entry) => entry.isDirectory()).length;
-assert.equal(catalog.tools.length, 2659, 'catalog records');
+assert.equal(catalog.tools.length, 2660, 'catalog records');
 assert.equal(catalog.tools.filter((tool) => tool.listed !== false).length, pageDirs,
   'every listed tool record has a page');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2398, 'public tools');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2399, 'public tools');
 const record = catalog.tools.find((tool) => tool.slug === slug);
 assert.ok(record, 'catalog record missing');
 assert.equal(record.name, 'API Gravity Converter');
