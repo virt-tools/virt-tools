@@ -41,9 +41,9 @@ assert.equal(record.testCases.length, 22);
 assert.equal(record.testCases.filter((item) => item.kind === 'golden').length, 5);
 assert.equal(record.testCases.filter((item) => item.kind === 'boundary').length, 5);
 assert.equal(record.testCases.filter((item) => item.kind === 'validation').length, 12);
-assert.equal(catalog.tools.length, 2641, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2380, 'public tools');
-assert.equal(catalog.tools.filter((tool) => tool.category === 'Converters').length, 62,
+assert.equal(catalog.tools.length, 2642, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2381, 'public tools');
+assert.equal(catalog.tools.filter((tool) => tool.category === 'Converters').length, 63,
   'Converters count');
 
 // No other record claims this slug, name, alias or distinctive tag.
