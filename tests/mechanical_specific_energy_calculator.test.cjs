@@ -202,8 +202,8 @@ assert.equal(goldens, 10, 'golden cases');
 assert.equal(refusals, 13, 'refusal cases');
 
 // ---- Catalog totals pinned site-wide.
-assert.equal(catalog.tools.length, 2666, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2405, 'public tools');
+assert.equal(catalog.tools.length, 2667, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2406, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Oil, Gas & Marine Engineering').length, 63,
   'Oil, Gas & Marine Engineering count');
 
