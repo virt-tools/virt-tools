@@ -264,8 +264,8 @@ for (const value of [record.name, ...record.aliases]) {
 const aliases = record.aliases.map((value) => value.toLowerCase());
 assert.equal(new Set(aliases).size, aliases.length, 'aliases are internally unique');
 
-assert.equal(catalog.tools.length, 2673, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2412, 'public tools');
+assert.equal(catalog.tools.length, 2674, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2413, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Encoding').length, 64, 'Encoding count');
 
 // ---- Page contract: shared assets, labelled controls, no storage or network.

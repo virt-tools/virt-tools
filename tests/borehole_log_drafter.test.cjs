@@ -175,9 +175,9 @@ assert.equal(new Set(record.aliases).size, record.aliases.length, 'aliases are i
 for (const alias of ['Borehole Log Drafter', 'borehole log drafter', 'lithology log drafter']) {
   assert.ok(record.aliases.includes(alias), 'alias present: ' + alias);
 }
-assert.equal(catalog.tools.length, 2673, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2412, 'public tools');
-assert.equal(catalog.tools.filter((tool) => tool.category === 'Civil & Geotechnical Engineering').length, 63,
+assert.equal(catalog.tools.length, 2674, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2413, 'public tools');
+assert.equal(catalog.tools.filter((tool) => tool.category === 'Civil & Geotechnical Engineering').length, 64,
   'Civil & Geotechnical count');
 
 const owners = new Map();
