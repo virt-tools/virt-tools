@@ -128,8 +128,8 @@ assert.ok(record.sources.every((source) => /^https:\/\//.test(source.url)), 'sou
 assert.ok(record.method && record.method.length > 700, 'method explains the equations and the no-averaging rule');
 assert.ok(record.description.endsWith('Runs locally in your browser.'));
 assert.equal(record.testCases.length, 20, 'catalog has the full test case set');
-assert.equal(catalog.tools.length, 2670, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2409, 'public tools');
+assert.equal(catalog.tools.length, 2671, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2410, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Environment').length, 64, 'Environment count');
 assert.equal(new Set(catalog.tools.map((tool) => tool.slug)).size, catalog.tools.length, 'slugs are unique');
 

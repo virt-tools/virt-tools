@@ -285,8 +285,8 @@ for (const tool of catalog.tools) {
 }
 
 // ---- Catalog totals and the category this tool joins.
-assert.equal(catalog.tools.length, 2670, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2409, 'public tools');
+assert.equal(catalog.tools.length, 2671, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2410, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Oil, Gas & Marine Engineering').length, 63, 'Oil, gas and marine count');
 
 // ---- The page stays self-contained, offline, labelled and keyboard accessible.

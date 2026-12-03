@@ -673,6 +673,7 @@ node tests/workout_session_time_planner.test.cjs
 node tests/hf_skip_distance_calculator.test.cjs
 node tests/ethiopian_coptic_calendar_converter.test.cjs
 node tests/cricket_bowling_figures_calculator.test.cjs
+node tests/solid_angle_converter.test.cjs
 
 python3 -m unittest discover -s tests -p 'test_*.py'
 
