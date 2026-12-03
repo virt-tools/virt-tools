@@ -683,6 +683,7 @@ node tests/tailstock_offset_calculator.test.cjs
 node tests/polar_stereographic_projection.test.cjs
 node tests/organ_stop_footage_calculator.test.cjs
 node tests/baseline_grid_calculator.test.cjs
+node tests/beehive_winter_stores_calculator.test.cjs
 
 python3 -m unittest discover -s tests -p 'test_*.py'
 
