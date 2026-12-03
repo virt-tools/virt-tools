@@ -670,6 +670,7 @@ node tests/kombucha_batch_planner.test.cjs
 node tests/guitar_string_spacing.test.cjs
 node tests/video_part_split_planner.test.cjs
 node tests/workout_session_time_planner.test.cjs
+node tests/hf_skip_distance_calculator.test.cjs
 
 python3 -m unittest discover -s tests -p 'test_*.py'
 
