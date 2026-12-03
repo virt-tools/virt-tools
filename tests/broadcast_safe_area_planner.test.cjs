@@ -41,8 +41,8 @@ assert.match(record.sources[0].url, /^https:\/\/tech\.ebu\.ch\/.*r095\.pdf$/, 't
 assert.ok(record.sources[0].title.includes('3.5%') && record.sources[0].title.includes('16.25%'),
   'the source title names the margins');
 
-assert.equal(catalog.tools.length, 2674, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2413, 'public tools');
+assert.equal(catalog.tools.length, 2675, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2414, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Video').length, 63, 'Video count');
 
 // The slug, name and aliases must not be shared with another record.

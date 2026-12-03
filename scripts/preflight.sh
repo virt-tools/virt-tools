@@ -677,6 +677,7 @@ node tests/solid_angle_converter.test.cjs
 node tests/hsts_header_builder.test.cjs
 node tests/content_disposition_filename_encoder.test.cjs
 node tests/earthwork_volume_calculator.test.cjs
+node tests/wet_felting_shrinkage_calculator.test.cjs
 
 python3 -m unittest discover -s tests -p 'test_*.py'
 

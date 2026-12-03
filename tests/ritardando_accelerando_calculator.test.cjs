@@ -225,8 +225,8 @@ assert.equal(kinds('edge'), 2, 'two edge cases');
 assert.equal(kinds('validation'), 8, 'eight validation cases');
 const occurrences = catalog.tools.filter((tool) => tool.slug === slug).length;
 assert.equal(occurrences, 1, 'slug is unique');
-assert.equal(catalog.tools.length, 2674, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2413, 'public tools');
+assert.equal(catalog.tools.length, 2675, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2414, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Music').length, 63, 'Music count');
 for (const other of catalog.tools) {
   if (other.slug === slug) continue;
