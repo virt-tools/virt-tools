@@ -1,0 +1,697 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<script src="/assets/theme-init.js"></script>
+<title>HTTP/2 Frame Decoder &mdash; Virtual Tools</title>
+<meta name="description" content="Decode HTTP/2 frames from their hex bytes: the 9-byte frame header, the type and flag bits, the stream identifier, SETTINGS pairs, WINDOW_UPDATE increments, PING data, GOAWAY error codes and padding, without decoding HPACK.">
+<link rel="stylesheet" href="/assets/style.css">
+<style>
+.field{display:flex;flex-direction:column;gap:6px;margin:0}
+.field label{font-weight:700}
+textarea#hex{box-sizing:border-box;width:100%;min-height:112px;max-width:760px;padding:10px 12px;border-radius:8px;
+  border:1px solid var(--border,#2a2f3a);background:var(--bg-elev,#171a21);color:var(--text,#e6e6e6);
+  font-family:ui-monospace,monospace;font-size:15px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere;
+  resize:vertical;outline:none}
+textarea#hex:focus-visible{outline:2px solid var(--accent,#6ea8fe);outline-offset:1px}
+textarea#hex::placeholder{color:var(--text-dim,#9aa3b2)}
+.hint{color:var(--text-dim,#9aa3b2);font-size:12.5px;margin:10px 0 0;line-height:1.45;max-width:760px}
+.actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:12px 0 0}
+.actions button{font:inherit;font-weight:600;padding:10px 22px;border-radius:8px;border:1px solid var(--accent,#6ea8fe);
+  background:var(--accent,#6ea8fe);color:#0b1017;cursor:pointer;min-height:44px}
+.actions button:hover{filter:brightness(1.08)}
+.actions button:focus-visible{outline:3px solid var(--accent,#6ea8fe);outline-offset:2px}
+.err{color:var(--bad,#f87171);font-size:13px;margin:10px 0 0;min-height:1.2em;line-height:1.4}
+.out{background:var(--bg-elev,#171a21);border:1px solid var(--border,#2a2f3a);border-radius:10px;padding:16px;margin:16px 0 0}
+.out .label{text-align:center;font-size:11px;letter-spacing:.09em;text-transform:uppercase;color:var(--text-dim,#9aa3b2)}
+.out .big{font-size:clamp(1.1rem,5.2vw,1.7rem);font-weight:800;font-family:ui-monospace,monospace;text-align:center;
+  padding:2px 0 4px;overflow-wrap:anywhere;line-height:1.35}
+.out .sub{text-align:center;color:var(--text-dim,#9aa3b2);font-size:13px;margin:6px 0 0;line-height:1.45;overflow-wrap:anywhere}
+.notes{margin:12px 0 0;padding:0;list-style:none;display:grid;gap:6px}
+.notes li{font-size:12.5px;line-height:1.45;color:var(--text-dim,#9aa3b2);padding-left:14px;position:relative;overflow-wrap:anywhere}
+.notes li::before{content:"!";position:absolute;left:0;color:var(--warn,#fbbf24);font-weight:700}
+.wrap{overflow-x:auto;margin:18px 0 0}
+table.ref{display:table;width:100%;border-collapse:collapse;font-size:13.5px}
+table.ref caption{caption-side:top;text-align:left;color:var(--text-dim,#9aa3b2);font-size:12.5px;padding:0 0 6px}
+table.ref th,table.ref td{border-bottom:1px solid var(--border,#2a2f3a);padding:7px 8px;text-align:left;vertical-align:top}
+table.ref thead th{color:var(--text-dim,#9aa3b2);font-weight:600;font-size:12px;letter-spacing:.03em}
+table.ref tbody th{font-weight:500;width:34%}
+table.ref td{font-family:ui-monospace,monospace;overflow-wrap:anywhere}
+#summary-table td{overflow-wrap:anywhere}
+#frames-table td.num{font-variant-numeric:tabular-nums;white-space:nowrap}
+#frames-table td.flags{font-size:12.5px}
+#frames-table td.contents{font-family:inherit;font-size:13px;line-height:1.45}
+.note{color:var(--text-dim,#9aa3b2);font-size:12.5px;line-height:1.55;margin:18px 0 0;max-width:840px}
+@media (max-width:640px){
+  .actions button{flex:1 1 auto}
+  table.ref th,table.ref td{padding:6px 5px;font-size:12.5px}
+  #summary-table tbody th{width:42%}
+  .wrap{overflow-x:visible}
+  #frames-table thead{display:none}
+  #frames-table,#frames-table tbody,#frames-table tr,#frames-table td{display:block;width:100%}
+  #frames-table caption{display:block;width:100%;text-align:left;white-space:normal}
+  #frames-table tr{display:grid;grid-template-columns:auto 1fr auto;gap:2px 8px;padding:10px 0;
+    border-bottom:1px solid var(--border,#2a2f3a)}
+  #frames-table td{padding:0;border:0;min-width:0}
+  #frames-table td:nth-child(1){grid-row:1;grid-column:1;color:var(--text-dim,#9aa3b2);font-size:11px}
+  #frames-table td:nth-child(4){grid-row:1;grid-column:2;font-weight:700}
+  #frames-table td:nth-child(6){grid-row:1;grid-column:3;color:var(--text-dim,#9aa3b2);font-size:12px}
+  #frames-table td:nth-child(2){grid-row:2;grid-column:1;color:var(--text-dim,#9aa3b2);font-size:11px}
+  #frames-table td:nth-child(2)::before{content:"at "}
+  #frames-table td:nth-child(3){grid-row:2;grid-column:2;color:var(--text-dim,#9aa3b2);font-size:11px}
+  #frames-table td:nth-child(3)::after{content:" bytes"}
+  #frames-table td:nth-child(5){grid-row:2;grid-column:3;color:var(--text-dim,#9aa3b2);font-size:11px;text-align:right}
+  #frames-table td:nth-child(7){grid-row:3;grid-column:1 / -1;font-size:12.5px;color:var(--text,#e6e6e6);opacity:.85}
+}
+</style>
+</head>
+<body>
+<div id="site-header"></div>
+<main>
+<div class="tool-header">
+<h1>HTTP/2 Frame Decoder</h1>
+<p>Paste the hex bytes of one or more HTTP/2 frames, each starting at its 9-byte frame header, and read the type, flag bits, stream identifier and payload fields. Header block fragments are measured but not decompressed.</p>
+</div>
+<div class="panel">
+<form id="h2-form" novalidate>
+<div class="field">
+<label for="hex">Bytes (hex)</label>
+<textarea id="hex" rows="6" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="00 00 0c 04 00 00 00 00 00 00 03 00 00 00 64"></textarea>
+</div>
+<p class="hint">Frames are read back to back from the first byte, with no TLS record, connection preface or HTTP/1 head in front. Spaces, commas, colons, 0x prefixes and dump offset labels are ignored. Paste at most 64 frames.</p>
+<div class="err" id="err" role="alert" aria-live="polite"></div>
+<div class="actions">
+<button type="submit">Decode</button>
+</div>
+</form>
+<div class="out" id="out" aria-live="polite" aria-atomic="true"></div>
+<div class="wrap">
+<table class="ref" id="summary-table">
+<caption>Trace summary</caption>
+<tbody>
+<tr><th scope="row">Frames</th><td id="frame-count"></td></tr>
+<tr><th scope="row">Bytes pasted</th><td id="total-bytes"></td></tr>
+<tr><th scope="row">Frame payload</th><td id="payload-bytes"></td></tr>
+<tr><th scope="row">Stream identifiers</th><td id="streams"></td></tr>
+</tbody>
+</table>
+</div>
+<div class="wrap">
+<table class="ref" id="frames-table">
+<caption>Frames in wire order</caption>
+<thead><tr><th scope="col">#</th><th scope="col">Offset</th><th scope="col">Length</th><th scope="col">Type</th><th scope="col">Flags</th><th scope="col">Stream</th><th scope="col">Contents</th></tr></thead>
+<tbody id="frames"></tbody>
+</table>
+</div>
+<ul class="notes" id="notes"></ul>
+<p class="note" id="method">Each frame begins with a nine-byte header: a 24-bit payload length, an 8-bit type, an 8-bit flags field and a 32-bit field whose most significant bit is reserved and whose remaining 31 bits are the stream identifier. RFC 9113 defines ten types: DATA, HEADERS, PRIORITY, RST_STREAM, SETTINGS, PUSH_PROMISE, PING, GOAWAY, WINDOW_UPDATE and CONTINUATION. Flags are type-specific, and a flag bit a type does not define is ignored, so a set bit shown as undefined is not an error. SETTINGS, PING and GOAWAY belong on stream 0; DATA, HEADERS, PRIORITY, RST_STREAM, PUSH_PROMISE and CONTINUATION belong on a nonzero stream; WINDOW_UPDATE may appear on either. The page names those rule breaks, reserved-bit use, settings values outside their allowed ranges and a zero WINDOW_UPDATE increment, but it keeps decoding. A SETTINGS payload must be a multiple of six bytes, a PING payload is exactly eight, and RST_STREAM, PRIORITY and WINDOW_UPDATE are exactly four or five; a frame that cannot fit those fixed sizes, that runs past the pasted bytes or that sets PADDED with no pad length byte is refused. Header block fragments are measured and never decompressed: HPACK state spans frames, so a fragment cannot be read on its own. Nothing is captured or sent, and everything runs in your browser.</p>
+</div>
+</main>
+<script src="/assets/app.js"></script>
+<script>
+/* h2-core:start */
+var H2Core = (function(){
+  "use strict";
+  var MAX_FRAMES = 64;
+  var DEFAULT_HEX = "00 00 0c 04 00 00 00 00 00 00 03 00 00 00 64 00 04 00 01 00 00 00 00 04 08 00 00 00 00 01 00 01 00 00 00 00 06 01 05 00 00 00 01 82 86 84 41 8c f1";
+  var TYPES = {
+    0: "DATA",
+    1: "HEADERS",
+    2: "PRIORITY",
+    3: "RST_STREAM",
+    4: "SETTINGS",
+    5: "PUSH_PROMISE",
+    6: "PING",
+    7: "GOAWAY",
+    8: "WINDOW_UPDATE",
+    9: "CONTINUATION"
+  };
+  var FLAGS = {
+    0: {1: "END_STREAM", 8: "PADDED"},
+    1: {1: "END_STREAM", 4: "END_HEADERS", 8: "PADDED", 32: "PRIORITY"},
+    2: {},
+    3: {},
+    4: {1: "ACK"},
+    5: {4: "END_HEADERS", 8: "PADDED"},
+    6: {1: "ACK"},
+    7: {},
+    8: {},
+    9: {4: "END_HEADERS"}
+  };
+  var ERROR_CODES = {
+    0: "NO_ERROR",
+    1: "PROTOCOL_ERROR",
+    2: "INTERNAL_ERROR",
+    3: "FLOW_CONTROL_ERROR",
+    4: "SETTINGS_TIMEOUT",
+    5: "STREAM_CLOSED",
+    6: "FRAME_SIZE_ERROR",
+    7: "REFUSED_STREAM",
+    8: "CANCEL",
+    9: "COMPRESSION_ERROR",
+    10: "CONNECT_ERROR",
+    11: "ENHANCE_YOUR_CALM",
+    12: "INADEQUATE_SECURITY",
+    13: "HTTP_1_1_REQUIRED"
+  };
+  var SETTINGS = {
+    1: {name: "HEADER_TABLE_SIZE", note: "the HPACK dynamic table size, initially 4096 octets"},
+    2: {name: "ENABLE_PUSH", note: "0 or 1, initially 1"},
+    3: {name: "MAX_CONCURRENT_STREAMS", note: "initially unlimited"},
+    4: {name: "INITIAL_WINDOW_SIZE", note: "initially 65535 octets, at most 2147483647"},
+    5: {name: "MAX_FRAME_SIZE", note: "initially 16384, between 16384 and 16777215"},
+    6: {name: "MAX_HEADER_LIST_SIZE", note: "initially unlimited"}
+  };
+  var ZERO_STREAM = {4: true, 6: true, 7: true};
+
+  function fail(message){ throw new Error(message); }
+  function plural(count, one, many){ return count + " " + (count === 1 ? one : many); }
+  function isHex(text){ return /^[0-9a-f]+$/i.test(text); }
+  function byteHex(value){
+    var text = value.toString(16);
+    return text.length < 2 ? "0" + text : text;
+  }
+  function hexWord(value){
+    var text = (value >>> 0).toString(16);
+    while (text.length < 4) text = "0" + text;
+    return "0x" + text;
+  }
+  function hexBytes(bytes, limit){
+    var parts = [], upto = Math.min(bytes.length, limit || bytes.length);
+    for (var at = 0; at < upto; at += 1) parts.push(byteHex(bytes[at]));
+    return parts.join(" ");
+  }
+  function word(bytes, at){ return (bytes[at] << 8) | bytes[at + 1]; }
+  function longWord(bytes, at){
+    return (((bytes[at] << 24) | (bytes[at + 1] << 16) | (bytes[at + 2] << 8) | bytes[at + 3]) >>> 0);
+  }
+
+  function parseBytes(input){
+    var value = input;
+    if (value && typeof value === "object" && !Array.isArray(value)) value = value.hex;
+    var raw = String(value == null ? "" : value);
+    var empty = "Paste the hex bytes of at least one HTTP/2 frame, such as " + DEFAULT_HEX.split(" ").slice(0, 9).join(" ") + ".";
+    if (!raw.trim()) fail(empty);
+    var tokens = raw.trim().split(/[\s,;|]+/);
+    var bytes = [];
+    for (var index = 0; index < tokens.length; index += 1){
+      var token = tokens[index];
+      if (!token) continue;
+      if (token.charAt(token.length - 1) === ":"){
+        var label = token.slice(0, -1).replace(/^0x/i, "");
+        if (!isHex(label)) fail("The offset label \"" + token + "\" is not hex.");
+        continue;
+      }
+      var groups = token.split(":");
+      for (var part = 0; part < groups.length; part += 1){
+        var body = groups[part].replace(/^0x/i, "");
+        if (!body || !isHex(body)) fail("\"" + groups[part] + "\" is not a hex byte.");
+        if (body.length % 2) fail("\"" + groups[part] + "\" has an odd number of hex digits.");
+        for (var at = 0; at < body.length; at += 2){
+          bytes.push(parseInt(body.slice(at, at + 2), 16));
+        }
+      }
+      if (bytes.length > 8192) fail("Paste at most 8,192 bytes.");
+    }
+    if (!bytes.length) fail(empty);
+    return bytes;
+  }
+
+  function flagsFor(type, flags){
+    var known = FLAGS[type] || {}, names = [], mask = 0, bit;
+    for (bit = 1; bit <= 128; bit <<= 1) if (known[bit]) mask |= bit;
+    for (bit = 1; bit <= 128; bit <<= 1) if ((flags & bit) && known[bit]) names.push(known[bit]);
+    return {names: names, unknown: (flags & ~mask) & 255};
+  }
+
+  function padding(payload, length, index){
+    if (!length){
+      fail("Frame " + index + " sets the PADDED flag but carries no payload, so the pad length byte is missing.");
+    }
+    var pad = payload[0];
+    if (pad > length - 1){
+      fail("Frame " + index + " declares " + pad + " bytes of padding in a " + length + "-byte payload; the padding must fit after the pad length byte.");
+    }
+    return pad;
+  }
+
+  function streamRule(index, typeName, type, streamId, notes){
+    if (ZERO_STREAM[type] && streamId !== 0){
+      notes.push("Frame " + index + " is a " + typeName + " on stream " + streamId + "; RFC 9113 requires " + typeName + " on stream 0.");
+    } else if (TYPES[type] && !ZERO_STREAM[type] && type !== 8 && streamId === 0){
+      notes.push("Frame " + index + " is a " + typeName + " on stream 0; RFC 9113 requires " + typeName + " on a nonzero stream.");
+    }
+  }
+
+  function errorName(code){
+    return ERROR_CODES[code] || "unknown error code " + hexWord(code);
+  }
+
+  function errorText(code){
+    var name = ERROR_CODES[code];
+    return name ? name + " (" + hexWord(code) + ")" : "unknown code " + hexWord(code);
+  }
+
+  function paddingText(pad){
+    return plural(pad, "padding byte", "padding bytes");
+  }
+
+  function decodeData(payload, length, index, flags, notes){
+    var pad = 0, start = 0, end = length;
+    if (flags & 8){ pad = padding(payload, length, index); start = 1; end = length - pad; }
+    var dataLength = end - start;
+    return {
+      summary: plural(dataLength, "data byte", "data bytes") + (pad ? ", " + paddingText(pad) : ""),
+      detail: {padLength: pad, dataLength: dataLength}
+    };
+  }
+
+  function decodeHeaders(payload, length, index, flags, streamId, notes){
+    var pad = 0, start = 0, end = length;
+    if (flags & 8){ pad = padding(payload, length, index); start = 1; end = length - pad; }
+    var detail = {padLength: pad, priority: null, headerBlockLength: 0};
+    if (flags & 32){
+      if (end - start < 5){
+        fail("Frame " + index + " sets the PRIORITY flag but carries only " + (end - start) + " bytes before the header block; the priority fields take five bytes.");
+      }
+      detail.priority = {
+        exclusive: (payload[start] & 0x80) !== 0,
+        dependency: longWord(payload, start) & 0x7fffffff,
+        weight: payload[start + 4] + 1
+      };
+      start += 5;
+      if (detail.priority.dependency === streamId){
+        notes.push("Frame " + index + " makes stream " + streamId + " depend on itself; RFC 9113 Section 5.3.1 makes that a stream error of type PROTOCOL_ERROR.");
+      }
+    }
+    detail.headerBlockLength = end - start;
+    var summary = plural(detail.headerBlockLength, "header block byte", "header block bytes");
+    if (detail.priority){
+      summary += ", priority on stream " + detail.priority.dependency + " at weight " + detail.priority.weight +
+        (detail.priority.exclusive ? ", exclusive" : "");
+    }
+    if (pad) summary += ", " + paddingText(pad);
+    return {summary: summary, detail: detail};
+  }
+
+  function decodePriority(payload, length, index, streamId, notes){
+    if (length !== 5){
+      fail("Frame " + index + " is a PRIORITY frame of " + length + " bytes; a PRIORITY payload is exactly five bytes.");
+    }
+    var priority = {
+      exclusive: (payload[0] & 0x80) !== 0,
+      dependency: longWord(payload, 0) & 0x7fffffff,
+      weight: payload[4] + 1
+    };
+    if (priority.dependency === streamId){
+      notes.push("Frame " + index + " makes stream " + streamId + " depend on itself; RFC 9113 Section 5.3.1 makes that a stream error of type PROTOCOL_ERROR.");
+    }
+    return {
+      summary: "priority on stream " + priority.dependency + " at weight " + priority.weight +
+        (priority.exclusive ? ", exclusive" : ""),
+      detail: {priority: priority}
+    };
+  }
+
+  function decodeRstStream(payload, length, index){
+    if (length !== 4){
+      fail("Frame " + index + " is a RST_STREAM frame of " + length + " bytes; a RST_STREAM payload is exactly four bytes.");
+    }
+    var code = longWord(payload, 0);
+    return {
+      summary: "error " + errorText(code),
+      detail: {errorCode: code, errorName: ERROR_CODES[code] || null}
+    };
+  }
+
+  function decodeSettings(payload, length, index, flags, notes){
+    if (flags & 1){
+      if (length){
+        fail("Frame " + index + " sets the SETTINGS ACK flag but carries " + length + " payload bytes; an acknowledgement has an empty payload.");
+      }
+      return {summary: "acknowledgement, no settings", detail: {ack: true, settings: []}};
+    }
+    if (length % 6){
+      fail("Frame " + index + " is a SETTINGS frame whose payload is " + length + " bytes; settings come in six-byte entries, so the payload must be a multiple of six.");
+    }
+    var entries = [], at = 0;
+    while (at < length){
+      var id = word(payload, at), value = longWord(payload, at + 2);
+      var known = SETTINGS[id];
+      var entry = {id: id, name: known ? known.name : hexWord(id), value: value};
+      if (id === 2 && value > 1){
+        notes.push("Frame " + index + " sends ENABLE_PUSH=" + value + "; RFC 9113 Section 6.5.2 allows only 0 or 1.");
+      } else if (id === 4 && value > 2147483647){
+        notes.push("Frame " + index + " sends INITIAL_WINDOW_SIZE=" + value + "; RFC 9113 Section 6.5.2 caps it at 2147483647.");
+      } else if (id === 5 && (value < 16384 || value > 16777215)){
+        notes.push("Frame " + index + " sends MAX_FRAME_SIZE=" + value + "; RFC 9113 Section 6.5.2 requires 16384 to 16777215.");
+      }
+      entries.push(entry);
+      at += 6;
+    }
+    var summary = entries.length
+      ? plural(entries.length, "setting", "settings") + ": " + entries.map(function(item){
+          return item.name + "=" + item.value;
+        }).join(", ")
+      : "no settings";
+    return {summary: summary, detail: {ack: false, settings: entries}};
+  }
+
+  function decodePushPromise(payload, length, index, flags, notes){
+    var pad = 0, start = 0, end = length;
+    if (flags & 8){ pad = padding(payload, length, index); start = 1; end = length - pad; }
+    if (end - start < 4){
+      fail("Frame " + index + " is a PUSH_PROMISE frame with only " + (end - start) + " bytes before the header block; the promised stream identifier takes four bytes.");
+    }
+    var promisedWord = longWord(payload, start);
+    var promised = promisedWord & 0x7fffffff;
+    if (promisedWord >>> 31){
+      notes.push("Frame " + index + " sets the reserved bit above the promised stream identifier; RFC 9113 Section 6.6 says receivers must ignore it.");
+    }
+    var fragment = end - start - 4;
+    return {
+      summary: "promised stream " + promised + ", " + plural(fragment, "header block byte", "header block bytes") + (pad ? ", " + paddingText(pad) : ""),
+      detail: {padLength: pad, promisedStreamId: promised, headerBlockLength: fragment}
+    };
+  }
+
+  function decodePing(payload, length, index){
+    if (length !== 8){
+      fail("Frame " + index + " is a PING frame of " + length + " bytes; a PING payload is exactly eight bytes.");
+    }
+    return {
+      summary: "opaque data " + hexBytes(payload, 8),
+      detail: {opaque: hexBytes(payload, 8)}
+    };
+  }
+
+  function decodeGoaway(payload, length, index, notes){
+    if (length < 8){
+      fail("Frame " + index + " is a GOAWAY frame of " + length + " bytes; a GOAWAY payload starts with eight bytes of last-stream identifier and error code.");
+    }
+    var lastWord = longWord(payload, 0);
+    var lastStreamId = lastWord & 0x7fffffff;
+    if (lastWord >>> 31){
+      notes.push("Frame " + index + " sets the reserved bit above the last-stream identifier; RFC 9113 Section 6.8 says receivers must ignore it.");
+    }
+    var code = longWord(payload, 4);
+    var debug = payload.slice(8);
+    var printable = debug.length > 0;
+    var text = "";
+    for (var at = 0; at < debug.length; at += 1){
+      var value = debug[at];
+      if (value < 0x20 || value > 0x7e) printable = false;
+    }
+    if (printable){
+      for (var indexAt = 0; indexAt < debug.length; indexAt += 1) text += String.fromCharCode(debug[indexAt]);
+    }
+    return {
+      summary: "last stream " + lastStreamId + ", error " + errorText(code) +
+        (debug.length ? ", " + debug.length + " debug bytes" : ", no debug data"),
+      detail: {
+        lastStreamId: lastStreamId,
+        errorCode: code,
+        errorName: errorName(code),
+        debugLength: debug.length,
+        debugText: printable ? text : null
+      }
+    };
+  }
+
+  function decodeWindowUpdate(payload, length, index, notes){
+    if (length !== 4){
+      fail("Frame " + index + " is a WINDOW_UPDATE frame of " + length + " bytes; a WINDOW_UPDATE payload is exactly four bytes.");
+    }
+    var incrementWord = longWord(payload, 0);
+    var increment = incrementWord & 0x7fffffff;
+    if (incrementWord >>> 31){
+      notes.push("Frame " + index + " sets the reserved bit above the window increment; RFC 9113 Section 6.9 says receivers must ignore it.");
+    }
+    if (increment === 0){
+      notes.push("Frame " + index + " carries a WINDOW_UPDATE increment of 0; RFC 9113 Section 6.9.1 makes that a PROTOCOL_ERROR.");
+    }
+    return {summary: "increment " + increment, detail: {increment: increment}};
+  }
+
+  function decodeContinuation(payload, length){
+    return {
+      summary: plural(length, "header block byte", "header block bytes"),
+      detail: {headerBlockLength: length}
+    };
+  }
+
+  function decode(input){
+    var bytes = parseBytes(input);
+    var frames = [], notes = [], at = 0, index = 1;
+
+    while (at < bytes.length){
+      if (frames.length === MAX_FRAMES){
+        fail("Paste at most " + MAX_FRAMES + " frames.");
+      }
+      if (bytes.length - at < 9){
+        fail("Frame " + index + " starts at byte " + at + " but only " + plural(bytes.length - at, "byte remains", "bytes remain") + "; the frame header is nine bytes.");
+      }
+      var length = (bytes[at] << 16) | (bytes[at + 1] << 8) | bytes[at + 2];
+      var type = bytes[at + 3];
+      var flags = bytes[at + 4];
+      var streamWord = longWord(bytes, at + 5);
+      var reserved = ((streamWord >>> 31) & 1) === 1;
+      var streamId = streamWord & 0x7fffffff;
+      if (bytes.length - at - 9 < length){
+        fail("Frame " + index + " declares a " + length + "-byte payload but only " + (bytes.length - at - 9) + " bytes follow its header.");
+      }
+      var payload = bytes.slice(at + 9, at + 9 + length);
+      var typeName = TYPES[type] || "UNKNOWN";
+      var frameNotes = [];
+      var parsed, known = Object.prototype.hasOwnProperty.call(TYPES, type);
+
+      if (!known){
+        parsed = {
+          summary: plural(length, "payload byte", "payload bytes") + ", type not decoded",
+          detail: {}
+        };
+        frameNotes.push("Frame " + index + " has frame type " + type + ", which RFC 9113 does not define; its " + plural(length, "payload byte is", "payload bytes are") + " shown but not decoded.");
+      } else if (type === 0){
+        parsed = decodeData(payload, length, index, flags, frameNotes);
+      } else if (type === 1){
+        parsed = decodeHeaders(payload, length, index, flags, streamId, frameNotes);
+      } else if (type === 2){
+        parsed = decodePriority(payload, length, index, streamId, frameNotes);
+      } else if (type === 3){
+        parsed = decodeRstStream(payload, length, index);
+      } else if (type === 4){
+        parsed = decodeSettings(payload, length, index, flags, frameNotes);
+      } else if (type === 5){
+        parsed = decodePushPromise(payload, length, index, flags, frameNotes);
+      } else if (type === 6){
+        parsed = decodePing(payload, length, index);
+      } else if (type === 7){
+        parsed = decodeGoaway(payload, length, index, frameNotes);
+      } else if (type === 8){
+        parsed = decodeWindowUpdate(payload, length, index, frameNotes);
+      } else {
+        parsed = decodeContinuation(payload, length);
+      }
+
+      var flagInfo = flagsFor(type, flags);
+      if (reserved){
+        frameNotes.unshift("Frame " + index + " has the reserved bit set in its stream identifier; RFC 9113 Section 4.1 says receivers must ignore it and read the stream as " + streamId + ".");
+      }
+      if (known) streamRule(index, typeName, type, streamId, frameNotes);
+      if (flagInfo.unknown){
+        frameNotes.push("Frame " + index + " sets undefined flag bits " + hexWord(flagInfo.unknown) + " on a " + typeName + " frame; RFC 9113 Section 4.1 says to ignore flags a frame type does not define.");
+      }
+
+      frames.push({
+        index: index,
+        offset: at,
+        length: length,
+        type: type,
+        typeName: typeName,
+        known: known,
+        flags: flags,
+        flagNames: flagInfo.names,
+        unknownFlags: flagInfo.unknown,
+        streamId: streamId,
+        reserved: reserved,
+        summary: parsed.summary,
+        detail: parsed.detail,
+        notes: frameNotes
+      });
+      for (var noteAt = 0; noteAt < frameNotes.length; noteAt += 1) notes.push(frameNotes[noteAt]);
+      at += 9 + length;
+      index += 1;
+    }
+
+    var streamIds = [];
+    for (var frameAt = 0; frameAt < frames.length; frameAt += 1){
+      if (streamIds.indexOf(frames[frameAt].streamId) === -1) streamIds.push(frames[frameAt].streamId);
+    }
+    streamIds.sort(function(left, right){ return left - right; });
+
+    var names = frames.map(function(frame){ return frame.typeName; });
+    var headline = names.length <= 4 ? names.join(" > ") : frames.length + " frames";
+    var subline = plural(frames.length, "frame", "frames") + ", " + bytes.length + " bytes; " +
+      (streamIds.length === 1 ? "stream " + streamIds[0] : "streams " + streamIds.join(", "));
+    var payloadBytes = 0;
+    for (var sumAt = 0; sumAt < frames.length; sumAt += 1) payloadBytes += frames[sumAt].length;
+
+    return {
+      byteLength: bytes.length,
+      frameCount: frames.length,
+      payloadBytes: payloadBytes,
+      frames: frames,
+      notes: notes,
+      streamIds: streamIds,
+      headline: headline,
+      subline: subline
+    };
+  }
+
+  return {
+    MAX_FRAMES: MAX_FRAMES,
+    DEFAULT_HEX: DEFAULT_HEX,
+    TYPES: TYPES,
+    FLAGS: FLAGS,
+    ERROR_CODES: ERROR_CODES,
+    SETTINGS: SETTINGS,
+    parseBytes: parseBytes,
+    flagsFor: flagsFor,
+    decode: decode
+  };
+})();
+/* h2-core:end */
+(function(){
+  "use strict";
+  var C = H2Core;
+  var els = {
+    form: document.getElementById("h2-form"),
+    hex: document.getElementById("hex"),
+    err: document.getElementById("err"),
+    out: document.getElementById("out"),
+    count: document.getElementById("frame-count"),
+    total: document.getElementById("total-bytes"),
+    payload: document.getElementById("payload-bytes"),
+    streams: document.getElementById("streams"),
+    frames: document.getElementById("frames"),
+    notes: document.getElementById("notes")
+  };
+
+  function line(text, className){
+    var node = document.createElement("div");
+    node.className = className || "sub";
+    node.textContent = text;
+    return node;
+  }
+
+  function placeholder(message){
+    els.out.textContent = "";
+    var node = line(message);
+    node.style.padding = "18px 0 6px";
+    els.out.appendChild(node);
+  }
+
+  function clearTables(){
+    els.frames.textContent = "";
+    els.notes.textContent = "";
+    els.count.textContent = "";
+    els.total.textContent = "";
+    els.payload.textContent = "";
+    els.streams.textContent = "";
+  }
+
+  function render(result){
+    els.out.textContent = "";
+    els.out.appendChild(line("Decoded HTTP/2 frames", "label"));
+    els.out.appendChild(line(result.headline, "big"));
+    els.out.appendChild(line(result.subline));
+
+    els.count.textContent = String(result.frameCount);
+    els.total.textContent = result.byteLength + " bytes";
+    els.payload.textContent = result.payloadBytes + " bytes";
+    els.streams.textContent = result.streamIds.length === 1 ? "stream " + result.streamIds[0]
+      : "streams " + result.streamIds.join(", ");
+
+    els.notes.textContent = "";
+    result.notes.forEach(function(note){
+      var item = document.createElement("li");
+      item.textContent = note;
+      els.notes.appendChild(item);
+    });
+
+    els.frames.textContent = "";
+    result.frames.forEach(function(frame){
+      var row = document.createElement("tr");
+      var number = document.createElement("td");
+      number.className = "num";
+      number.textContent = String(frame.index);
+      var offset = document.createElement("td");
+      offset.className = "num";
+      offset.textContent = String(frame.offset);
+      var length = document.createElement("td");
+      length.className = "num";
+      length.textContent = String(frame.length);
+      var type = document.createElement("td");
+      type.textContent = frame.typeName === "UNKNOWN" ? "UNKNOWN (" + frame.type + ")" : frame.typeName;
+      var flags = document.createElement("td");
+      flags.className = "flags";
+      flags.textContent = frame.flagNames.length ? frame.flagNames.join(" ") : "none";
+      var stream = document.createElement("td");
+      stream.className = "num";
+      stream.textContent = String(frame.streamId);
+      var contents = document.createElement("td");
+      contents.className = "contents";
+      contents.textContent = frame.summary;
+      row.appendChild(number);
+      row.appendChild(offset);
+      row.appendChild(length);
+      row.appendChild(type);
+      row.appendChild(flags);
+      row.appendChild(stream);
+      row.appendChild(contents);
+      els.frames.appendChild(row);
+    });
+  }
+
+  function decode(announce){
+    var raw = els.hex.value;
+    if (!String(raw).trim()){
+      els.err.textContent = announce ? "Paste the hex bytes of at least one HTTP/2 frame, such as 00 00 0c 04 00 00 00 00 00." : "";
+      clearTables();
+      placeholder("Paste one or more HTTP/2 frames to decode them.");
+      return;
+    }
+    var result;
+    try {
+      result = C.decode(raw);
+    } catch (error){
+      els.err.textContent = error.message;
+      clearTables();
+      placeholder("Paste one or more HTTP/2 frames to decode them.");
+      return;
+    }
+    els.err.textContent = "";
+    render(result);
+  }
+
+  function fit(){
+    els.hex.style.height = "auto";
+    els.hex.style.height = Math.min(360, Math.max(112, els.hex.scrollHeight + 2)) + "px";
+  }
+
+  els.form.addEventListener("submit", function(event){
+    event.preventDefault();
+    fit();
+    decode(true);
+  });
+  els.hex.addEventListener("input", function(){ fit(); decode(false); });
+  window.addEventListener("resize", fit);
+
+  els.hex.value = C.DEFAULT_HEX;
+  fit();
+  decode(false);
+})();
+</script>
+</body>
+</html>
