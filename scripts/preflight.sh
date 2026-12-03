@@ -686,6 +686,7 @@ node tests/baseline_grid_calculator.test.cjs
 node tests/beehive_winter_stores_calculator.test.cjs
 node tests/panorama_shot_planner.test.cjs
 node tests/stereo_listening_triangle_planner.test.cjs
+node tests/sump_pump_cycle_planner.test.cjs
 
 python3 -m unittest discover -s tests -p 'test_*.py'
 
