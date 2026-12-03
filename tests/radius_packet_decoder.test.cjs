@@ -276,8 +276,8 @@ assert.equal(new Set(record.tags).size, record.tags.length, 'tags are internally
 for (const tag of ['networking', 'radius', 'packet-analysis', 'aaa']) {
   assert.ok(record.tags.includes(tag), 'new tag present: ' + tag);
 }
-assert.equal(catalog.tools.length, 2677, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2416, 'public tools');
+assert.equal(catalog.tools.length, 2678, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2417, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Networking').length, 64, 'Networking count');
 
 // ---- Page contract: shared assets, labelled controls, no storage or network.

@@ -680,6 +680,7 @@ node tests/earthwork_volume_calculator.test.cjs
 node tests/wet_felting_shrinkage_calculator.test.cjs
 node tests/eeoi_calculator.test.cjs
 node tests/tailstock_offset_calculator.test.cjs
+node tests/polar_stereographic_projection.test.cjs
 
 python3 -m unittest discover -s tests -p 'test_*.py'
 
