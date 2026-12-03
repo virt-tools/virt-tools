@@ -142,8 +142,8 @@ assert.equal(new Set(record.aliases).size, record.aliases.length, 'aliases are i
 for (const alias of ['VPD Calculator', 'Leaf VPD Calculator', 'Greenhouse VPD Calculator']) {
   assert.ok(record.aliases.includes(alias), 'alias present: ' + alias);
 }
-assert.equal(catalog.tools.length, 2669, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2408, 'public tools');
+assert.equal(catalog.tools.length, 2670, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2409, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Environment').length, 64, 'Environment count');
 
 // ---- Slug, name and aliases are unique across every record.
