@@ -263,9 +263,9 @@ const pageDirs = fs.readdirSync(path.join(root, 'frontend/tools'), { withFileTyp
   .filter((entry) => entry.isDirectory()).length;
 assert.equal(catalog.tools.filter((tool) => tool.listed !== false).length, pageDirs,
   'every listed tool record has a page');
-assert.equal(catalog.tools.length, 2688, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2427, 'public tools');
-assert.equal(catalog.tools.filter((tool) => tool.category === 'IT & Networking').length, 64, 'IT & Networking count');
+assert.equal(catalog.tools.length, 2689, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2428, 'public tools');
+assert.equal(catalog.tools.filter((tool) => tool.category === 'IT & Networking').length, 65, 'IT & Networking count');
 const record = catalog.tools.find((tool) => tool.slug === slug);
 assert.ok(record, 'catalog record missing');
 assert.equal(record.name, 'HAProxy Config Builder');

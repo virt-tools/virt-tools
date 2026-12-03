@@ -691,6 +691,7 @@ node tests/sump_pump_cycle_planner.test.cjs
 node tests/curve_number_runoff_calculator.test.cjs
 node tests/http_link_header_parser.test.cjs
 node tests/http2_frame_decoder.test.cjs
+node tests/windows_path_inspector.test.cjs
 
 python3 -m unittest discover -s tests -p 'test_*.py'
 
