@@ -1,0 +1,417 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="description" content="Plan how a long recording splits into delivery parts: cut points snapped to keyframes, every part's frame range, non-drop timecode and running time.">
+<script src="/assets/theme-init.js"></script>
+<title>Video Part Split Planner &mdash; virt.tools</title><link rel="stylesheet" href="/assets/style.css">
+<style>
+.sp-shell{max-width:940px;margin:0 auto}.lead,.hint{color:var(--text-secondary,#8b949e)}
+.panel,.result{background:var(--surface,#161b22);border:1px solid var(--border,#30363d);border-radius:10px;padding:1rem;margin:1rem 0}
+.fields{display:grid;gap:.9rem;grid-template-columns:repeat(auto-fit,minmax(13rem,1fr))}
+.field{display:flex;flex-direction:column;gap:.35rem}
+.field label{font-weight:600}
+.field.is-off{opacity:.55}
+.field input,.field select{box-sizing:border-box;width:100%;max-width:none;background:var(--background,#0d1117);color:var(--text,#c9d1d9);border:1px solid var(--border,#30363d);border-radius:6px;padding:.62rem;font:inherit;font-size:1rem;min-height:44px}
+.field input:disabled,.field select:disabled{color:var(--text-secondary,#8b949e);cursor:not-allowed}
+.hint{font-size:.85rem;margin:0}
+.actions{display:flex;flex-wrap:wrap;gap:.6rem;margin-top:1rem}
+button{border:1px solid var(--border,#30363d);border-radius:6px;background:var(--surface-raised,#21262d);color:var(--text,#c9d1d9);padding:.58rem .85rem;min-height:44px;font:inherit;font-size:1rem;cursor:pointer}
+.primary{border-color:var(--accent,#58a6ff);background:var(--accent-soft,#1e3a5f)}
+button:focus-visible,button:focus{outline:2px solid var(--accent,#58a6ff);outline-offset:2px}
+input:focus-visible,select:focus-visible{outline:2px solid var(--accent,#58a6ff);outline-offset:2px}
+.status{min-height:1.4rem;margin:.6rem 0}.error{color:#f85149}.ok{color:#3fb950}.warning{color:#d29922}
+#error[hidden]{display:none}
+.rows{margin:.8rem 0 0;display:grid;gap:.45rem}
+.row{display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:.8rem;align-items:baseline;border-bottom:1px solid var(--border,#30363d);padding:.35rem 0}
+.row dt{font-weight:600;min-width:11rem}.row dd{margin:0;display:flex;flex-wrap:wrap;gap:.2rem .8rem;align-items:baseline}
+.row .value{font:600 1.05rem ui-monospace,SFMono-Regular,Consolas,monospace}
+.row .meaning{font-size:.85rem;color:var(--text-secondary,#8b949e)}
+.parts{list-style:none;margin:.8rem 0 0;padding:0;display:grid;gap:.4rem}
+.parts li{display:flex;flex-wrap:wrap;gap:.15rem .7rem;align-items:baseline;border-bottom:1px solid var(--border,#30363d);padding:.3rem 0}
+.parts .num{font-weight:600;min-width:5.5rem}
+.parts .tc{font:600 1rem ui-monospace,SFMono-Regular,Consolas,monospace}
+.parts .meta{font-size:.85rem;color:var(--text-secondary,#8b949e)}
+ul{margin:.5rem 0 0;padding-left:1.2rem}#warnings:empty{display:none}
+.explain li,.limits li{margin:.2rem 0}
+@media(max-width:720px){.actions>*{flex:1 1 10rem}.panel,.result{padding:.85rem}.row{grid-template-columns:1fr}.row dt{min-width:0}.row .meaning{flex-basis:100%}}
+</style></head>
+<body><div id="site-header"></div><main class="tool-container"><div class="sp-shell">
+<h1>Video Part Split Planner</h1>
+<p class="lead">Split a finished recording into delivery parts that each start on a keyframe: give the clip length, frame rate and the encoder's keyframe interval, choose a number of parts or a longest part, and the page lists every part's frame range, non-drop timecode and running time. Everything runs in your browser; nothing is uploaded, stored or sent anywhere.</p>
+
+<form id="split-form" novalidate>
+<section class="panel" aria-labelledby="input-title">
+<h2 id="input-title">Your clip</h2>
+<div class="fields">
+<div class="field">
+<label for="in-duration">Clip length</label>
+<input id="in-duration" name="duration" type="text" inputmode="numeric" value="1:30:00" aria-describedby="duration-hint">
+<p id="duration-hint" class="hint">Hours:minutes:seconds, minutes:seconds, or a number of seconds; from 1 second to 12 hours.</p>
+</div>
+<div class="field">
+<label for="in-fps">Frame rate</label>
+<select id="in-fps" name="fps" aria-describedby="fps-hint">
+<option value="23.976">23.976 fps</option>
+<option value="24">24 fps</option>
+<option value="25" selected>25 fps</option>
+<option value="29.97">29.97 fps</option>
+<option value="30">30 fps</option>
+<option value="48">48 fps</option>
+<option value="50">50 fps</option>
+<option value="59.94">59.94 fps</option>
+<option value="60">60 fps</option>
+</select>
+<p id="fps-hint" class="hint">The rate the file is encoded at; fractional rates use their nominal rate for timecode.</p>
+</div>
+<div class="field">
+<label for="in-gop">Keyframe interval (seconds)</label>
+<input id="in-gop" name="gop" type="number" inputmode="decimal" min="0.5" max="30" step="0.5" value="2" aria-describedby="gop-hint">
+<p id="gop-hint" class="hint">The encoder's GOP length, 0.5&ndash;30 s; 2 s is common for delivery files.</p>
+</div>
+<div class="field">
+<label for="in-mode">Split by</label>
+<select id="in-mode" name="mode" aria-describedby="mode-hint">
+<option value="parts" selected>Number of parts</option>
+<option value="length">Longest part</option>
+</select>
+<p id="mode-hint" class="hint">Equal parts or parts that never exceed a length limit.</p>
+</div>
+<div class="field" id="parts-field">
+<label for="in-parts">Number of parts</label>
+<input id="in-parts" name="parts" type="number" inputmode="numeric" min="2" max="60" step="1" value="4" aria-describedby="parts-hint">
+<p id="parts-hint" class="hint">Whole number, 2&ndash;60; each part keeps at least one full keyframe interval.</p>
+</div>
+<div class="field is-off" id="maxlen-field">
+<label for="in-maxlen">Longest part</label>
+<input id="in-maxlen" name="maxlen" type="text" inputmode="numeric" value="10:00" aria-describedby="maxlen-hint" disabled>
+<p id="maxlen-hint" class="hint">Hours:minutes:seconds, minutes:seconds, or seconds; from 1 second to 6 hours.</p>
+</div>
+</div>
+<div class="actions">
+<button id="calculate" class="primary" type="submit">Plan the split</button>
+<button id="example" type="button">Load a long-recording example</button>
+<button id="reset" type="button">Reset</button>
+</div>
+</section>
+</form>
+
+<section class="result" aria-labelledby="result-title">
+<h2 id="result-title">Split plan</h2>
+<p id="status" class="status" role="status" aria-live="polite"></p>
+<p id="error" class="status error" role="alert" hidden></p>
+<p id="summary"></p>
+<dl class="rows">
+<div class="row"><dt>Whole clip</dt><dd><span id="out-frames" class="value">not computed</span><span id="out-frames-note" class="meaning"></span></dd></div>
+<div class="row"><dt>Keyframe spacing</dt><dd><span id="out-gop" class="value">not computed</span><span id="out-gop-note" class="meaning"></span></dd></div>
+<div class="row"><dt>Parts</dt><dd><span id="out-parts" class="value">not computed</span><span id="out-parts-note" class="meaning"></span></dd></div>
+<div class="row"><dt>Part length</dt><dd><span id="out-length" class="value">not computed</span><span id="out-length-note" class="meaning"></span></dd></div>
+<div class="row"><dt>Last part</dt><dd><span id="out-last" class="value">not computed</span><span id="out-last-note" class="meaning"></span></dd></div>
+</dl>
+<ol id="parts" class="parts"></ol>
+<ul id="warnings"></ul>
+<h3>How this is computed</h3>
+<ul id="explanation" class="explain"><li>Plan a split to see the arithmetic.</li></ul>
+<h3>What this does not do</h3>
+<ul id="limits" class="limits">
+<li>It plans the cuts; it does not read or write the file. The real keyframe positions depend on the encoder that produced the file, so enter the interval that encoder used rather than the one you intend to use next time.</li>
+<li>A cut lands on a keyframe, not on an exact frame, so a stream-copy trim will start slightly before or after the nominal boundary. Re-encode the cut points if you need frame-exact starts.</li>
+<li>Timecode is shown non-drop at the nominal rate (24 for 23.976, 30 for 29.97 and 60 for 59.94). On a fractional-rate file that timecode drifts from wall-clock time by design; the running times here are real seconds.</li>
+<li>The first frame is assumed to be a keyframe, as it is in a normal encode. A file with a longer opening GOP, or one cut and re-muxed previously, can start somewhere else.</li>
+<li>Nothing is saved when you reload the page, and the length you type is not recorded or sent anywhere.</li>
+</ul>
+</section>
+</div></main><script src="/assets/tools.js"></script><script src="/assets/app.js"></script>
+<script>
+/* split-core:start */
+const SplitCore=(()=>{'use strict';
+const RATES=[23.976,24,25,29.97,30,48,50,59.94,60];
+const MIN_DURATION=1,MAX_DURATION=43200,MIN_GOP=0.5,MAX_GOP=30;
+const MIN_PARTS=2,MAX_PARTS=60,MAX_RESULT_PARTS=120,MIN_LIMIT=1,MAX_LIMIT=21600;
+const DEFAULTS={duration:'1:30:00',fps:'25',gop:'2',mode:'parts',parts:'4',maxlen:'10:00'};
+const EXAMPLE={duration:'1:02:15',fps:'23.976',gop:'2',mode:'length',parts:'4',maxlen:'10:00'};
+function shorten(text){return text.length>20?text.slice(0,20)+'...':text;}
+function round2(value){
+  const scaled=Number((value*100).toFixed(6));
+  const rounded=Math.round(scaled)/100;
+  return Object.is(rounded,-0)?0:rounded;
+}
+function pad2(value){return String(value).padStart(2,'0');}
+function isNumeric(value){return typeof value==='number'&&Number.isFinite(value);}
+function parseSeconds(raw,spec){
+  if(isNumeric(raw)){
+    if(raw<spec.min||raw>spec.max)throw Error('The '+spec.label+' must be from '+spec.range+'; '+raw+' is outside that range.');
+    return raw;
+  }
+  const text=String(raw===undefined||raw===null?'':raw).trim();
+  if(text==='')throw Error(spec.blank);
+  let seconds;
+  if(/^\d+(\.\d+)?$/.test(text)){
+    seconds=Number(text);
+  }else{
+    const match=/^(\d{1,3}):([0-5]\d)(?::([0-5]\d))?$/.exec(text);
+    if(!match)throw Error('Enter the '+spec.label+' as hours:minutes:seconds, minutes:seconds or seconds; "'+shorten(text)+'" is not a duration.');
+    seconds=match[3]===undefined?Number(match[1])*60+Number(match[2]):Number(match[1])*3600+Number(match[2])*60+Number(match[3]);
+  }
+  if(seconds<spec.min||seconds>spec.max)throw Error('The '+spec.label+' must be from '+spec.range+'; '+text+' is outside that range.');
+  return seconds;
+}
+const DURATION_SPEC={label:'clip length',blank:'Enter the clip length.',min:MIN_DURATION,max:MAX_DURATION,range:'1 second to 12 hours'};
+const LIMIT_SPEC={label:'longest part',blank:'Enter the longest part.',min:MIN_LIMIT,max:MAX_LIMIT,range:'1 second to 6 hours'};
+function parseFps(raw){
+  const text=String(raw===undefined||raw===null?'':raw).trim();
+  if(text==='')throw Error('Choose a frame rate.');
+  const value=Number(text);
+  const rate=RATES.find(candidate=>Math.abs(candidate-value)<0.0005);
+  if(!rate)throw Error('Choose a frame rate from the list; "'+shorten(text)+'" is not one of the supported rates.');
+  return {fps:rate,nominal:Math.round(rate)};
+}
+function parseGop(raw){
+  const text=String(raw===undefined||raw===null?'':raw).trim();
+  if(text==='')throw Error('Enter the keyframe interval in seconds.');
+  if(!/^\d+(\.\d+)?$/.test(text))throw Error('Enter the keyframe interval as a number of seconds; "'+shorten(text)+'" is not a number.');
+  const value=Number(text);
+  if(value<MIN_GOP||value>MAX_GOP)throw Error('The keyframe interval must be from 0.5 to 30 seconds; '+text+' is outside that range.');
+  return value;
+}
+function parseParts(raw){
+  const text=String(raw===undefined||raw===null?'':raw).trim();
+  if(text==='')throw Error('Enter the number of parts.');
+  if(!/^\d+$/.test(text))throw Error('Enter the number of parts as a whole number; "'+shorten(text)+'" is not a whole number.');
+  const value=Number(text);
+  if(value<MIN_PARTS||value>MAX_PARTS)throw Error('The number of parts must be from 2 to 60; '+text+' is outside that range.');
+  return value;
+}
+function parseMode(raw){
+  const text=String(raw===undefined||raw===null?'':raw).trim();
+  if(text===''||text==='parts'||text==='length')return text==='length'?'length':'parts';
+  throw Error('Choose splitting by number of parts or by longest part.');
+}
+function timecode(frames,rate){
+  const ff=frames%rate;
+  const total=(frames-ff)/rate;
+  return pad2(Math.floor(total/3600))+':'+pad2(Math.floor(total/60)%60)+':'+pad2(total%60)+':'+pad2(ff);
+}
+function span(seconds){
+  const value=round2(seconds);
+  if(value>=3600){
+    const hours=Math.floor(value/3600);
+    const minutes=Math.floor((value-hours*3600)/60);
+    const rest=round2(value-hours*3600-minutes*60);
+    return hours+' h '+pad2(minutes)+' min '+rest.toFixed(2)+' s';
+  }
+  if(value>=60){
+    const minutes=Math.floor(value/60);
+    const rest=round2(value-minutes*60);
+    return minutes+' min '+rest.toFixed(2)+' s';
+  }
+  return value.toFixed(2)+' s';
+}
+function build(raw){
+  const state=Object.assign({},DEFAULTS,raw||{});
+  const duration=parseSeconds(state.duration,DURATION_SPEC);
+  const rate=parseFps(state.fps);
+  const gop=parseGop(state.gop);
+  const mode=parseMode(state.mode);
+  const frames=Math.round(duration*rate.fps);
+  if(frames<2)throw Error('A '+span(duration)+' clip at '+rate.fps+' fps works out to '+frames+' frame'+(frames===1?'':'s')+'; enter a longer clip or a higher frame rate.');
+  const gopFrames=Math.max(1,Math.round(gop*rate.fps));
+  const cuts=[0];
+  const warnings=[];
+  let parts;
+  if(mode==='parts'){
+    parts=parseParts(state.parts);
+    if(frames<parts*gopFrames){
+      throw Error('A '+frames+'-frame clip at a '+gopFrames+'-frame keyframe interval cannot be split into '+parts+' parts that each keep a full keyframe interval; choose fewer parts or a shorter interval.');
+    }
+    const high=Math.floor(frames/gopFrames);
+    for(let i=1;i<parts;i+=1){
+      let index=Math.round((i*frames)/(parts*gopFrames));
+      const low=Math.floor(cuts[i-1]/gopFrames)+1;
+      const top=high-(parts-i);
+      if(top<low)throw Error('There is not enough room at this keyframe interval for '+parts+' keyframe-aligned parts; choose fewer parts or a shorter interval.');
+      if(index<low)index=low;
+      if(index>top)index=top;
+      cuts.push(index*gopFrames);
+    }
+    cuts.push(frames);
+  }else{
+    const limit=parseSeconds(state.maxlen,LIMIT_SPEC);
+    const limitFrames=Math.round(limit*rate.fps);
+    if(limitFrames<gopFrames){
+      throw Error('A longest part of '+span(limit)+' is shorter than the '+gopFrames+'-frame keyframe interval, so no part could start on a keyframe after the first; lengthen the part or shorten the interval.');
+    }
+    let start=0;
+    let index=0;
+    while(frames-start>limitFrames){
+      let next=Math.floor((start+limitFrames)/gopFrames);
+      if(next<=index)next=index+1;
+      if(next*gopFrames>=frames)break;
+      cuts.push(next*gopFrames);
+      index=next;
+      start=next*gopFrames;
+      if(cuts.length>MAX_RESULT_PARTS)throw Error('That part length needs more than '+MAX_RESULT_PARTS+' parts; choose a longer part or split the clip in two passes.');
+    }
+    cuts.push(frames);
+    parts=cuts.length-1;
+  }
+  const lengths=[];
+  for(let i=1;i<cuts.length;i+=1)lengths.push(cuts[i]-cuts[i-1]);
+  const rows=[];
+  for(let i=0;i<parts;i+=1){
+    const start=cuts[i];
+    const end=cuts[i+1];
+    rows.push({
+      index:i+1,
+      startFrame:start,
+      endFrame:end,
+      lastFrame:end-1,
+      startTimecode:timecode(start,rate.nominal),
+      endTimecode:timecode(end-1,rate.nominal),
+      frames:end-start,
+      seconds:round2((end-start)/rate.fps)
+    });
+  }
+  const shortest=Math.min.apply(null,lengths);
+  const longest=Math.max.apply(null,lengths);
+  const average=frames/parts;
+  const averageSeconds=average/rate.fps;
+  if(mode==='parts'&&parts>1&&shortest/average<0.9){
+    warnings.push('Keyframe snapping makes the parts uneven: the shortest is '+span(shortest/rate.fps)+' and the longest '+span(longest/rate.fps)+' against an even share of '+span(averageSeconds)+'.');
+  }
+  if(mode==='length'&&parts>1){
+    const limit=parseSeconds(state.maxlen,LIMIT_SPEC);
+    if(lengths[lengths.length-1]/rate.fps<limit*0.25){
+      warnings.push('The last part is only '+span(lengths[lengths.length-1]/rate.fps)+', under a quarter of the '+span(limit)+' limit; merge it with the part before it if you would rather have one fewer file.');
+    }
+  }
+  let summary;
+  if(parts===1){
+    summary='The whole clip already fits one part at '+span(duration)+'; nothing needs cutting.';
+  }else if(mode==='parts'){
+    summary=parts+' parts from a '+span(duration)+' clip at '+rate.fps+' fps, '+span(shortest/rate.fps)+' to '+span(longest/rate.fps)+' each, every cut on a keyframe '+gopFrames+' frames apart.';
+  }else{
+    summary=parts+' parts from a '+span(duration)+' clip at '+rate.fps+' fps, none longer than '+span(longest/rate.fps)+', every cut on a keyframe '+gopFrames+' frames apart.';
+  }
+  const explanation=[];
+  explanation.push('The clip runs '+span(duration)+' at '+rate.fps+' fps, which is '+duration+' \u00d7 '+rate.fps+' = '+frames+' frames (rounded to the nearest frame).');
+  explanation.push('A keyframe interval of '+gop+' s is '+gop+' \u00d7 '+rate.fps+' = '+gopFrames+' frames (rounded), so every cut has to land on a multiple of '+gopFrames+'.');
+  if(mode==='parts'){
+    explanation.push('An even split would cut at every '+(frames/parts).toFixed(2)+' frames; each of those targets is moved to the nearest multiple of '+gopFrames+', kept at least one interval after the previous cut and at least one interval before the end, so all '+parts+' parts keep a full keyframe interval.');
+  }else{
+    explanation.push('Each cut looks at the window from the previous cut to '+span(parseSeconds(state.maxlen,LIMIT_SPEC))+' later and takes the last keyframe inside it, so no part runs past the limit; the final part takes whatever is left.');
+  }
+  const tcNote='Timecode is non-drop at the nominal '+rate.nominal+' fps'+(rate.fps===rate.nominal?' rate.':'; the frame counts use '+rate.fps+' fps.');
+  explanation.push(tcNote);
+  return {
+    duration,fps:rate.fps,nominal:rate.nominal,gop,gopFrames,frames,parts,mode,
+    cuts,lengths,rows,shortest,longest,
+    averageFrames:round2(average),averageSeconds:round2(averageSeconds),
+    shortestSeconds:round2(shortest/rate.fps),longestSeconds:round2(longest/rate.fps),
+    lastSeconds:round2(lengths[lengths.length-1]/rate.fps),
+    firstStartTimecode:rows[0].startTimecode,lastEndTimecode:rows[rows.length-1].endTimecode,
+    warnings,summary,explanation,
+    statusText:parts===1?'Whole clip fits one part':(warnings.length?'Split planned, with a caution':'Split planned'),
+    statusKind:parts===1?'ok':(warnings.length?'warning':'ok')
+  };
+}
+return{MIN_DURATION,MAX_DURATION,MIN_GOP,MAX_GOP,MIN_PARTS,MAX_PARTS,MAX_RESULT_PARTS,MIN_LIMIT,MAX_LIMIT,DEFAULTS,EXAMPLE,round2,span,timecode,build};
+})();
+/* split-core:end */
+(()=>{'use strict';
+const $=id=>document.getElementById(id);
+function setStatus(message,kind){const node=$('status');node.textContent=message;node.className='status '+(kind||'');}
+function setError(message){
+  const node=$('error');
+  if(message){node.textContent=message;node.hidden=false;return;}
+  node.textContent='';node.hidden=true;
+}
+function readForm(){
+  return{duration:$('in-duration').value,fps:$('in-fps').value,gop:$('in-gop').value,
+    mode:$('in-mode').value,parts:$('in-parts').value,maxlen:$('in-maxlen').value};
+}
+function syncMode(){
+  const partsMode=$('in-mode').value==='parts';
+  $('in-parts').disabled=!partsMode;
+  $('in-maxlen').disabled=partsMode;
+  $('parts-field').classList.toggle('is-off',!partsMode);
+  $('maxlen-field').classList.toggle('is-off',partsMode);
+}
+function writeForm(state){
+  $('in-duration').value=state.duration;$('in-fps').value=state.fps;$('in-gop').value=state.gop;
+  $('in-mode').value=state.mode;$('in-parts').value=state.parts;$('in-maxlen').value=state.maxlen;
+  syncMode();
+}
+function clearResult(){
+  ['out-frames','out-frames-note','out-gop','out-gop-note','out-parts','out-parts-note','out-length','out-length-note','out-last','out-last-note']
+    .forEach(id=>{$(id).textContent='';});
+  $('summary').textContent='';$('warnings').replaceChildren();$('explanation').replaceChildren();
+  $('parts').replaceChildren();
+  ['out-frames','out-gop','out-parts','out-length','out-last'].forEach(id=>{$(id).textContent='not computed';});
+}
+function render(state){
+  let result;
+  try{result=SplitCore.build(state);}catch(error){
+    setStatus('','');setError(error.message);clearResult();
+    return false;
+  }
+  setError('');
+  setStatus(result.statusText,result.statusKind);
+  $('summary').textContent=result.summary;
+  $('out-frames').textContent=result.frames.toLocaleString('en-US')+' frames';
+  $('out-frames-note').textContent=SplitCore.span(result.duration)+' at '+result.fps+' fps';
+  $('out-gop').textContent=result.gopFrames+' frames';
+  $('out-gop-note').textContent=result.gop+' s at '+result.fps+' fps';
+  $('out-parts').textContent=String(result.parts)+(result.parts===1?' part':' parts');
+  $('out-parts-note').textContent=result.mode==='parts'?'even share '+SplitCore.span(result.averageSeconds):'longest allowed '+$('in-maxlen').value;
+  $('out-length').textContent=result.parts===1?SplitCore.span(result.duration):(result.shortestSeconds===result.longestSeconds?SplitCore.span(result.shortestSeconds):SplitCore.span(result.shortestSeconds)+' \u2192 '+SplitCore.span(result.longestSeconds));
+  $('out-length-note').textContent=result.parts===1?'whole clip':(result.shortestSeconds===result.longestSeconds?'every part':'shortest \u2192 longest');
+  $('out-last').textContent=SplitCore.span(result.rows[result.rows.length-1].seconds);
+  $('out-last-note').textContent=result.rows[result.rows.length-1].frames.toLocaleString('en-US')+' frames';
+  const list=$('parts');
+  list.replaceChildren();
+  for(const row of result.rows){
+    const item=document.createElement('li');
+    const num=document.createElement('span');
+    num.className='num';
+    num.textContent='Part '+row.index;
+    const tc=document.createElement('span');
+    tc.className='tc';
+    tc.textContent=row.startTimecode+' \u2192 '+row.endTimecode;
+    const meta=document.createElement('span');
+    meta.className='meta';
+    meta.textContent=row.frames.toLocaleString('en-US')+' frames \u00b7 '+SplitCore.span(row.seconds)+' \u00b7 frames '+row.startFrame.toLocaleString('en-US')+'\u2013'+(row.endFrame-1).toLocaleString('en-US');
+    item.appendChild(num);item.appendChild(tc);item.appendChild(meta);
+    list.appendChild(item);
+  }
+  const notes=$('warnings');
+  notes.replaceChildren();
+  for(const line of result.warnings){
+    const item=document.createElement('li');
+    item.className='warning';
+    item.textContent=line;
+    notes.appendChild(item);
+  }
+  const explain=$('explanation');
+  explain.replaceChildren();
+  for(const line of result.explanation){
+    const item=document.createElement('li');
+    item.textContent=line;
+    explain.appendChild(item);
+  }
+  return true;
+}
+$('split-form').addEventListener('submit',event=>{event.preventDefault();render(readForm());});
+$('in-mode').addEventListener('change',syncMode);
+$('reset').addEventListener('click',()=>{
+  writeForm(SplitCore.DEFAULTS);
+  setError('');render(readForm());$('in-duration').focus();
+});
+$('example').addEventListener('click',()=>{
+  writeForm(SplitCore.EXAMPLE);
+  setError('');render(readForm());$('in-duration').focus();
+});
+writeForm(SplitCore.DEFAULTS);
+render(readForm());
+})();
+</script></body></html>

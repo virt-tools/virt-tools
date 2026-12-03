@@ -170,8 +170,8 @@ const pageDirs = fs.readdirSync(path.join(root, 'frontend/tools'), { withFileTyp
   .filter((entry) => entry.isDirectory()).length;
 assert.equal(catalog.tools.filter((tool) => tool.listed !== false).length, pageDirs,
   'every listed tool record has a page');
-assert.equal(catalog.tools.length, 2665, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2404, 'public tools');
+assert.equal(catalog.tools.length, 2666, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2405, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Food').length, 64, 'Food count');
 const keyOwners = new Map();
 for (const tool of catalog.tools) {
