@@ -1,0 +1,386 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<script src="/assets/theme-init.js"></script>
+<title>Content-Disposition Filename Encoder &mdash; Virtual Tools</title>
+<meta name="description" content="Encode a Unicode file name for a Content-Disposition header: an ASCII filename fallback plus the RFC 8187 UTF-8 filename* value, with percent-encoding and header-safety checks. Runs in your browser.">
+<link rel="stylesheet" href="/assets/style.css">
+<style>
+.grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
+.field{display:flex;flex-direction:column;gap:6px;margin:0;min-width:0}
+.field label{font-size:13px;color:var(--text-dim,#9aa3b2)}
+input#filename,select#disposition{box-sizing:border-box;width:100%;min-height:46px;padding:10px 12px;border-radius:8px;
+  border:1px solid var(--border,#2a2f3a);background:var(--bg-elev,#171a21);color:var(--text,#e6e6e6);
+  font:inherit;font-size:16px;line-height:1.3;outline:none}
+input#filename:focus-visible,select#disposition:focus-visible{outline:2px solid var(--accent,#6ea8fe);outline-offset:1px}
+input#filename::placeholder{color:var(--text-dim,#9aa3b2)}
+.hint{font-size:12px;color:var(--text-dim,#9aa3b2);margin:12px 0 0;line-height:1.5}
+.actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:14px 0 0}
+.actions button{font:inherit;font-weight:600;padding:10px 22px;border-radius:8px;border:1px solid var(--accent,#6ea8fe);background:var(--accent,#6ea8fe);color:var(--on-accent,#fff);cursor:pointer;min-height:44px}
+.actions button:hover:not(:disabled){filter:brightness(1.08)}
+.actions button:disabled{opacity:.55;cursor:default}
+.actions button:focus-visible{outline:3px solid var(--accent,#6ea8fe);outline-offset:2px}
+.actions button.ghost{background:transparent;color:var(--accent,#6ea8fe)}
+.err{color:var(--bad,#f87171);font-size:13px;margin:10px 0 0;min-height:1.2em;line-height:1.45}
+.out{background:var(--bg-elev,#171a21);border:1px solid var(--border,#2a2f3a);border-radius:10px;padding:16px;margin:16px 0 0}
+.out .label{font-size:11px;letter-spacing:.09em;text-transform:uppercase;color:var(--text-dim,#9aa3b2)}
+.out .header{font-family:ui-monospace,monospace;font-size:15px;font-weight:700;color:var(--accent,#6ea8fe);
+  margin:8px 0 4px;overflow-wrap:anywhere;line-height:1.6;user-select:all}
+.out .sub{color:var(--text-dim,#9aa3b2);font-size:13px;margin:0 0 12px;line-height:1.45;overflow-wrap:anywhere}
+.out .row{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:7px 0;border-bottom:1px solid var(--border,#2a2f3a);font-size:14px}
+.out .row:last-child{border-bottom:none}
+.out .row .k{color:var(--text-dim,#9aa3b2);flex:1 1 auto;min-width:0}
+.out .row .v{font-family:ui-monospace,monospace;font-weight:700;color:var(--accent,#6ea8fe);text-align:right;overflow-wrap:anywhere}
+.warn{margin:14px 0 0;padding:0;list-style:none;display:flex;flex-direction:column;gap:6px}
+.warn li{font-size:13px;line-height:1.5;color:var(--text,#e6e6e6);padding:0 0 0 14px;position:relative;overflow-wrap:anywhere}
+.warn li::before{content:"!";position:absolute;left:0;color:var(--bad,#f87171);font-weight:700}
+.status{color:var(--good,#4ade80);font-size:13px;min-height:1.2em}
+@media (max-width:560px){
+  .grid{grid-template-columns:minmax(0,1fr)}
+  .actions button{flex:1 1 auto}
+  .out .row{flex-direction:column;align-items:flex-start;gap:2px}
+  .out .row .v{text-align:left}
+}
+</style>
+</head>
+<body>
+<div id="site-header"></div>
+<main>
+<div class="tool-header">
+<h1>Content-Disposition Filename Encoder</h1>
+<p>Turn a Unicode file name into the <code>filename</code> and <code>filename*</code> parameters of a Content-Disposition header, so a download keeps its real name.</p>
+</div>
+<div class="panel">
+<form id="cd-form" novalidate>
+<div class="grid">
+<div class="field">
+<label for="filename">File name</label>
+<input id="filename" type="text" autocomplete="off" spellcheck="false" value="r&eacute;sum&eacute;.pdf" placeholder="resume.pdf">
+</div>
+<div class="field">
+<label for="disposition">Disposition</label>
+<select id="disposition">
+<option value="attachment" selected>attachment (save as download)</option>
+<option value="inline">inline (show in the browser)</option>
+</select>
+</div>
+</div>
+<p class="hint">The quoted fallback is printable ASCII only. The extended value carries the real UTF-8 bytes, percent-encoded so the parameter stays one token.</p>
+<div class="err" id="err" role="alert" aria-live="polite"></div>
+<div class="actions">
+<button type="submit">Build header</button>
+<button type="button" class="ghost" id="clear">Clear</button>
+</div>
+</form>
+<div class="out" id="out" aria-live="polite" aria-atomic="true"></div>
+<div class="actions">
+<button type="button" class="ghost" id="copy" disabled>Copy header</button>
+<span class="status" id="status" role="status" aria-live="polite"></span>
+</div>
+<p class="note">RFC 6266 defines <code>filename</code> for the legacy name and <code>filename*</code> for an extended value, and tells recipients to prefer <code>filename*</code> when both are present, so the pair covers old and new user agents. The extended value is built as <code>UTF-8''</code> followed by the name's UTF-8 bytes, keeping only the RFC 8187 <code>attr-char</code> set unescaped and percent-encoding everything else, including <code>%</code>, <code>*</code>, <code>'</code>, spaces and all non-ASCII bytes. The quoted fallback keeps printable ASCII, backslash-escapes <code>"</code> and <code>\</code>, and replaces control and non-ASCII characters with <code>_</code>; that replacement is mechanical, not a translation, and <code>filename*</code> takes precedence. Control characters can never reach the header line: they are replaced in the fallback and percent-encoded whenever an extended value is present, so a crafted name cannot inject a second header. This page only formats the parameters: it does not send a response, read files or check browser behaviour. Everything runs in your browser with no storage, uploads or network access.</p>
+</div>
+</main>
+<script src="/assets/app.js"></script>
+<script>
+/* cdfn-core:start */
+var CdfnCore = (function(){
+  "use strict";
+  var TYPES = ["attachment", "inline"];
+  var EMPTY = "Enter a file name.";
+  var TYPE_INVALID = "Choose attachment or inline.";
+  var ATTR_EXTRA = "!#$&+-.^_`|~";
+  var MAX_BYTES = 255;
+  var W_CONTROL = "Control characters cannot appear in a header, so each one was replaced in the fallback and percent-encoded in filename*.";
+  var W_SLASH = "The name contains a path separator; browsers usually keep only the base name.";
+  var W_SPACE = "Leading or trailing whitespace is easy for a server to trim; it is kept inside the quotes here.";
+  var W_LONG = "The name is longer than 255 UTF-8 bytes, which many filesystems cannot store.";
+  var W_SURROGATE = "An unpaired surrogate was replaced with U+FFFD, the Unicode replacement character.";
+  var HEX = "0123456789ABCDEF";
+
+  function fail(message){
+    throw new Error(message);
+  }
+
+  function codePoints(text){
+    var points = [];
+    for (var index = 0; index < text.length; index += 1){
+      var code = text.charCodeAt(index);
+      if (code >= 0xD800 && code <= 0xDBFF){
+        var next = index + 1 < text.length ? text.charCodeAt(index + 1) : 0;
+        if (next >= 0xDC00 && next <= 0xDFFF){
+          points.push(0x10000 + ((code - 0xD800) << 10) + (next - 0xDC00));
+          index += 1;
+        } else {
+          points.push(0xFFFD);
+        }
+      } else if (code >= 0xDC00 && code <= 0xDFFF){
+        points.push(0xFFFD);
+      } else {
+        points.push(code);
+      }
+    }
+    return points;
+  }
+
+  function utf8Bytes(points){
+    var bytes = [];
+    for (var index = 0; index < points.length; index += 1){
+      var code = points[index];
+      if (code < 0x80){
+        bytes.push(code);
+      } else if (code < 0x800){
+        bytes.push(0xC0 | (code >> 6), 0x80 | (code & 0x3F));
+      } else if (code < 0x10000){
+        bytes.push(0xE0 | (code >> 12), 0x80 | ((code >> 6) & 0x3F), 0x80 | (code & 0x3F));
+      } else {
+        bytes.push(0xF0 | (code >> 18), 0x80 | ((code >> 12) & 0x3F), 0x80 | ((code >> 6) & 0x3F), 0x80 | (code & 0x3F));
+      }
+    }
+    return bytes;
+  }
+
+  function isAttrByte(byte){
+    return (byte >= 0x30 && byte <= 0x39) || (byte >= 0x41 && byte <= 0x5A) ||
+      (byte >= 0x61 && byte <= 0x7A) || ATTR_EXTRA.indexOf(String.fromCharCode(byte)) !== -1;
+  }
+
+  function pct(byte){
+    return "%" + HEX.charAt(byte >> 4) + HEX.charAt(byte & 0x0F);
+  }
+
+  function encodeBytes(bytes){
+    var out = "";
+    for (var index = 0; index < bytes.length; index += 1){
+      var byte = bytes[index];
+      out += isAttrByte(byte) ? String.fromCharCode(byte) : pct(byte);
+    }
+    return out;
+  }
+
+  function asciiFallback(points){
+    var out = "";
+    for (var index = 0; index < points.length; index += 1){
+      var code = points[index];
+      if (code === 0x22) out += "\\\"";
+      else if (code === 0x5C) out += "\\\\";
+      else if (code >= 0x20 && code <= 0x7E) out += String.fromCharCode(code);
+      else out += "_";
+    }
+    return out;
+  }
+
+  function typeOf(raw){
+    var text = String(raw == null ? "" : raw).trim().toLowerCase();
+    if (!text) return TYPES[0];
+    for (var index = 0; index < TYPES.length; index += 1){
+      if (TYPES[index] === text) return text;
+    }
+    return null;
+  }
+
+  function build(input){
+    var source = input || {};
+    var name = typeof source.name === "string" ? source.name : "";
+    if (!name.trim()) fail(EMPTY);
+    var type = typeOf(source.type);
+    if (!type) fail(TYPE_INVALID);
+    var points = codePoints(name);
+    var warnings = [];
+    var control = false;
+    var slash = false;
+    var nonAscii = false;
+    var lone = false;
+    var index;
+    for (index = 0; index < name.length; index += 1){
+      var unit = name.charCodeAt(index);
+      if (unit >= 0xD800 && unit <= 0xDBFF){
+        var next = index + 1 < name.length ? name.charCodeAt(index + 1) : 0;
+        if (next >= 0xDC00 && next <= 0xDFFF) index += 1;
+        else lone = true;
+      } else if (unit >= 0xDC00 && unit <= 0xDFFF){
+        lone = true;
+      }
+    }
+    for (index = 0; index < points.length; index += 1){
+      var code = points[index];
+      if (code < 0x20 || code === 0x7F) control = true;
+      if (code === 0x2F || code === 0x5C) slash = true;
+      if (code > 0x7E) nonAscii = true;
+    }
+    var bytes = utf8Bytes(points);
+    var encoded = encodeBytes(bytes);
+    var fallback = asciiFallback(points);
+    var extNeeded = nonAscii;
+    var percentBytes = 0;
+    if (extNeeded){
+      for (index = 0; index < bytes.length; index += 1){
+        if (!isAttrByte(bytes[index])) percentBytes += 1;
+      }
+    }
+    if (control) warnings.push(W_CONTROL);
+    if (slash) warnings.push(W_SLASH);
+    if (/^[ \t]|[ \t\n\r]$/.test(name)) warnings.push(W_SPACE);
+    if (bytes.length > MAX_BYTES) warnings.push(W_LONG);
+    if (lone) warnings.push(W_SURROGATE);
+    var header = "Content-Disposition: " + type + "; filename=\"" + fallback + "\"";
+    if (extNeeded) header += "; filename*=UTF-8''" + encoded;
+    return {
+      header: header,
+      type: type,
+      fallback: fallback,
+      fallbackParam: "filename=\"" + fallback + "\"",
+      extValue: extNeeded ? "UTF-8''" + encoded : "",
+      extParam: extNeeded ? "filename*=UTF-8''" + encoded : "",
+      extNeeded: extNeeded,
+      byteLength: bytes.length,
+      percentBytes: percentBytes,
+      hasNonAscii: nonAscii,
+      warnings: warnings
+    };
+  }
+
+  return {
+    TYPES: TYPES,
+    EMPTY: EMPTY,
+    TYPE_INVALID: TYPE_INVALID,
+    MAX_BYTES: MAX_BYTES,
+    W_CONTROL: W_CONTROL,
+    W_SLASH: W_SLASH,
+    W_SPACE: W_SPACE,
+    W_LONG: W_LONG,
+    W_SURROGATE: W_SURROGATE,
+    codePoints: codePoints,
+    utf8Bytes: utf8Bytes,
+    isAttrByte: isAttrByte,
+    encodeBytes: encodeBytes,
+    asciiFallback: asciiFallback,
+    build: build
+  };
+})();
+/* cdfn-core:end */
+(function(){
+  "use strict";
+  var C = CdfnCore;
+  var els = {
+    form: document.getElementById("cd-form"),
+    name: document.getElementById("filename"),
+    type: document.getElementById("disposition"),
+    clear: document.getElementById("clear"),
+    copy: document.getElementById("copy"),
+    status: document.getElementById("status"),
+    err: document.getElementById("err"),
+    out: document.getElementById("out")
+  };
+  var current = null;
+
+  function addRow(key, value){
+    var row = document.createElement("div");
+    row.className = "row";
+    var k = document.createElement("span");
+    k.className = "k";
+    k.textContent = key;
+    var v = document.createElement("span");
+    v.className = "v";
+    v.textContent = value;
+    row.appendChild(k);
+    row.appendChild(v);
+    els.out.appendChild(row);
+  }
+
+  function placeholder(message){
+    els.out.textContent = "";
+    var span = document.createElement("div");
+    span.className = "sub";
+    span.style.padding = "18px 0 6px";
+    span.textContent = message;
+    els.out.appendChild(span);
+  }
+
+  function render(result){
+    els.out.textContent = "";
+    var label = document.createElement("div");
+    label.className = "label";
+    label.textContent = "Header to send";
+    var header = document.createElement("div");
+    header.className = "header";
+    header.textContent = result.header;
+    var sub = document.createElement("div");
+    sub.className = "sub";
+    sub.textContent = result.extNeeded ?
+      "Both parameters are present; user agents that understand filename* should use it." :
+      "The name is plain ASCII, so the quoted filename parameter is enough.";
+    els.out.appendChild(label);
+    els.out.appendChild(header);
+    els.out.appendChild(sub);
+    addRow("Quoted filename", result.fallbackParam);
+    addRow("Extended value", result.extNeeded ? result.extParam : "not needed");
+    addRow("UTF-8 size", result.byteLength + (result.byteLength === 1 ? " byte" : " bytes"));
+    addRow("Percent-encoded", result.extNeeded ? result.percentBytes + (result.percentBytes === 1 ? " byte" : " bytes") : "not needed");
+    if (result.warnings.length){
+      var list = document.createElement("ul");
+      list.className = "warn";
+      for (var index = 0; index < result.warnings.length; index += 1){
+        var item = document.createElement("li");
+        item.textContent = result.warnings[index];
+        list.appendChild(item);
+      }
+      els.out.appendChild(list);
+    }
+  }
+
+  function build(announce){
+    var result;
+    try {
+      result = C.build({ name: els.name.value, type: els.type.value });
+    } catch (error){
+      current = null;
+      els.copy.disabled = true;
+      els.err.textContent = error.message;
+      els.status.textContent = "";
+      placeholder("Fix the file name to see the header.");
+      return;
+    }
+    els.err.textContent = "";
+    els.copy.disabled = false;
+    els.status.textContent = announce ? "Header built for " + (result.byteLength) + " UTF-8 bytes." : "";
+    current = result;
+    render(result);
+  }
+
+  function copyHeader(){
+    if (!current) return;
+    if (!navigator.clipboard || !navigator.clipboard.writeText){
+      els.status.textContent = "Copy is unavailable here; select the header above.";
+      return;
+    }
+    navigator.clipboard.writeText(current.header).then(function(){
+      els.status.textContent = "Copied the header.";
+    }, function(){
+      els.status.textContent = "Copy was refused; select the header above.";
+    });
+  }
+
+  els.form.addEventListener("submit", function(event){
+    event.preventDefault();
+    build(true);
+  });
+  els.type.addEventListener("change", function(){ build(false); });
+  els.copy.addEventListener("click", copyHeader);
+  els.clear.addEventListener("click", function(){
+    els.name.value = "";
+    els.type.value = "attachment";
+    els.err.textContent = "";
+    els.status.textContent = "";
+    els.copy.disabled = true;
+    current = null;
+    placeholder("Enter a file name to see the header.");
+    els.name.focus();
+  });
+
+  build(false);
+})();
+</script>
+</body>
+</html>
