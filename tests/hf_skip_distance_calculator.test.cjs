@@ -219,9 +219,9 @@ for (let distance = 100; distance <= 3000; distance += 100) {
 }
 
 // ---- Catalog and page contract.
-assert.equal(catalog.tools.length, 2691, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2430, 'public tools');
-assert.equal(catalog.tools.filter((tool) => tool.category === 'Communications Engineering').length, 64, 'Communications Engineering count');
+assert.equal(catalog.tools.length, 2692, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2431, 'public tools');
+assert.equal(catalog.tools.filter((tool) => tool.category === 'Communications Engineering').length, 65, 'Communications Engineering count');
 assert.equal(catalog.tools.filter((tool) => tool.slug === slug).length, 1, 'the slug is unique');
 assert.equal(entry.category, 'Communications Engineering');
 assert.equal(entry.risk, 'low');
