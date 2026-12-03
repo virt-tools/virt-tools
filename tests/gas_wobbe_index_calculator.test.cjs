@@ -95,8 +95,8 @@ for (const source of record.sources) {
 assert.ok(record.sources.some((source) => source.url.includes('iso.org')), 'ISO 6976 is cited');
 assert.ok(record.sources.some((source) => source.url.includes('nationalgas.com')), 'the UK gas-quality guide is cited');
 
-assert.equal(catalog.tools.length, 2671, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2410, 'public tools');
+assert.equal(catalog.tools.length, 2672, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2411, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Oil, Gas & Marine Engineering').length, 63,
   'Oil, Gas & Marine Engineering count');
 
