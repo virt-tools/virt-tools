@@ -710,6 +710,7 @@ node tests/video_rotation_planner.test.cjs
 node tests/hull_form_coefficient_calculator.test.cjs
 node tests/robinson_projection.test.cjs
 node tests/piano_scale_fingering_chart.test.cjs
+node tests/hot_water_recirculation_planner.test.cjs
 
 python3 -m unittest discover -s tests -p 'test_*.py'
 
