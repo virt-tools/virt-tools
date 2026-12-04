@@ -696,6 +696,7 @@ node tests/windows_path_inspector.test.cjs
 node tests/sweetener_substitution_calculator.test.cjs
 node tests/lnb_frequency_converter.test.cjs
 node tests/bcp47_language_tag_parser.test.cjs
+node tests/rrule_recurrence_expander.test.cjs
 
 python3 -m unittest discover -s tests -p 'test_*.py'
 
