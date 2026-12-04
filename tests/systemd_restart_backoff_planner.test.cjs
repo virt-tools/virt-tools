@@ -271,8 +271,8 @@ for (const key of [record.slug, record.name].concat(record.aliases)) {
 for (const tag of ['restart-backoff', 'start-limit', 'restart-sec', 'restart-steps']) {
   assert.deepEqual(tagOwners.get(tag), [slug], 'the tag belongs to this tool alone: ' + tag);
 }
-assert.equal(catalog.tools.length, 2718, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2457, 'public total');
+assert.equal(catalog.tools.length, 2719, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2458, 'public total');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'System').length, 66, 'System count');
 
 // ---- Replay every catalogue case.
