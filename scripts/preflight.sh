@@ -716,6 +716,7 @@ node tests/hot_water_recirculation_planner.test.cjs
 node tests/cooling_tower_water_balance.test.cjs
 node tests/journald_rate_limit_planner.test.cjs
 node tests/git_refspec_explainer.test.cjs
+node tests/cert_renewal_planner.test.cjs
 
 python3 -m unittest discover -s tests -p 'test_*.py'
 

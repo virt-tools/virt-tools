@@ -77,8 +77,8 @@ for (const source of record.sources) {
 assert.ok(record.sources.some((source) => source.url.includes('purdue.edu')), 'Purdue Extension is cited');
 assert.ok(record.sources.some((source) => source.url.includes('pubs.ext.vt.edu')), 'Virginia Cooperative Extension is cited');
 
-assert.equal(catalog.tools.length, 2713, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2452, 'public tools');
+assert.equal(catalog.tools.length, 2714, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2453, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Home & Garden').length, 66, 'Home & Garden count');
 
 // ---- Every catalog case replays through the same core the page uses.

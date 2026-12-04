@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="description" content="Plan when to renew an X.509 certificate: enter the issue date and lifetime, choose how early to renew, and get the expiry date, the renewal date, the days left and whether renewal is due. Runs locally in your browser.">
+<script src="/assets/theme-init.js"></script>
+<title>Certificate Renewal Planner &mdash; virt.tools</title><link rel="stylesheet" href="/assets/style.css">
+<style>
+.cert-shell{max-width:920px;margin:0 auto}.lead,.hint{color:var(--text-secondary,#8b949e)}
+.panel,.result{background:var(--surface,#161b22);border:1px solid var(--border,#30363d);border-radius:10px;padding:1rem;margin:1rem 0}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.7rem 1rem}
+.field{display:flex;flex-direction:column;gap:.3rem}.field[hidden]{display:none}
+.field label{font-size:.85rem;color:var(--text-secondary,#8b949e)}
+.field input,.field select{box-sizing:border-box;width:100%;background:var(--background,#0d1117);color:var(--text,#c9d1d9);border:1px solid var(--border,#30363d);border-radius:6px;padding:.55rem .6rem;font:inherit;font-size:1rem;min-height:44px}
+.actions{display:flex;flex-wrap:wrap;gap:.6rem;margin-top:1rem}
+button{border:1px solid var(--border,#30363d);border-radius:6px;background:var(--surface-raised,#21262d);color:var(--text,#c9d1d9);padding:.58rem .85rem;min-height:44px;font:inherit;font-size:1rem;cursor:pointer}
+.primary{border-color:var(--accent,#58a6ff);background:var(--accent-soft,#1e3a5f)}
+button:focus,input:focus,select:focus{outline:2px solid var(--accent,#58a6ff);outline-offset:2px}
+.status{min-height:1.4rem;margin:.6rem 0}.error{color:#f85149}
+#error[hidden]{display:none}
+.headline{display:flex;flex-wrap:wrap;align-items:baseline;gap:.3rem .7rem;margin:.1rem 0 .35rem}
+.headline .big{font:600 clamp(1.15rem,4.4vw,1.7rem)/1.3 ui-monospace,SFMono-Regular,Consolas,monospace;letter-spacing:.01em}
+.headline .unit{font-size:.95rem;color:var(--text-secondary,#8b949e)}
+.rows{margin:.7rem 0 0;display:grid;gap:.45rem}
+.row{display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:.8rem;align-items:baseline;border-bottom:1px solid var(--border,#30363d);padding:.38rem 0}
+.row dt{font-weight:600;min-width:12rem}.row dd{margin:0;display:flex;flex-wrap:wrap;gap:.2rem .8rem;align-items:baseline;min-width:0}
+.row .value{font:600 .95rem ui-monospace,SFMono-Regular,Consolas,monospace;word-break:break-word}
+.row .meaning{font-size:.85rem;color:var(--text-secondary,#8b949e)}
+ul{margin:.5rem 0 0;padding-left:1.2rem}
+.explain li,.limits li,.warnings li{margin:.2rem 0}
+.warnings{color:#d29922}
+.warnings:empty{display:none}
+.mono{font-family:ui-monospace,SFMono-Regular,Consolas,monospace}
+@media(max-width:760px){.actions>*{flex:1 1 10rem}.panel,.result{padding:.85rem}}
+@media(max-width:520px){.grid{grid-template-columns:1fr}.row{grid-template-columns:1fr}.row dt{min-width:0}}
+</style></head>
+<body><div id="site-header"></div><main class="tool-container"><div class="cert-shell">
+<h1>Certificate Renewal Planner</h1>
+<p class="lead">A certificate is only useful while it is inside its validity period, and a renewal needs lead time to be issued, deployed and picked up by clients. Enter the <b>notBefore</b> date and the lifetime printed on the certificate, choose how early you want to renew, and see the expiry date, the renewal date, the days left on the check date and whether the renewal is due. Dates are handled as whole UTC days; everything is computed in your browser and nothing is uploaded, stored or sent anywhere.</p>
+
+<form id="cert-form" novalidate>
+<section class="panel" aria-labelledby="input-title">
+<h2 id="input-title">Certificate dates</h2>
+<div class="grid">
+<div class="field">
+<label for="in-issued">Issued on (notBefore)</label>
+<input id="in-issued" type="date" value="2026-01-01" autocomplete="off">
+</div>
+<div class="field">
+<label for="in-lifetime">Lifetime (days)</label>
+<input id="in-lifetime" type="text" inputmode="numeric" value="90" autocomplete="off" spellcheck="false">
+</div>
+<div class="field">
+<label for="in-policy">Renewal trigger</label>
+<select id="in-policy">
+<option value="lead" selected>Days before expiry</option>
+<option value="share">Share of lifetime remaining</option>
+</select>
+</div>
+<div class="field">
+<label for="in-trigger" id="trigger-label">Days before expiry</label>
+<input id="in-trigger" type="text" inputmode="decimal" value="30" autocomplete="off" spellcheck="false">
+</div>
+<div class="field">
+<label for="in-asof">Check date</label>
+<input id="in-asof" type="date" value="2026-01-01" autocomplete="off">
+</div>
+</div>
+<p class="hint" id="range-note">A lifetime of 1 to 3650 days, a lead time of 0 to 3650 days, or a remaining share above 0% and up to 100%. A decimal comma works as well as a point. Expiry is the issue date plus the lifetime, counted in whole UTC days.</p>
+
+<div class="actions">
+<button id="calculate" class="primary" type="submit">Plan the renewal</button>
+<button id="example" type="button">Load example</button>
+<button id="reset" type="button">Reset</button>
+</div>
+</section>
+</form>
+
+<section class="result" aria-labelledby="result-title">
+<h2 id="result-title">Renewal plan</h2>
+<p id="status" class="status" role="status" aria-live="polite"></p>
+<p id="error" class="status error" role="alert" hidden></p>
+<div class="headline">
+<span id="out-main" class="big">not computed</span><span id="out-unit" class="unit"></span>
+</div>
+<dl class="rows">
+<div class="row"><dt>Renewal date</dt><dd><span id="out-renewal" class="value">not computed</span><span id="out-renewal-note" class="meaning"></span></dd></div>
+<div class="row"><dt>Expiry date (notAfter)</dt><dd><span id="out-expiry" class="value">not computed</span><span id="out-expiry-note" class="meaning"></span></dd></div>
+<div class="row"><dt>Days until renewal</dt><dd><span id="out-until" class="value">not computed</span><span id="out-until-note" class="meaning"></span></dd></div>
+<div class="row"><dt>Days remaining</dt><dd><span id="out-remaining" class="value">not computed</span><span id="out-remaining-note" class="meaning"></span></dd></div>
+<div class="row"><dt>Lifetime used</dt><dd><span id="out-used" class="value">not computed</span><span id="out-used-note" class="meaning"></span></dd></div>
+<div class="row"><dt>Renewal overlap</dt><dd><span id="out-overlap" class="value">not computed</span><span id="out-overlap-note" class="meaning"></span></dd></div>
+<div class="row"><dt>Lifetime</dt><dd><span id="out-lifetime" class="value">not computed</span><span id="out-lifetime-note" class="meaning"></span></dd></div>
+<div class="row"><dt>Check date</dt><dd><span id="out-asof" class="value">not computed</span><span id="out-asof-note" class="meaning"></span></dd></div>
+</dl>
+<h3>How this is computed</h3>
+<ul id="explanation" class="explain"><li>Enter the certificate dates and press the button to see the steps.</li></ul>
+<h3 id="warnings-title" hidden>Planning notes</h3>
+<ul id="warnings" class="warnings" hidden></ul>
+<h3>What this does not do</h3>
+<ul class="limits">
+<li>It does not read or validate a certificate. Copy notBefore and the lifetime from the certificate itself, or from <span class="mono">openssl x509 -noout -dates</span>.</li>
+<li>It does not check the certificate chain, the hostname, revocation, clock skew, or whether the issuing CA actually honoured the dates. Only a client validating the certificate can do that.</li>
+<li>Publicly trusted certificates have a maximum lifetime set by CA/Browser Forum policy, and that limit keeps getting shorter; this planner schedules renewal from the dates you enter and does not enforce any CA limit.</li>
+<li>Renewal is one step: issuance, deployment, and client and CDN pickup each take time, so keep a real overlap rather than renewing on the last day.</li>
+<li>All arithmetic is in whole UTC days. A certificate whose notAfter carries a time of day can expire up to a day earlier in your local time zone than the date shown here.</li>
+</ul>
+</section>
+</div></main><script src="/assets/tools.js"></script><script src="/assets/app.js"></script>
+<script>
+/* cert-renewal-core:start */
+const CertRenewalCore=(()=>{'use strict';
+const DAY=86400000;
+const LIMITS={lifetime:{min:1,max:3650},lead:{min:0,max:3650}};
+const DEFAULTS={issued:'',lifetime:'90',policy:'lead',trigger:'30',asof:''};
+const POLICIES={lead:'days before expiry',share:'share of lifetime remaining'};
+const WEEKDAYS=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+function clip(text){return text.length>16?text.slice(0,16)+'...':text;}
+function fmt(value,digits){
+  const fixed=Number(value).toFixed(digits);
+  return fixed.replace(/\.0+$/,'').replace(/(\.\d*?)0+$/,'$1');
+}
+function plural(count,one,many){return count===1?one:many;}
+function parseDate(raw,label){
+  const text=String(raw===undefined||raw===null?'':raw).trim();
+  if(text==='')throw Error('Enter the '+label+' as YYYY-MM-DD.');
+  const match=/^(\d{4})-(\d{2})-(\d{2})$/.exec(text);
+  if(!match)throw Error('The '+label+' must be written as YYYY-MM-DD; got "'+clip(text)+'".');
+  const year=Number(match[1]),month=Number(match[2]),day=Number(match[3]);
+  const ms=Date.UTC(year,month-1,day);
+  const probe=new Date(ms);
+  if(probe.getUTCFullYear()!==year||probe.getUTCMonth()!==month-1||probe.getUTCDate()!==day)
+    throw Error('The '+label+' is not a real calendar date; got "'+text+'".');
+  if(year<1950||year>2100)throw Error('The '+label+' must fall between 1950-01-01 and 2100-12-31; got "'+text+'".');
+  return ms;
+}
+function parseNumber(raw,label,unitText){
+  const text=String(raw===undefined||raw===null?'':raw).trim().replace(',','.');
+  if(text==='')throw Error(unitText?'Enter the '+label+' in '+unitText+'.':'Enter the '+label+'.');
+  if(!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(text))throw Error('The '+label+' must be a number; got "'+clip(text)+'".');
+  const value=Number(text);
+  if(!Number.isFinite(value))throw Error('The '+label+' must be a number; got "'+clip(text)+'".');
+  return value;
+}
+function parseCount(raw,label,min,max){
+  const value=parseNumber(raw,label,'');
+  if(!Number.isInteger(value))throw Error('The '+label+' must be a whole number of days; got '+fmt(value,4)+'.');
+  if(value<min||value>max)throw Error('The '+label+' must be between '+min+' and '+max+' days; got '+value+'.');
+  return value;
+}
+function addDays(ms,days){return ms+days*DAY;}
+function daysBetween(from,to){return Math.round((to-from)/DAY);}
+function dateText(ms){
+  const date=new Date(ms);
+  return date.toISOString().slice(0,10)+' ('+WEEKDAYS[date.getUTCDay()]+')';
+}
+function calculate(raw){
+  const state=Object.assign({},DEFAULTS,raw||{});
+  const issued=parseDate(state.issued,'issue date');
+  const asof=parseDate(state.asof,'check date');
+  const lifetime=parseCount(state.lifetime,'lifetime',LIMITS.lifetime.min,LIMITS.lifetime.max);
+  const policy=String(state.policy||'lead');
+  if(!POLICIES[policy])throw Error('Choose a renewal trigger: a fixed number of days before expiry, or a share of the lifetime remaining.');
+  let trigger;
+  if(policy==='lead'){
+    trigger=parseCount(state.trigger,'renewal lead time',LIMITS.lead.min,LIMITS.lead.max);
+  }else{
+    trigger=parseNumber(state.trigger,'remaining share','percent');
+    if(!(trigger>0&&trigger<=100))throw Error('The remaining share must be greater than 0% and at most 100%; got '+fmt(trigger,3)+'%.');
+  }
+  const leadExact=policy==='lead'?trigger:lifetime*trigger/100;
+  const leadDays=Math.round(leadExact);
+  const clamped=leadDays>lifetime;
+  const effectiveLead=clamped?lifetime:leadDays;
+  const expiry=addDays(issued,lifetime);
+  const renewal=addDays(issued,lifetime-effectiveLead);
+  const remainingDays=daysBetween(asof,expiry);
+  const daysUntilRenewal=daysBetween(asof,renewal);
+  const daysSinceIssue=daysBetween(issued,asof);
+  const usedPercent=daysSinceIssue/lifetime*100;
+  const usedShown=Math.max(0,Math.min(100,usedPercent));
+  let stateCode,headline;
+  if(remainingDays<0){
+    stateCode='expired';
+    headline='Expired '+Math.abs(remainingDays)+' '+plural(Math.abs(remainingDays),'day','days')+' ago';
+  }else if(daysSinceIssue<0){
+    stateCode='future';
+    headline='Not yet issued';
+  }else if(daysUntilRenewal<=0){
+    stateCode='due';
+    headline=daysUntilRenewal===0?'Renewal due today':'Renewal due';
+  }else{
+    stateCode='scheduled';
+    headline='Renew in '+daysUntilRenewal+' '+plural(daysUntilRenewal,'day','days');
+  }
+  const warnings=[];
+  if(clamped)warnings.push('The renewal trigger covers the whole lifetime, so the renewal date is the issue date itself; renew as soon as the certificate is issued.');
+  if(!clamped&&leadDays===0)warnings.push('A zero-day lead renews on the expiry date, leaving no time for issuance, deployment and client pickup; plan a real overlap.');
+  if(remainingDays<0)warnings.push('The check date is past the expiry date; a renewed certificate cannot retroactively cover the gap.');
+  if(stateCode==='due'&&remainingDays>=0)warnings.push('The renewal date has arrived with '+remainingDays+' '+plural(remainingDays,'day','days')+' still valid; renew now and retire this certificate once the replacement is in place.');
+  if(usedPercent<0)warnings.push('The check date is before the issue date, so this certificate is not valid yet.');
+  const policyText=policy==='lead'
+    ?trigger+' '+plural(trigger,'day','days')+' before expiry'
+    :fmt(trigger,3)+'% of the lifetime remaining';
+  const leadText=policy==='lead'
+    ?trigger+' days before expiry'
+    :fmt(trigger,3)+'% of '+lifetime+' days = '+fmt(leadExact,2)+' days remaining (rounded to '+effectiveLead+')';
+  const steps=[
+    'Issued '+dateText(issued)+' with a '+lifetime+'-day lifetime: the issue date plus '+lifetime+' days gives expiry '+dateText(expiry)+'.',
+    'The renewal trigger is '+leadText+', so renewal falls on '+dateText(renewal)+', day '+(lifetime-effectiveLead)+' of '+lifetime+'.',
+    'From the check date '+dateText(asof)+', that renewal date is '+daysUntilRenewal+' '+plural(Math.abs(daysUntilRenewal),'day','days')+(daysUntilRenewal<0?' in the past':' away')+', and expiry is '+remainingDays+' '+plural(Math.abs(remainingDays),'day','days')+(remainingDays<0?' in the past':' away')+'.',
+    'Renewing on the renewal date leaves '+effectiveLead+' '+plural(effectiveLead,'day','days')+' of overlap between the old and the new certificate.'
+  ];
+  let summary;
+  if(stateCode==='expired'){
+    summary='This certificate expired on '+dateText(expiry)+'; the '+policyText+' trigger fell on '+dateText(renewal)+', '+Math.abs(daysUntilRenewal)+' days before the check date.';
+  }else if(stateCode==='future'){
+    summary='This certificate becomes valid on '+dateText(issued)+', '+Math.abs(daysSinceIssue)+' days after the check date; renewal is scheduled for '+dateText(renewal)+'.';
+  }else if(stateCode==='due'){
+    summary='The renewal date was '+dateText(renewal)+', '+(daysUntilRenewal===0?'today':Math.abs(daysUntilRenewal)+' days ago')+'; '+remainingDays+' days remain before expiry on '+dateText(expiry)+'.';
+  }else{
+    summary='Renew on '+dateText(renewal)+', '+daysUntilRenewal+' days after the check date; the certificate expires on '+dateText(expiry)+', '+remainingDays+' days out.';
+  }
+  return {
+    policy,policyText,lifetime,trigger,leadExact,leadDays,effectiveLead,clamped,
+    issued,expiry,renewal,asof,
+    remainingDays,daysUntilRenewal,daysSinceIssue,usedPercent,usedShown,
+    state:stateCode,headline,summary,steps,warnings,
+    issuedText:dateText(issued),expiryText:dateText(expiry),renewalText:dateText(renewal),asofText:dateText(asof),
+    overlapText:effectiveLead+' '+plural(effectiveLead,'day','days')
+  };
+}
+return {DEFAULTS,LIMITS,POLICIES,parseDate,parseCount,dateText,daysBetween,calculate};
+})();
+/* cert-renewal-core:end */
+(function(){
+  const FIELDS={issued:'in-issued',lifetime:'in-lifetime',policy:'in-policy',trigger:'in-trigger',asof:'in-asof'};
+  const EXAMPLE={issued:'2026-11-05',lifetime:'90',policy:'lead',trigger:'30',asof:'2026-12-04'};
+  const TRIGGERS={lead:'30',share:'33.3'};
+  let activePolicy='lead';
+  function $(id){return document.getElementById(id);}
+  function today(){
+    const now=new Date();
+    return now.getUTCFullYear()+'-'+String(now.getUTCMonth()+1).padStart(2,'0')+'-'+String(now.getUTCDate()).padStart(2,'0');
+  }
+  function setStatus(message){$('status').textContent=message;}
+  function setError(message){
+    const node=$('error');
+    if(message){node.textContent=message;node.hidden=false;return;}
+    node.textContent='';node.hidden=true;
+  }
+  function readForm(){const state={};for(const key in FIELDS)state[key]=$(FIELDS[key]).value;return state;}
+  function syncPolicy(){
+    $('trigger-label').textContent=activePolicy==='share'?'Remaining share (%)':'Days before expiry';
+    $('in-trigger').value=TRIGGERS[activePolicy];
+  }
+  function clearResult(){
+    for(const id of ['out-main','out-renewal','out-expiry','out-until','out-remaining','out-used','out-overlap','out-lifetime','out-asof'])$(id).textContent='not computed';
+    $('out-unit').textContent='';
+    for(const id of ['out-renewal-note','out-expiry-note','out-until-note','out-remaining-note','out-used-note','out-overlap-note','out-lifetime-note','out-asof-note'])$(id).textContent='';
+    $('explanation').textContent='';
+    const li=document.createElement('li');
+    li.textContent='Enter the certificate dates and press the button to see the steps.';
+    $('explanation').appendChild(li);
+    $('warnings').textContent='';
+    showWarnings(false);
+  }
+  function show(result){
+    $('out-main').textContent=result.headline;
+    $('out-unit').textContent=result.lifetime+'-day certificate';
+    $('out-renewal').textContent=result.renewalText;
+    $('out-renewal-note').textContent='= '+result.policyText;
+    $('out-expiry').textContent=result.expiryText;
+    $('out-expiry-note').textContent='= notBefore + '+result.lifetime+' days';
+    $('out-until').textContent=String(result.daysUntilRenewal);
+    $('out-until-note').textContent=result.daysUntilRenewal<0?'days past the renewal date':(result.daysUntilRenewal===0?'renewal is today':'days from the check date');
+    $('out-remaining').textContent=String(result.remainingDays);
+    $('out-remaining-note').textContent=result.remainingDays<0?'days past expiry':'days until expiry';
+    $('out-used').textContent=fmtPercent(result.usedShown);
+    $('out-used-note').textContent='of the lifetime elapsed on the check date';
+    $('out-overlap').textContent=result.overlapText;
+    $('out-overlap-note').textContent=result.clamped?'the trigger covers the whole lifetime':'between renewal and expiry';
+    $('out-lifetime').textContent=result.lifetime+' days';
+    $('out-lifetime-note').textContent='from '+result.issuedText;
+    $('out-asof').textContent=result.asofText;
+    $('out-asof-note').textContent='the date the plan is evaluated at';
+    $('explanation').textContent='';
+    for(const step of result.steps){
+      const li=document.createElement('li');
+      li.textContent=step;
+      $('explanation').appendChild(li);
+    }
+    $('warnings').textContent='';
+    for(const warning of result.warnings){
+      const li=document.createElement('li');
+      li.textContent=warning;
+      $('warnings').appendChild(li);
+    }
+    showWarnings(result.warnings.length>0);
+    setStatus(result.summary);
+  }
+  function fmtPercent(value){
+    const fixed=Number(value).toFixed(1);
+    return fixed.replace(/\.0$/,'')+'%';
+  }
+  function showWarnings(visible){
+    $('warnings').hidden=!visible;
+    $('warnings-title').hidden=!visible;
+  }
+  $('cert-form').addEventListener('submit',event=>{
+    event.preventDefault();
+    try{
+      const result=CertRenewalCore.calculate(readForm());
+      setError('');
+      show(result);
+    }catch(error){
+      clearResult();
+      setStatus('');
+      setError(error.message);
+    }
+  });
+  $('in-trigger').addEventListener('input',()=>{TRIGGERS[activePolicy]=$('in-trigger').value;});
+  $('in-policy').addEventListener('change',()=>{activePolicy=$('in-policy').value;syncPolicy();clearResult();setError('');setStatus('');});
+  $('example').addEventListener('click',()=>{
+    for(const key in FIELDS)$(FIELDS[key]).value=String(EXAMPLE[key]);
+    activePolicy='lead';TRIGGERS.lead='30';TRIGGERS.share='33.3';
+    syncPolicy();
+    clearResult();setError('');setStatus('');
+  });
+  $('reset').addEventListener('click',()=>{
+    const date=today();
+    $('in-issued').value=date;
+    $('in-lifetime').value='90';
+    $('in-policy').value='lead';
+    activePolicy='lead';TRIGGERS.lead='30';TRIGGERS.share='33.3';
+    syncPolicy();
+    $('in-asof').value=date;
+    clearResult();setError('');setStatus('');
+  });
+  (function init(){
+    const date=today();
+    $('in-issued').value=date;
+    $('in-asof').value=date;
+    clearResult();
+  })();
+})();
+</script>
+</body>
+</html>
