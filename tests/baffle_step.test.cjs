@@ -120,8 +120,8 @@ assert.equal(new Set(record.aliases).size, record.aliases.length, 'aliases are i
 for (const alias of ['BSC Calculator', 'Baffle Step Frequency Calculator']) {
   assert.ok(record.aliases.includes(alias), 'alias present: ' + alias);
 }
-assert.equal(catalog.tools.length, 2710, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2449, 'public tools');
+assert.equal(catalog.tools.length, 2711, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2450, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Audio').length, 66, 'Audio count');
 
 // ---- Slug, name and aliases are unique across every record.
