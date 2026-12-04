@@ -391825,6 +391825,972 @@
         }
       ],
       "listed": true
+    },
+    {
+      "slug": "journald-rate-limit-planner",
+      "name": "journald Rate-Limit Planner",
+      "description": "Plan systemd-journald rate limiting: turn RateLimitIntervalSec, RateLimitBurst, the journal's free space and a service's logging rate into the effective burst multiplier, the sustained message rate, dropped messages and the Burst that avoids drops.",
+      "category": "System",
+      "legacyCategory": null,
+      "subcategory": "Planning",
+      "tags": [
+        "system",
+        "linux",
+        "journald",
+        "logging",
+        "rate-limit",
+        "configuration",
+        "planning"
+      ],
+      "aliases": [
+        "journald Rate Limit Calculator",
+        "RateLimitBurst Calculator",
+        "journald Log Rate Planner",
+        "journald Drop Calculator",
+        "systemd Journal Rate Limit Planner",
+        "LogRateLimitBurst Calculator"
+      ],
+      "icon": "🚦",
+      "added": "2026-12-04T13:25:00Z",
+      "risk": "low",
+      "maturity": "draft",
+      "reviewedAt": null,
+      "method": "journald rate limiting is per service: within RateLimitIntervalSec, once a service logs more than RateLimitBurst messages, the rest of that interval's messages are dropped and one message about the count is written. The effective limit is not the configured burst: journald multiplies it by a factor taken from the free space available to the journal: ×1 up to 1 MB, ×2 up to 16 MB, ×3 up to 256 MB, ×4 up to 4 GB, ×5 up to 64 GB and ×6 from above 64 GB through 1 TB and beyond. This page applies that step table, effective burst = RateLimitBurst × multiplier, sustained rate = effective burst / RateLimitIntervalSec, and messages per interval = logging rate × interval. A service above the sustained rate exhausts the burst after effective burst / rate seconds and loses (rate × interval - effective burst) messages in each interval, which is 1 - sustained / rate of its output; the Burst for no drops is the messages per interval divided by the multiplier, rounded up. The model assumes a constant rate, a counter that resets each interval, and no other services competing for the per-service limit; it ignores the transient behaviour at interval boundaries and the multiplier changing as free space changes. It reads no configuration, measures no journal and makes no network request.",
+      "guidance": "A planning aid, not a guarantee: the free-space multiplier is journald's, but the free space it sees can change, and a unit's LogRateLimitIntervalSec and LogRateLimitBurst override the global settings. Setting either RateLimitIntervalSec or RateLimitBurst to 0 disables rate limiting entirely, which this planner does not model. The estimate assumes one service logging steadily; read the actual drops with journalctl and confirm the effective limit before changing a production journald.conf.",
+      "sources": [
+        {
+          "title": "journald.conf(5) - systemd manual: RateLimitIntervalSec and RateLimitBurst default to 10,000 messages in 30 s, are applied per service, and the effective burst is multiplied by a factor from the journal's free space (×1 at 1 MB to ×6 at 1 TB)",
+          "url": "https://www.freedesktop.org/software/systemd/man/latest/journald.conf.html"
+        },
+        {
+          "title": "systemd.exec(5) - systemd manual: LogRateLimitIntervalSec and LogRateLimitBurst let a service set its own rate limit, overriding journald.conf",
+          "url": "https://www.freedesktop.org/software/systemd/man/latest/systemd.exec.html"
+        }
+      ],
+      "testCases": [
+        {
+          "name": "the defaults with a 2,000 msg/s service",
+          "kind": "golden",
+          "input": {
+            "interval": "30",
+            "burst": "10000",
+            "free": "4096",
+            "rate": "2000"
+          },
+          "expected": {
+            "multiplier": 4,
+            "effectiveBurst": 40000,
+            "sustainable": 1333.3333333333333,
+            "sustainablePerMin": 80000.0,
+            "demandPerInterval": 60000,
+            "droppedPerInterval": 20000,
+            "droppedPerMinute": 40000.0,
+            "dropShare": 33.33333333333333,
+            "timeToExhaust": 20.0,
+            "headroom": 0.6666666666666666,
+            "recommendedBurst": 15000
+          }
+        },
+        {
+          "name": "a quiet service below the limit",
+          "kind": "golden",
+          "input": {
+            "interval": "30",
+            "burst": "10000",
+            "free": "4096",
+            "rate": "800"
+          },
+          "expected": {
+            "multiplier": 4,
+            "effectiveBurst": 40000,
+            "sustainable": 1333.3333333333333,
+            "sustainablePerMin": 80000.0,
+            "demandPerInterval": 24000,
+            "droppedPerInterval": 0.0,
+            "droppedPerMinute": 0.0,
+            "dropShare": 0.0,
+            "timeToExhaust": null,
+            "headroom": 1.6666666666666665,
+            "recommendedBurst": 6000
+          }
+        },
+        {
+          "name": "a busy service at 20,000 msg/s",
+          "kind": "golden",
+          "input": {
+            "interval": "30",
+            "burst": "10000",
+            "free": "4096",
+            "rate": "20000"
+          },
+          "expected": {
+            "multiplier": 4,
+            "effectiveBurst": 40000,
+            "sustainable": 1333.3333333333333,
+            "sustainablePerMin": 80000.0,
+            "demandPerInterval": 600000,
+            "droppedPerInterval": 560000,
+            "droppedPerMinute": 1120000.0,
+            "dropShare": 93.33333333333333,
+            "timeToExhaust": 2.0,
+            "headroom": 0.06666666666666667,
+            "recommendedBurst": 150000
+          }
+        },
+        {
+          "name": "no free-space multiplier at 1 MB",
+          "kind": "golden",
+          "input": {
+            "interval": "30",
+            "burst": "10000",
+            "free": "1",
+            "rate": "5000"
+          },
+          "expected": {
+            "multiplier": 1,
+            "effectiveBurst": 10000,
+            "sustainable": 333.3333333333333,
+            "sustainablePerMin": 20000.0,
+            "demandPerInterval": 150000,
+            "droppedPerInterval": 140000,
+            "droppedPerMinute": 280000.0,
+            "dropShare": 93.33333333333333,
+            "timeToExhaust": 2.0,
+            "headroom": 0.06666666666666667,
+            "recommendedBurst": 150000
+          }
+        },
+        {
+          "name": "a 16 MB journal doubles the burst",
+          "kind": "golden",
+          "input": {
+            "interval": "30",
+            "burst": "10000",
+            "free": "16",
+            "rate": "5000"
+          },
+          "expected": {
+            "multiplier": 2,
+            "effectiveBurst": 20000,
+            "sustainable": 666.6666666666666,
+            "sustainablePerMin": 40000.0,
+            "demandPerInterval": 150000,
+            "droppedPerInterval": 130000,
+            "droppedPerMinute": 260000.0,
+            "dropShare": 86.66666666666667,
+            "timeToExhaust": 4.0,
+            "headroom": 0.13333333333333333,
+            "recommendedBurst": 75000
+          }
+        },
+        {
+          "name": "a 64 GB journal multiplies the burst by five",
+          "kind": "golden",
+          "input": {
+            "interval": "30",
+            "burst": "10000",
+            "free": "65536",
+            "rate": "12000"
+          },
+          "expected": {
+            "multiplier": 5,
+            "effectiveBurst": 50000,
+            "sustainable": 1666.6666666666667,
+            "sustainablePerMin": 100000.0,
+            "demandPerInterval": 360000,
+            "droppedPerInterval": 310000,
+            "droppedPerMinute": 620000.0,
+            "dropShare": 86.11111111111111,
+            "timeToExhaust": 4.166666666666667,
+            "headroom": 0.1388888888888889,
+            "recommendedBurst": 72000
+          }
+        },
+        {
+          "name": "a 1 TB journal multiplies the burst by six",
+          "kind": "golden",
+          "input": {
+            "interval": "30",
+            "burst": "10000",
+            "free": "1048576",
+            "rate": "15000"
+          },
+          "expected": {
+            "multiplier": 6,
+            "effectiveBurst": 60000,
+            "sustainable": 2000.0,
+            "sustainablePerMin": 120000.0,
+            "demandPerInterval": 450000,
+            "droppedPerInterval": 390000,
+            "droppedPerMinute": 780000.0,
+            "dropShare": 86.66666666666667,
+            "timeToExhaust": 4.0,
+            "headroom": 0.13333333333333333,
+            "recommendedBurst": 75000
+          }
+        },
+        {
+          "name": "a half-second interval with a small burst",
+          "kind": "golden",
+          "input": {
+            "interval": "0.5",
+            "burst": "500",
+            "free": "16",
+            "rate": "3000"
+          },
+          "expected": {
+            "multiplier": 2,
+            "effectiveBurst": 1000,
+            "sustainable": 2000.0,
+            "sustainablePerMin": 120000.0,
+            "demandPerInterval": 1500.0,
+            "droppedPerInterval": 500.0,
+            "droppedPerMinute": 60000.0,
+            "dropShare": 33.33333333333333,
+            "timeToExhaust": 0.3333333333333333,
+            "headroom": 0.6666666666666666,
+            "recommendedBurst": 750
+          }
+        },
+        {
+          "name": "a one-hour interval with a tiny burst",
+          "kind": "golden",
+          "input": {
+            "interval": "3600",
+            "burst": "1",
+            "free": "102400",
+            "rate": "0.5"
+          },
+          "expected": {
+            "multiplier": 6,
+            "effectiveBurst": 6,
+            "sustainable": 0.0016666666666666668,
+            "sustainablePerMin": 0.1,
+            "demandPerInterval": 1800.0,
+            "droppedPerInterval": 1794.0,
+            "droppedPerMinute": 29.9,
+            "dropShare": 99.66666666666667,
+            "timeToExhaust": 12.0,
+            "headroom": 0.0033333333333333335,
+            "recommendedBurst": 300
+          }
+        },
+        {
+          "name": "an idle service logs nothing",
+          "kind": "golden",
+          "input": {
+            "interval": "30",
+            "burst": "10000",
+            "free": "4096",
+            "rate": "0"
+          },
+          "expected": {
+            "multiplier": 4,
+            "effectiveBurst": 40000,
+            "sustainable": 1333.3333333333333,
+            "sustainablePerMin": 80000.0,
+            "demandPerInterval": 0,
+            "droppedPerInterval": 0.0,
+            "droppedPerMinute": 0.0,
+            "dropShare": 0.0,
+            "timeToExhaust": null,
+            "headroom": null,
+            "recommendedBurst": 1
+          }
+        },
+        {
+          "name": "a 10 MB journal and a 900 msg/s service",
+          "kind": "golden",
+          "input": {
+            "interval": "10",
+            "burst": "2000",
+            "free": "10",
+            "rate": "900"
+          },
+          "expected": {
+            "multiplier": 2,
+            "effectiveBurst": 4000,
+            "sustainable": 400.0,
+            "sustainablePerMin": 24000.0,
+            "demandPerInterval": 9000,
+            "droppedPerInterval": 5000,
+            "droppedPerMinute": 30000.0,
+            "dropShare": 55.55555555555556,
+            "timeToExhaust": 4.444444444444445,
+            "headroom": 0.4444444444444444,
+            "recommendedBurst": 4500
+          }
+        },
+        {
+          "name": "a large 5,000,000-message burst",
+          "kind": "golden",
+          "input": {
+            "interval": "60",
+            "burst": "5000000",
+            "free": "262144",
+            "rate": "100000"
+          },
+          "expected": {
+            "multiplier": 6,
+            "effectiveBurst": 30000000,
+            "sustainable": 500000.0,
+            "sustainablePerMin": 30000000.0,
+            "demandPerInterval": 6000000,
+            "droppedPerInterval": 0.0,
+            "droppedPerMinute": 0.0,
+            "dropShare": 0.0,
+            "timeToExhaust": null,
+            "headroom": 5.0,
+            "recommendedBurst": 1000000
+          }
+        },
+        {
+          "name": "free space just above 1 MB",
+          "kind": "boundary",
+          "input": {
+            "interval": "30",
+            "burst": "1000",
+            "free": "1.0001",
+            "rate": "100"
+          },
+          "expected": {
+            "multiplier": 2,
+            "effectiveBurst": 2000,
+            "sustainable": 66.66666666666667,
+            "sustainablePerMin": 4000.0000000000005,
+            "demandPerInterval": 3000,
+            "droppedPerInterval": 1000,
+            "droppedPerMinute": 2000.0,
+            "dropShare": 33.33333333333333,
+            "timeToExhaust": 20.0,
+            "headroom": 0.6666666666666667,
+            "recommendedBurst": 1500
+          }
+        },
+        {
+          "name": "free space exactly 16 MB",
+          "kind": "boundary",
+          "input": {
+            "interval": "30",
+            "burst": "1000",
+            "free": "16",
+            "rate": "100"
+          },
+          "expected": {
+            "multiplier": 2,
+            "effectiveBurst": 2000,
+            "sustainable": 66.66666666666667,
+            "sustainablePerMin": 4000.0000000000005,
+            "demandPerInterval": 3000,
+            "droppedPerInterval": 1000,
+            "droppedPerMinute": 2000.0,
+            "dropShare": 33.33333333333333,
+            "timeToExhaust": 20.0,
+            "headroom": 0.6666666666666667,
+            "recommendedBurst": 1500
+          }
+        },
+        {
+          "name": "free space just above 16 MB",
+          "kind": "boundary",
+          "input": {
+            "interval": "30",
+            "burst": "1000",
+            "free": "16.0001",
+            "rate": "100"
+          },
+          "expected": {
+            "multiplier": 3,
+            "effectiveBurst": 3000,
+            "sustainable": 100.0,
+            "sustainablePerMin": 6000.0,
+            "demandPerInterval": 3000,
+            "droppedPerInterval": 0.0,
+            "droppedPerMinute": 0.0,
+            "dropShare": 0.0,
+            "timeToExhaust": null,
+            "headroom": 1.0,
+            "recommendedBurst": 1000
+          }
+        },
+        {
+          "name": "free space exactly 256 MB",
+          "kind": "boundary",
+          "input": {
+            "interval": "30",
+            "burst": "1000",
+            "free": "256",
+            "rate": "100"
+          },
+          "expected": {
+            "multiplier": 3,
+            "effectiveBurst": 3000,
+            "sustainable": 100.0,
+            "sustainablePerMin": 6000.0,
+            "demandPerInterval": 3000,
+            "droppedPerInterval": 0.0,
+            "droppedPerMinute": 0.0,
+            "dropShare": 0.0,
+            "timeToExhaust": null,
+            "headroom": 1.0,
+            "recommendedBurst": 1000
+          }
+        },
+        {
+          "name": "free space just above 256 MB",
+          "kind": "boundary",
+          "input": {
+            "interval": "30",
+            "burst": "1000",
+            "free": "256.0001",
+            "rate": "100"
+          },
+          "expected": {
+            "multiplier": 4,
+            "effectiveBurst": 4000,
+            "sustainable": 133.33333333333334,
+            "sustainablePerMin": 8000.000000000001,
+            "demandPerInterval": 3000,
+            "droppedPerInterval": 0.0,
+            "droppedPerMinute": 0.0,
+            "dropShare": 0.0,
+            "timeToExhaust": null,
+            "headroom": 1.3333333333333335,
+            "recommendedBurst": 750
+          }
+        },
+        {
+          "name": "free space exactly 4 GB in MB",
+          "kind": "boundary",
+          "input": {
+            "interval": "30",
+            "burst": "1000",
+            "free": "4096",
+            "rate": "100"
+          },
+          "expected": {
+            "multiplier": 4,
+            "effectiveBurst": 4000,
+            "sustainable": 133.33333333333334,
+            "sustainablePerMin": 8000.000000000001,
+            "demandPerInterval": 3000,
+            "droppedPerInterval": 0.0,
+            "droppedPerMinute": 0.0,
+            "dropShare": 0.0,
+            "timeToExhaust": null,
+            "headroom": 1.3333333333333335,
+            "recommendedBurst": 750
+          }
+        },
+        {
+          "name": "free space just above 4 GB",
+          "kind": "boundary",
+          "input": {
+            "interval": "30",
+            "burst": "1000",
+            "free": "4096.0001",
+            "rate": "100"
+          },
+          "expected": {
+            "multiplier": 5,
+            "effectiveBurst": 5000,
+            "sustainable": 166.66666666666666,
+            "sustainablePerMin": 10000.0,
+            "demandPerInterval": 3000,
+            "droppedPerInterval": 0.0,
+            "droppedPerMinute": 0.0,
+            "dropShare": 0.0,
+            "timeToExhaust": null,
+            "headroom": 1.6666666666666665,
+            "recommendedBurst": 600
+          }
+        },
+        {
+          "name": "free space exactly 64 GB in MB",
+          "kind": "boundary",
+          "input": {
+            "interval": "30",
+            "burst": "1000",
+            "free": "65536",
+            "rate": "100"
+          },
+          "expected": {
+            "multiplier": 5,
+            "effectiveBurst": 5000,
+            "sustainable": 166.66666666666666,
+            "sustainablePerMin": 10000.0,
+            "demandPerInterval": 3000,
+            "droppedPerInterval": 0.0,
+            "droppedPerMinute": 0.0,
+            "dropShare": 0.0,
+            "timeToExhaust": null,
+            "headroom": 1.6666666666666665,
+            "recommendedBurst": 600
+          }
+        },
+        {
+          "name": "free space just above 64 GB",
+          "kind": "boundary",
+          "input": {
+            "interval": "30",
+            "burst": "1000",
+            "free": "65536.0001",
+            "rate": "100"
+          },
+          "expected": {
+            "multiplier": 6,
+            "effectiveBurst": 6000,
+            "sustainable": 200.0,
+            "sustainablePerMin": 12000.0,
+            "demandPerInterval": 3000,
+            "droppedPerInterval": 0.0,
+            "droppedPerMinute": 0.0,
+            "dropShare": 0.0,
+            "timeToExhaust": null,
+            "headroom": 2.0,
+            "recommendedBurst": 500
+          }
+        },
+        {
+          "name": "free space exactly 1 TB in MB",
+          "kind": "boundary",
+          "input": {
+            "interval": "30",
+            "burst": "1000",
+            "free": "1048576",
+            "rate": "100"
+          },
+          "expected": {
+            "multiplier": 6,
+            "effectiveBurst": 6000,
+            "sustainable": 200.0,
+            "sustainablePerMin": 12000.0,
+            "demandPerInterval": 3000,
+            "droppedPerInterval": 0.0,
+            "droppedPerMinute": 0.0,
+            "dropShare": 0.0,
+            "timeToExhaust": null,
+            "headroom": 2.0,
+            "recommendedBurst": 500
+          }
+        },
+        {
+          "name": "free space above the 1 TB step",
+          "kind": "boundary",
+          "input": {
+            "interval": "30",
+            "burst": "1000",
+            "free": "1048576.0001",
+            "rate": "100"
+          },
+          "expected": {
+            "multiplier": 6,
+            "effectiveBurst": 6000,
+            "sustainable": 200.0,
+            "sustainablePerMin": 12000.0,
+            "demandPerInterval": 3000,
+            "droppedPerInterval": 0.0,
+            "droppedPerMinute": 0.0,
+            "dropShare": 0.0,
+            "timeToExhaust": null,
+            "headroom": 2.0,
+            "recommendedBurst": 500
+          }
+        },
+        {
+          "name": "the shortest interval with the smallest burst",
+          "kind": "boundary",
+          "input": {
+            "interval": "0.1",
+            "burst": "1",
+            "free": "1048576",
+            "rate": "50"
+          },
+          "expected": {
+            "multiplier": 6,
+            "effectiveBurst": 6,
+            "sustainable": 60.0,
+            "sustainablePerMin": 3600.0,
+            "demandPerInterval": 5.0,
+            "droppedPerInterval": 0.0,
+            "droppedPerMinute": 0.0,
+            "dropShare": 0.0,
+            "timeToExhaust": null,
+            "headroom": 1.2,
+            "recommendedBurst": 1
+          }
+        },
+        {
+          "name": "the longest interval with the largest burst",
+          "kind": "boundary",
+          "input": {
+            "interval": "86400",
+            "burst": "10000000",
+            "free": "10485760",
+            "rate": "1000000"
+          },
+          "expected": {
+            "multiplier": 6,
+            "effectiveBurst": 60000000,
+            "sustainable": 694.4444444444445,
+            "sustainablePerMin": 41666.666666666664,
+            "demandPerInterval": 86400000000,
+            "droppedPerInterval": 86340000000,
+            "droppedPerMinute": 59958333.333333336,
+            "dropShare": 99.93055555555556,
+            "timeToExhaust": 60.0,
+            "headroom": 0.0006944444444444445,
+            "recommendedBurst": 14400000000
+          }
+        },
+        {
+          "name": "the highest logging rate",
+          "kind": "boundary",
+          "input": {
+            "interval": "1",
+            "burst": "1000",
+            "free": "4096",
+            "rate": "1000000"
+          },
+          "expected": {
+            "multiplier": 4,
+            "effectiveBurst": 4000,
+            "sustainable": 4000.0,
+            "sustainablePerMin": 240000.0,
+            "demandPerInterval": 1000000,
+            "droppedPerInterval": 996000,
+            "droppedPerMinute": 59760000.0,
+            "dropShare": 99.6,
+            "timeToExhaust": 0.004,
+            "headroom": 0.004,
+            "recommendedBurst": 250000
+          }
+        },
+        {
+          "name": "the largest free space",
+          "kind": "boundary",
+          "input": {
+            "interval": "30",
+            "burst": "1000",
+            "free": "10485760",
+            "rate": "100"
+          },
+          "expected": {
+            "multiplier": 6,
+            "effectiveBurst": 6000,
+            "sustainable": 200.0,
+            "sustainablePerMin": 12000.0,
+            "demandPerInterval": 3000,
+            "droppedPerInterval": 0.0,
+            "droppedPerMinute": 0.0,
+            "dropShare": 0.0,
+            "timeToExhaust": null,
+            "headroom": 2.0,
+            "recommendedBurst": 500
+          }
+        },
+        {
+          "name": "a rate exactly at the sustainable limit",
+          "kind": "boundary",
+          "input": {
+            "interval": "30",
+            "burst": "10000",
+            "free": "4096",
+            "rate": "1333.3333333333333"
+          },
+          "expected": {
+            "multiplier": 4,
+            "effectiveBurst": 40000,
+            "sustainable": 1333.3333333333333,
+            "sustainablePerMin": 80000.0,
+            "demandPerInterval": 40000.0,
+            "droppedPerInterval": 0.0,
+            "droppedPerMinute": 0.0,
+            "dropShare": 0.0,
+            "timeToExhaust": null,
+            "headroom": 1.0,
+            "recommendedBurst": 10000
+          }
+        },
+        {
+          "name": "a rate one message per minute above the limit",
+          "kind": "boundary",
+          "input": {
+            "interval": "60",
+            "burst": "1000",
+            "free": "4096",
+            "rate": "66.68333333333334"
+          },
+          "expected": {
+            "multiplier": 4,
+            "effectiveBurst": 4000,
+            "sustainable": 66.66666666666667,
+            "sustainablePerMin": 4000.0000000000005,
+            "demandPerInterval": 4001.0,
+            "droppedPerInterval": 1.0,
+            "droppedPerMinute": 1.0,
+            "dropShare": 0.024993751562109475,
+            "timeToExhaust": 59.985003749062734,
+            "headroom": 0.9997500624843789,
+            "recommendedBurst": 1001
+          }
+        },
+        {
+          "name": "a burst that needs rounding up",
+          "kind": "boundary",
+          "input": {
+            "interval": "30",
+            "burst": "10000",
+            "free": "4096",
+            "rate": "2001"
+          },
+          "expected": {
+            "multiplier": 4,
+            "effectiveBurst": 40000,
+            "sustainable": 1333.3333333333333,
+            "sustainablePerMin": 80000.0,
+            "demandPerInterval": 60030,
+            "droppedPerInterval": 20030,
+            "droppedPerMinute": 40060.0,
+            "dropShare": 33.36665000832917,
+            "timeToExhaust": 19.99000499750125,
+            "headroom": 0.6663334999167083,
+            "recommendedBurst": 15008
+          }
+        },
+        {
+          "name": "an empty interval",
+          "kind": "validation",
+          "input": {
+            "interval": "",
+            "burst": "10000",
+            "free": "4096",
+            "rate": "2000"
+          },
+          "expectedError": "Enter a number for the rate-limit interval."
+        },
+        {
+          "name": "text in the interval",
+          "kind": "validation",
+          "input": {
+            "interval": "half a minute",
+            "burst": "10000",
+            "free": "4096",
+            "rate": "2000"
+          },
+          "expectedError": "Enter a number for the rate-limit interval."
+        },
+        {
+          "name": "an interval of zero",
+          "kind": "validation",
+          "input": {
+            "interval": "0",
+            "burst": "10000",
+            "free": "4096",
+            "rate": "2000"
+          },
+          "expectedError": "The rate-limit interval must be between 0.1 and 86,400 seconds; 0 turns rate limiting off, which this planner does not model."
+        },
+        {
+          "name": "an interval above one day",
+          "kind": "validation",
+          "input": {
+            "interval": "86401",
+            "burst": "10000",
+            "free": "4096",
+            "rate": "2000"
+          },
+          "expectedError": "The rate-limit interval must be between 0.1 and 86,400 seconds; 0 turns rate limiting off, which this planner does not model."
+        },
+        {
+          "name": "an exponent in the interval",
+          "kind": "validation",
+          "input": {
+            "interval": "1e1",
+            "burst": "10000",
+            "free": "4096",
+            "rate": "2000"
+          },
+          "expectedError": "Enter a number for the rate-limit interval."
+        },
+        {
+          "name": "a comma decimal interval below the minimum",
+          "kind": "validation",
+          "input": {
+            "interval": "0,0001",
+            "burst": "10000",
+            "free": "4096",
+            "rate": "2000"
+          },
+          "expectedError": "The rate-limit interval must be between 0.1 and 86,400 seconds; 0 turns rate limiting off, which this planner does not model."
+        },
+        {
+          "name": "an empty burst",
+          "kind": "validation",
+          "input": {
+            "interval": "30",
+            "burst": "",
+            "free": "4096",
+            "rate": "2000"
+          },
+          "expectedError": "Enter RateLimitBurst as a whole number."
+        },
+        {
+          "name": "a fractional burst",
+          "kind": "validation",
+          "input": {
+            "interval": "30",
+            "burst": "10000.5",
+            "free": "4096",
+            "rate": "2000"
+          },
+          "expectedError": "Enter RateLimitBurst as a whole number."
+        },
+        {
+          "name": "text in the burst",
+          "kind": "validation",
+          "input": {
+            "interval": "30",
+            "burst": "ten thousand",
+            "free": "4096",
+            "rate": "2000"
+          },
+          "expectedError": "Enter RateLimitBurst as a whole number."
+        },
+        {
+          "name": "a badly grouped burst",
+          "kind": "validation",
+          "input": {
+            "interval": "30",
+            "burst": "10,000,5",
+            "free": "4096",
+            "rate": "2000"
+          },
+          "expectedError": "Enter RateLimitBurst as a whole number."
+        },
+        {
+          "name": "a burst of zero",
+          "kind": "validation",
+          "input": {
+            "interval": "30",
+            "burst": "0",
+            "free": "4096",
+            "rate": "2000"
+          },
+          "expectedError": "RateLimitBurst must be a whole number from 1 to 10,000,000."
+        },
+        {
+          "name": "a burst above the range",
+          "kind": "validation",
+          "input": {
+            "interval": "30",
+            "burst": "10000001",
+            "free": "4096",
+            "rate": "2000"
+          },
+          "expectedError": "RateLimitBurst must be a whole number from 1 to 10,000,000."
+        },
+        {
+          "name": "an empty free space",
+          "kind": "validation",
+          "input": {
+            "interval": "30",
+            "burst": "10000",
+            "free": "",
+            "rate": "2000"
+          },
+          "expectedError": "Enter a number for the journal free space."
+        },
+        {
+          "name": "text in the free space",
+          "kind": "validation",
+          "input": {
+            "interval": "30",
+            "burst": "10000",
+            "free": "lots",
+            "rate": "2000"
+          },
+          "expectedError": "Enter a number for the journal free space."
+        },
+        {
+          "name": "less than one megabyte free",
+          "kind": "validation",
+          "input": {
+            "interval": "30",
+            "burst": "10000",
+            "free": "0.5",
+            "rate": "2000"
+          },
+          "expectedError": "The journal free space must be between 1 and 10,485,760 MB."
+        },
+        {
+          "name": "more free space than the range",
+          "kind": "validation",
+          "input": {
+            "interval": "30",
+            "burst": "10000",
+            "free": "10485761",
+            "rate": "2000"
+          },
+          "expectedError": "The journal free space must be between 1 and 10,485,760 MB."
+        },
+        {
+          "name": "an empty logging rate",
+          "kind": "validation",
+          "input": {
+            "interval": "30",
+            "burst": "10000",
+            "free": "4096",
+            "rate": ""
+          },
+          "expectedError": "Enter a number for the service logging rate."
+        },
+        {
+          "name": "text in the logging rate",
+          "kind": "validation",
+          "input": {
+            "interval": "30",
+            "burst": "10000",
+            "free": "4096",
+            "rate": "fast"
+          },
+          "expectedError": "Enter a number for the service logging rate."
+        },
+        {
+          "name": "an exponent in the logging rate",
+          "kind": "validation",
+          "input": {
+            "interval": "30",
+            "burst": "10000",
+            "free": "4096",
+            "rate": "1e3"
+          },
+          "expectedError": "Enter a number for the service logging rate."
+        },
+        {
+          "name": "a negative logging rate",
+          "kind": "validation",
+          "input": {
+            "interval": "30",
+            "burst": "10000",
+            "free": "4096",
+            "rate": "-1"
+          },
+          "expectedError": "The logging rate must be between 0 and 1,000,000 messages per second."
+        },
+        {
+          "name": "a logging rate above the range",
+          "kind": "validation",
+          "input": {
+            "interval": "30",
+            "burst": "10000",
+            "free": "4096",
+            "rate": "1000001"
+          },
+          "expectedError": "The logging rate must be between 0 and 1,000,000 messages per second."
+        }
+      ],
+      "listed": true
     }
   ]
 }

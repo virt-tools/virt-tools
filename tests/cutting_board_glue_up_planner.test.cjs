@@ -137,8 +137,8 @@ const comma = run({ length: '455,5' });
 assert.ok(near(comma.length, 455.5));
 
 // ---- Catalog record: counts, cases and metadata.
-assert.equal(catalog.tools.length, 2709, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2448, 'public tools');
+assert.equal(catalog.tools.length, 2710, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2449, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Crafts & Hobbies').length, 65,
   'Crafts & Hobbies count');
 assert.equal(record.category, 'Crafts & Hobbies');
