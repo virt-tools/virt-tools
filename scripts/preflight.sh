@@ -720,6 +720,7 @@ node tests/cert_renewal_planner.test.cjs
 node tests/chocolate_tempering_planner.test.cjs
 node tests/parabolic_dish_antenna_planner.test.cjs
 node tests/moment_of_inertia_unit_converter.test.cjs
+node tests/golf_swingweight_calculator.test.cjs
 
 python3 -m unittest discover -s tests -p 'test_*.py'
 
