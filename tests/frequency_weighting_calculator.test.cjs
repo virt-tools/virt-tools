@@ -184,7 +184,7 @@ assert.equal(record.listed, true);
 assert.equal(record.sources.length, 4);
 for (const source of record.sources) assert.match(source.url, /^https:\/\//);
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Audio').length, 66, 'Audio count');
-assert.equal(catalog.tools.length, 2719, 'catalog total');
+assert.equal(catalog.tools.length, 2720, 'catalog total');
 
 const kinds = record.testCases.reduce((acc, item) => {
   acc[item.kind] = (acc[item.kind] || 0) + 1;
