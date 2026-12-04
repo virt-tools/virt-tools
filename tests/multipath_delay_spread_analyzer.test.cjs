@@ -58,8 +58,8 @@ for (const source of record.sources) {
 assert.ok(record.sources.some((source) => source.url.includes('R-REC-P.1407-8')), 'ITU-R P.1407-8 is cited');
 assert.ok(record.sources.some((source) => source.url.includes('book-cho.pdf')), 'the coherence-bandwidth equations are cited');
 
-assert.equal(catalog.tools.length, 2711, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2450, 'public tools');
+assert.equal(catalog.tools.length, 2712, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2451, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Communications Engineering').length, 65,
   'Communications Engineering count');
 

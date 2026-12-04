@@ -1,0 +1,723 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<script src="/assets/theme-init.js"></script>
+<title>STUN Message Decoder &mdash; Virtual Tools</title>
+<meta name="description" content="Decode a STUN message from its hex bytes: the class and method, magic cookie and transaction ID, then every attribute with its IANA name, length and decoded value, including XOR addresses and a FINGERPRINT check.">
+<link rel="stylesheet" href="/assets/style.css">
+<style>
+.field{display:flex;flex-direction:column;gap:6px;margin:0}
+textarea#hex{box-sizing:border-box;width:100%;min-height:96px;max-width:720px;padding:10px 12px;border-radius:8px;
+  border:1px solid var(--border,#2a2f3a);background:var(--bg-elev,#171a21);color:var(--text,#e6e6e6);
+  font-family:ui-monospace,monospace;font-size:15px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere;
+  resize:vertical;outline:none}
+textarea#hex:focus-visible{outline:2px solid var(--accent,#6ea8fe);outline-offset:1px}
+textarea#hex::placeholder{color:var(--text-dim,#9aa3b2)}
+.hint{color:var(--text-dim,#9aa3b2);font-size:12.5px;margin:10px 0 0;line-height:1.45;max-width:720px}
+.actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:12px 0 0}
+.actions button{font:inherit;font-weight:600;padding:10px 22px;border-radius:8px;border:1px solid var(--accent,#6ea8fe);background:var(--accent,#6ea8fe);color:#0b1017;cursor:pointer;min-height:44px}
+.actions button:hover{filter:brightness(1.08)}
+.actions button:focus-visible{outline:3px solid var(--accent,#6ea8fe);outline-offset:2px}
+.err{color:var(--bad,#f87171);font-size:13px;margin:10px 0 0;min-height:1.2em}
+.out{background:var(--bg-elev,#171a21);border:1px solid var(--border,#2a2f3a);border-radius:10px;padding:16px;margin:16px 0 0}
+.out .label{text-align:center;font-size:11px;letter-spacing:.09em;text-transform:uppercase;color:var(--text-dim,#9aa3b2)}
+.out .big{font-size:clamp(1.15rem,5vw,1.6rem);font-weight:800;text-align:center;padding:2px 0 4px;overflow-wrap:anywhere;line-height:1.35}
+.out .sub{text-align:center;color:var(--text-dim,#9aa3b2);font-size:13px;margin:6px 0 0;line-height:1.45;overflow-wrap:anywhere}
+.summary{display:grid;grid-template-columns:minmax(96px,30%) minmax(0,1fr);gap:0;margin:16px 0 0;font-size:13.5px}
+.summary dt{color:var(--text-dim,#9aa3b2);padding:7px 10px 7px 0;border-bottom:1px solid var(--border,#2a2f3a)}
+.summary dd{margin:0;padding:7px 0;border-bottom:1px solid var(--border,#2a2f3a);font-family:ui-monospace,monospace;overflow-wrap:anywhere}
+.attr-head{font-size:11px;letter-spacing:.09em;text-transform:uppercase;color:var(--text-dim,#9aa3b2);margin:18px 0 6px}
+.attrs{margin:0;padding:0;list-style:none;display:grid;gap:8px}
+.attrs li{border:1px solid var(--border,#2a2f3a);border-radius:8px;padding:9px 11px}
+.attr-top{display:flex;justify-content:space-between;gap:10px;align-items:baseline;font-size:13px;font-weight:600}
+.attr-top .len{color:var(--text-dim,#9aa3b2);font-weight:400;font-size:12px;white-space:nowrap}
+.attr-value{font-family:ui-monospace,monospace;font-size:13px;margin:4px 0 0;overflow-wrap:anywhere}
+.attr-raw{color:var(--text-dim,#9aa3b2);font-family:ui-monospace,monospace;font-size:12px;margin:3px 0 0;overflow-wrap:anywhere}
+.notes{margin:14px 0 0;padding:0;list-style:none;display:grid;gap:6px}
+.notes li{font-size:12.5px;line-height:1.45;color:var(--text-dim,#9aa3b2);padding-left:14px;position:relative;overflow-wrap:anywhere}
+.notes li::before{content:"i";position:absolute;left:0;color:var(--accent,#6ea8fe);font-weight:700}
+.notes li.warn::before{content:"!";color:var(--warn,#fbbf24)}
+.empty{color:var(--text-dim,#9aa3b2);font-size:13px;line-height:1.5;margin:14px 0 0}
+.note{color:var(--text-dim,#9aa3b2);font-size:12.5px;line-height:1.55;margin:18px 0 0;max-width:820px}
+@media (max-width:560px){
+  .actions button{flex:1 1 auto}
+  .summary{grid-template-columns:max-content minmax(0,1fr);column-gap:10px;font-size:12.5px}
+  .summary dt{padding-right:0;white-space:nowrap}
+}
+</style>
+</head>
+<body>
+<div id="site-header"></div>
+<main>
+<div class="tool-header">
+<h1>STUN Message Decoder</h1>
+<p>Paste the hex bytes of a STUN message and read its class and method, magic cookie and transaction ID, then every attribute with the registered name, the declared length and the decoded value.</p>
+</div>
+<div class="panel">
+<form id="stun-form" novalidate>
+<div class="field">
+<label for="hex">Message bytes (hex)</label>
+<textarea id="hex" rows="4" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="00 01 00 58 21 12 a4 42 b7 e7 a7 01 bc 34 d6 86 fa 87 df ae"></textarea>
+</div>
+<p class="hint">Twenty bytes or more. Spaces, colons, commas, line breaks and dump offset labels are ignored, so a tcpdump -x line or a Wireshark hex pane pastes straight in.</p>
+<div class="err" id="err" role="alert" aria-live="polite"></div>
+<div class="actions">
+<button type="submit">Decode</button>
+</div>
+</form>
+<div class="out" id="out" aria-live="polite" aria-atomic="true"></div>
+<p class="note" id="method">The message is read at the offsets RFC 8489 section 5 gives it: a two-octet type whose top two bits are zero, a two-octet length that counts everything after the 20-byte header, the fixed magic cookie 0x2112a442 and a 96-bit transaction ID. The type interleaves a 12-bit method with a 2-bit class, so 0x0001 is a Binding request and 0x0111 a Binding error response. Attributes are type-length-value records whose length counts the value before padding, and each one starts on a multiple of four bytes; types below 0x8000 are comprehension-required. Address attributes carry an 8-bit reserved byte, a family and a port, and the XOR forms obfuscate the port and address with the magic cookie (and the transaction ID for IPv6). Names and error codes come from the IANA STUN registry. A FINGERPRINT attribute is checked with the ITU V.42 CRC-32 over the message before it, XOR 0x5354554e. MESSAGE-INTEGRITY is shown as pasted and never verified, because that needs the credential. Everything is calculated in the browser; nothing is sent, stored or uploaded.</p>
+</div>
+</main>
+<script src="/assets/app.js"></script>
+<script>
+/* stun-message-core:start */
+var StunMessageCore = (function(){
+  "use strict";
+  var COOKIE = 0x2112A442;
+  var FP_XOR = 0x5354554E;
+
+  var METHODS = {
+    0x000: "Reserved",
+    0x001: "Binding",
+    0x002: "Reserved (was SharedSecret before RFC 5389)",
+    0x003: "Allocate",
+    0x004: "Refresh",
+    0x006: "Send",
+    0x007: "Data",
+    0x008: "CreatePermission",
+    0x009: "ChannelBind",
+    0x00A: "Connect",
+    0x00B: "ConnectionBind",
+    0x00C: "ConnectionAttempt",
+    0x080: "GOOG-PING"
+  };
+  var CLASSES = ["request", "indication", "success response", "error response"];
+  var ATTRS = {
+    0x0: "Reserved",
+    0x1: "MAPPED-ADDRESS",
+    0x2: "Reserved (was RESPONSE-ADDRESS before RFC 5389)",
+    0x3: "Reserved (was CHANGE-REQUEST before RFC 5389)",
+    0x4: "Reserved (was SOURCE-ADDRESS before RFC 5389)",
+    0x5: "Reserved (was CHANGED-ADDRESS before RFC 5389)",
+    0x6: "USERNAME",
+    0x7: "Reserved (was PASSWORD before RFC 5389)",
+    0x8: "MESSAGE-INTEGRITY",
+    0x9: "ERROR-CODE",
+    0xA: "UNKNOWN-ATTRIBUTES",
+    0xB: "Reserved (was REFLECTED-FROM before RFC 5389)",
+    0xC: "CHANNEL-NUMBER",
+    0xD: "LIFETIME",
+    0x10: "Reserved (was BANDWIDTH)",
+    0x11: "Reserved",
+    0x12: "XOR-PEER-ADDRESS",
+    0x13: "DATA",
+    0x14: "REALM",
+    0x15: "NONCE",
+    0x16: "XOR-RELAYED-ADDRESS",
+    0x17: "REQUESTED-ADDRESS-FAMILY",
+    0x18: "EVEN-PORT",
+    0x19: "REQUESTED-TRANSPORT",
+    0x1A: "DONT-FRAGMENT",
+    0x1B: "ACCESS-TOKEN",
+    0x1C: "MESSAGE-INTEGRITY-SHA256",
+    0x1D: "PASSWORD-ALGORITHM",
+    0x1E: "USERHASH",
+    0x20: "XOR-MAPPED-ADDRESS",
+    0x21: "Reserved (was TIMER-VAL)",
+    0x22: "RESERVATION-TOKEN",
+    0x23: "Reserved",
+    0x24: "PRIORITY",
+    0x25: "USE-CANDIDATE",
+    0x26: "PADDING",
+    0x27: "RESPONSE-PORT",
+    0x2A: "CONNECTION-ID",
+    0x30: "Reserved",
+    0x8000: "ADDITIONAL-ADDRESS-FAMILY",
+    0x8001: "ADDRESS-ERROR-CODE",
+    0x8002: "PASSWORD-ALGORITHMS",
+    0x8003: "ALTERNATE-DOMAIN",
+    0x8004: "ICMP",
+    0x8022: "SOFTWARE",
+    0x8023: "ALTERNATE-SERVER",
+    0x8024: "Reserved",
+    0x8025: "TRANSACTION_TRANSMIT_COUNTER",
+    0x8026: "Reserved",
+    0x8027: "CACHE-TIMEOUT",
+    0x8028: "FINGERPRINT",
+    0x8029: "ICE-CONTROLLED",
+    0x802A: "ICE-CONTROLLING",
+    0x802B: "RESPONSE-ORIGIN",
+    0x802C: "OTHER-ADDRESS",
+    0x802D: "ECN-CHECK STUN",
+    0x802E: "THIRD-PARTY-AUTHORIZATION",
+    0x8030: "MOBILITY-TICKET",
+    0xC000: "CISCO-STUN-FLOWDATA",
+    0xC001: "ENF-FLOW-DESCRIPTION",
+    0xC002: "ENF-NETWORK-STATUS",
+    0xC003: "CISCO-WEBEX-FLOW-INFO",
+    0xC056: "CITRIX-TRANSACTION-ID",
+    0xC057: "GOOG-NETWORK-INFO",
+    0xC058: "GOOG-LAST-ICE-CHECK-RECEIVED",
+    0xC059: "GOOG-MISC-INFO",
+    0xC05A: "GOOG-OBSOLETE-1",
+    0xC05B: "GOOG-CONNECTION-ID",
+    0xC05C: "GOOG-DELTA",
+    0xC05D: "GOOG-DELTA-ACK",
+    0xC05E: "GOOG-DELTA-SYNC-REQ",
+    0xC060: "GOOG-MESSAGE-INTEGRITY-32",
+    0xC070: "META-DTLS-IN-STUN",
+    0xC071: "META-DTLS-IN-STUN-ACKNOWLEDGEMENT"
+  };
+  var ERRORS = {
+    300: "Try Alternate", 400: "Bad Request", 401: "Unauthenticated", 403: "Forbidden",
+    405: "Mobility Forbidden", 420: "Unknown Attribute", 437: "Allocation Mismatch",
+    438: "Stale Nonce", 440: "Address Family not Supported", 441: "Wrong Credentials",
+    442: "Unsupported Transport Protocol", 443: "Peer Address Family Mismatch",
+    446: "Connection Already Exists", 447: "Connection Timeout or Failure",
+    486: "Allocation Quota Reached", 487: "Role Conflict", 500: "Server Error",
+    508: "Insufficient Capacity"
+  };
+  var ALGORITHMS = {0: "Reserved", 1: "MD5", 2: "SHA-256"};
+  var TRANSPORTS = {1: "UDP", 6: "TCP"};
+  var FAMILIES = {1: "IPv4", 2: "IPv6"};
+  var XOR_ADDRESSES = {0x0020: true, 0x0012: true, 0x0016: true};
+  var PLAIN_ADDRESSES = {0x0001: true, 0x8023: true, 0x802B: true, 0x802C: true};
+  var TEXTUAL = {0x0006: true, 0x0014: true, 0x0015: true, 0x8022: true, 0x8003: true};
+
+  var DEFAULT_HEX = "00 01 00 58 21 12 a4 42 b7 e7 a7 01 bc 34 d6 86 fa 87 df ae 80 22 00 10 53 54 55 4e 20 74 65 73 74 20 63 6c 69 65 6e 74 00 24 00 04 6e 00 01 ff 80 29 00 08 93 2f f9 b1 51 26 3b 36 00 06 00 09 65 76 74 6a 3a 68 36 76 59 20 20 20 00 08 00 14 9a ea a7 0c bf d8 cb 56 78 1e f2 b5 b2 d3 f2 49 c1 b5 71 a2 80 28 00 04 e5 7a 3b cf";
+
+  function fail(message){ throw new Error(message); }
+
+  function isHex(text){ return /^[0-9a-fA-F]+$/.test(text); }
+
+  function parseBytes(input){
+    var bytes = [];
+    var text = String(input == null ? "" : input).replace(/,/g, " ");
+    var tokens = text.split(/\s+/);
+    for (var index = 0; index < tokens.length; index += 1){
+      var token = tokens[index];
+      if (!token) continue;
+      if (token.charAt(token.length - 1) === ":" && /^0x/i.test(token)){
+        if (/^0x[0-9a-fA-F]+:$/.test(token)) continue;
+        fail("The offset label \"" + token + "\" is not hex.");
+      }
+      var groups = token.split(":");
+      for (var part = 0; part < groups.length; part += 1){
+        var body = groups[part].replace(/^0x/i, "");
+        if (!body || !isHex(body)) fail("\"" + groups[part] + "\" is not a hex byte.");
+        if (body.length % 2) fail("\"" + groups[part] + "\" has an odd number of hex digits.");
+        for (var at = 0; at < body.length; at += 2){
+          bytes.push(parseInt(body.slice(at, at + 2), 16));
+        }
+      }
+    }
+    if (bytes.length > 65535) fail("Paste at most 65,535 bytes.");
+    if (!bytes.length) fail("Paste the hex bytes of a STUN message, such as 00 01 00 00 21 12 a4 42.");
+    return bytes;
+  }
+
+  function hexBytes(bytes, start, end){
+    var stop = end === undefined ? bytes.length : end;
+    var parts = [];
+    for (var index = start; index < stop; index += 1){
+      parts.push((bytes[index] < 16 ? "0" : "") + bytes[index].toString(16));
+    }
+    return parts.join(" ");
+  }
+
+  function hex4(value){
+    var text = value.toString(16);
+    while (text.length < 4) text = "0" + text;
+    return text;
+  }
+
+  function hex8(value){
+    var text = (value >>> 0).toString(16);
+    while (text.length < 8) text = "0" + text;
+    return text;
+  }
+
+  function word(bytes, at){ return (bytes[at] << 8) | bytes[at + 1]; }
+
+  function dword(bytes, at){
+    return ((bytes[at] << 24) >>> 0) + (bytes[at + 1] << 16) + (bytes[at + 2] << 8) + bytes[at + 3];
+  }
+
+  function crc32(bytes, end){
+    var table = crc32.table;
+    if (!table){
+      table = [];
+      for (var index = 0; index < 256; index += 1){
+        var value = index;
+        for (var bit = 0; bit < 8; bit += 1){
+          value = (value & 1) ? (0xEDB88320 ^ (value >>> 1)) : (value >>> 1);
+        }
+        table.push(value >>> 0);
+      }
+      crc32.table = table;
+    }
+    var crc = 0xFFFFFFFF;
+    for (var at = 0; at < end; at += 1){
+      crc = (crc >>> 8) ^ table[(crc ^ bytes[at]) & 0xFF];
+    }
+    return (crc ^ 0xFFFFFFFF) >>> 0;
+  }
+
+  function utf8(bytes){
+    var out = "";
+    var at = 0;
+    while (at < bytes.length){
+      var first = bytes[at];
+      var need, code;
+      if (first < 0x80){ out += String.fromCharCode(first); at += 1; continue; }
+      if (first >= 0xC2 && first <= 0xDF){ need = 1; code = first & 0x1F; }
+      else if (first >= 0xE0 && first <= 0xEF){ need = 2; code = first & 0x0F; }
+      else if (first >= 0xF0 && first <= 0xF4){ need = 3; code = first & 0x07; }
+      else return null;
+      if (at + need >= bytes.length) return null;
+      for (var step = 1; step <= need; step += 1){
+        var next = bytes[at + step];
+        if ((next & 0xC0) !== 0x80) return null;
+        code = (code << 6) | (next & 0x3F);
+      }
+      if (code > 0x10FFFF) return null;
+      if (code >= 0x10000){
+        code -= 0x10000;
+        out += String.fromCharCode(0xD800 + (code >> 10), 0xDC00 + (code & 0x3FF));
+      } else {
+        out += String.fromCharCode(code);
+      }
+      at += need + 1;
+    }
+    return out;
+  }
+
+  function ipv6Text(bytes, start){
+    var groups = [];
+    for (var index = 0; index < 16; index += 2){
+      groups.push(((bytes[start + index] << 8) | bytes[start + index + 1]).toString(16));
+    }
+    var bestStart = -1, bestLen = 0, runStart = -1, runLen = 0;
+    for (var at = 0; at <= groups.length; at += 1){
+      if (at < groups.length && groups[at] === "0"){
+        if (runStart < 0){ runStart = at; runLen = 0; }
+        runLen += 1;
+        if (runLen > bestLen){ bestStart = runStart; bestLen = runLen; }
+      } else {
+        runStart = -1;
+        runLen = 0;
+      }
+    }
+    if (bestLen > 1){
+      return groups.slice(0, bestStart).join(":") + "::" + groups.slice(bestStart + bestLen).join(":");
+    }
+    return groups.join(":");
+  }
+
+  function addressText(value, xor, transactionId, cookie){
+    if (value.length < 4) return {text: null, warn: "an address needs at least 4 bytes, but " + value.length + " were carried"};
+    var family = value[1];
+    var port = word(value, 2);
+    if (xor) port ^= (cookie >>> 16) & 0xFFFF;
+    if (family === 1){
+      if (value.length !== 8) return {text: null, warn: "an IPv4 address value is 8 bytes, but " + value.length + " were carried"};
+      var raw = [value[4], value[5], value[6], value[7]];
+      if (xor){
+        var mask = [(cookie >>> 24) & 0xFF, (cookie >>> 16) & 0xFF, (cookie >>> 8) & 0xFF, cookie & 0xFF];
+        for (var index = 0; index < 4; index += 1) raw[index] ^= mask[index];
+      }
+      return {text: raw.join(".") + ":" + port, warn: null};
+    }
+    if (family === 2){
+      if (value.length !== 20) return {text: null, warn: "an IPv6 address value is 20 bytes, but " + value.length + " were carried"};
+      var bytes = [];
+      for (var at = 4; at < 20; at += 1) bytes.push(value[at]);
+      if (xor){
+        var cookieBytes = [(cookie >>> 24) & 0xFF, (cookie >>> 16) & 0xFF, (cookie >>> 8) & 0xFF, cookie & 0xFF];
+        var full = cookieBytes.concat(Array.prototype.slice.call(transactionId));
+        for (var step = 0; step < 16; step += 1) bytes[step] ^= full[step];
+      }
+      return {text: "[" + ipv6Text(bytes, 0) + "]:" + port, warn: null};
+    }
+    return {text: "family " + family + ", " + hexBytes(value, 4), warn: "address family " + family + " is not IPv4 or IPv6"};
+  }
+
+  function algorithmText(number){
+    var label = ALGORITHMS[number];
+    return label ? number + " - " + label : String(number);
+  }
+
+  function decodeValue(type, value, transactionId, cookie){
+    var name = ATTRS[type] || null;
+    var label = name || ("type 0x" + hex4(type));
+    if (PLAIN_ADDRESSES[type] || XOR_ADDRESSES[type]){
+      var address = addressText(value, !!XOR_ADDRESSES[type], transactionId, cookie);
+      if (address.text === null) return {text: hexBytes(value, 0), warn: label + ": " + address.warn};
+      return {text: address.text, warn: null};
+    }
+    if (type === 0x0009){
+      if (value.length < 4) return {text: hexBytes(value, 0), warn: "ERROR-CODE needs 4 bytes, but " + value.length + " were carried"};
+      var klass = value[2] & 0x07;
+      var number = value[3];
+      var code = klass * 100 + number;
+      var phrase = utf8(value.slice(4)) || "";
+      var codeName = ERRORS[code];
+      var text = codeName ? code + " " + codeName : String(code);
+      if (phrase && phrase !== codeName) text += ": \"" + phrase + "\"";
+      var warn = null;
+      if (klass < 3 || klass > 6) warn = "ERROR-CODE class " + klass + " is outside the 3 to 6 range RFC 8489 section 14.8 allows";
+      return {text: text, warn: warn};
+    }
+    if (type === 0x000A){
+      if (value.length % 2) return {text: hexBytes(value, 0), warn: "UNKNOWN-ATTRIBUTES carries an odd " + value.length + " bytes"};
+      var parts = [];
+      for (var at = 0; at < value.length; at += 2){
+        var item = word(value, at);
+        parts.push(ATTRS[item] ? "0x" + hex4(item) + " (" + ATTRS[item] + ")" : "0x" + hex4(item));
+      }
+      return {text: parts.length ? parts.join(", ") : "(none)", warn: null};
+    }
+    if (type === 0x000C){
+      if (value.length !== 4) return {text: hexBytes(value, 0), warn: "CHANNEL-NUMBER is 4 bytes, but " + value.length + " were carried"};
+      return {text: String(word(value, 0)), warn: null};
+    }
+    if (type === 0x000D || type === 0x0024 || type === 0x0027 || type === 0x002A || type === 0x8027){
+      var want = type === 0x0027 ? 2 : 4;
+      if (value.length !== want) return {text: hexBytes(value, 0), warn: label + " is " + want + " bytes, but " + value.length + " were carried"};
+      var count = want === 2 ? word(value, 0) : dword(value, 0);
+      return {text: type === 0x000D ? count + " s" : String(count), warn: null};
+    }
+    if (type === 0x8029 || type === 0x802A){
+      if (value.length !== 8) return {text: hexBytes(value, 0), warn: label + " is 8 bytes, but " + value.length + " were carried"};
+      var high = dword(value, 0), low = dword(value, 4);
+      return {text: (BigInt(high) * BigInt(4294967296) + BigInt(low)).toString(), warn: null};
+    }
+    if (type === 0x0019){
+      if (value.length !== 4) return {text: hexBytes(value, 0), warn: "REQUESTED-TRANSPORT is 4 bytes, but " + value.length + " were carried"};
+      var protocol = value[0];
+      return {text: TRANSPORTS[protocol] ? protocol + " - " + TRANSPORTS[protocol] : String(protocol), warn: null};
+    }
+    if (type === 0x0017){
+      if (value.length !== 4) return {text: hexBytes(value, 0), warn: "REQUESTED-ADDRESS-FAMILY is 4 bytes, but " + value.length + " were carried"};
+      var family = value[0];
+      return {text: FAMILIES[family] ? family + " - " + FAMILIES[family] : String(family), warn: null};
+    }
+    if (type === 0x0018){
+      if (value.length !== 1) return {text: hexBytes(value, 0), warn: "EVEN-PORT is 1 byte, but " + value.length + " were carried"};
+      return {text: value[0] >> 7 ? "reserve the next port (R=1)" : "no reservation (R=0)", warn: null};
+    }
+    if (type === 0x001A || type === 0x0025){
+      if (value.length) return {text: hexBytes(value, 0), warn: label + " has no value, but " + value.length + " bytes were carried"};
+      return {text: "(no value)", warn: null};
+    }
+    if (type === 0x0026){
+      return {text: value.length + (value.length === 1 ? " padding byte" : " padding bytes"), warn: null};
+    }
+    if (type === 0x001D){
+      if (value.length < 4) return {text: hexBytes(value, 0), warn: "PASSWORD-ALGORITHM needs 4 bytes, but " + value.length + " were carried"};
+      var algorithm = word(value, 0), length = word(value, 2);
+      var params = value.slice(4, 4 + length);
+      if (params.length < length) return {text: algorithmText(algorithm), warn: "PASSWORD-ALGORITHM declares " + length + " parameter bytes but carries " + params.length};
+      var tail = length ? length + " parameter bytes: " + hexBytes(params, 0) : "no parameters";
+      if (algorithm === 1 && length) tail = "MD5 takes no parameters, but " + length + " bytes were carried";
+      return {text: algorithmText(algorithm) + ", " + tail, warn: null};
+    }
+    if (type === 0x8002){
+      if (value.length < 4) return {text: hexBytes(value, 0), warn: "PASSWORD-ALGORITHMS needs at least 4 bytes, but " + value.length + " were carried"};
+      var seen = [];
+      for (var pointer = 0; pointer + 4 <= value.length;){
+        var which = word(value, pointer), size = word(value, pointer + 2);
+        seen.push(algorithmText(which));
+        pointer += 4 + Math.ceil(size / 4) * 4;
+      }
+      return {text: seen.length ? seen.join(", ") : "(none)", warn: null};
+    }
+    if (TEXTUAL[type]){
+      var decoded = utf8(value);
+      if (decoded === null) return {text: hexBytes(value, 0), warn: label + " is UTF-8 text, but carries bytes that are not UTF-8"};
+      return {text: decoded || "(empty)", warn: null};
+    }
+    return {text: hexBytes(value, 0), warn: null};
+  }
+
+  function decode(input){
+    var bytes = parseBytes(input);
+    if (bytes.length < 20) fail("A STUN message is at least 20 bytes; " + bytes.length + " were pasted.");
+    var first = word(bytes, 0);
+    if (first >> 14) fail("The first two bits of a STUN message are zero, but this packet starts with 0x" + hex4(first) + ".");
+    var declared = word(bytes, 2);
+    if (declared % 4) fail("The length field reads " + declared + " bytes, which is not a multiple of 4.");
+    var cookie = dword(bytes, 4);
+    var transactionId = bytes.slice(8, 20);
+    var method = (first & 0x000F) | ((first & 0x00E0) >>> 1) | ((first & 0x3E00) >>> 2);
+    var klass = ((first & 0x0100) >>> 7) | ((first & 0x0010) >>> 4);
+    var notes = [];
+    var warnings = [];
+    var pasted = bytes.length - 20;
+    var truncated = declared > pasted;
+    var end = Math.min(20 + declared, bytes.length);
+    if (truncated){
+      warnings.push("The message is truncated: the length field says " + declared + " bytes, but " + pasted + " were pasted.");
+    } else if (pasted > declared){
+      notes.push("The " + (pasted - declared) + " bytes past the declared length belong to no attribute and were ignored.");
+    }
+    var attributes = [];
+    var fingerprintAt = -1;
+    var fingerprintValue = null;
+    var at = 20;
+    while (at < end){
+      if (at + 4 > end){
+        warnings.push("A single byte at offset " + at + " cannot form an attribute, so it is not decoded.");
+        break;
+      }
+      var type = word(bytes, at);
+      var length = word(bytes, at + 2);
+      var index = attributes.length + 1;
+      if (at + 4 + length > end){
+        if (truncated){
+          warnings.push("Attribute " + index + " at byte " + at + " is cut off by the truncated capture.");
+          break;
+        }
+        fail("Attribute " + index + " at byte " + at + " runs " + (4 + length) + " bytes, past the end of the " + declared + "-byte message.");
+      }
+      var value = bytes.slice(at + 4, at + 4 + length);
+      if (type === 0x8028 && fingerprintAt < 0){
+        fingerprintAt = at;
+        if (length === 4) fingerprintValue = dword(value, 0);
+      }
+      var decoded = decodeValue(type, value, transactionId, cookie);
+      var name = ATTRS[type] || null;
+      if (decoded.warn) warnings.push("Attribute " + index + " (0x" + hex4(type) + "): " + decoded.warn + ".");
+      attributes.push({
+        type: type,
+        typeHex: "0x" + hex4(type),
+        name: name,
+        length: length,
+        valueText: decoded.text,
+        valueHex: hexBytes(value, 0)
+      });
+      at += 4 + Math.ceil(length / 4) * 4;
+    }
+    var fingerprintOk = null;
+    if (fingerprintValue !== null){
+      var computed = (crc32(bytes, fingerprintAt) ^ FP_XOR) >>> 0;
+      fingerprintOk = computed === fingerprintValue;
+      if (!fingerprintOk){
+        warnings.push("FINGERPRINT does not match: the message computes to 0x" + hex8(computed) + ".");
+      } else {
+        for (var item = 0; item < attributes.length; item += 1){
+          if (attributes[item].type === 0x8028) attributes[item].valueText = "verified";
+        }
+      }
+      if (attributes.length && attributes[attributes.length - 1].type !== 0x8028){
+        notes.push("FINGERPRINT is not the last attribute, which RFC 8489 section 14.7 requires.");
+      }
+    }
+    if (cookie !== COOKIE){
+      warnings.push("The magic cookie reads 0x" + hex8(cookie) + ", not 0x2112a442: this is a RFC 3489 message or not STUN.");
+    }
+    var unknownRequired = 0;
+    var counts = {};
+    for (var scan = 0; scan < attributes.length; scan += 1){
+      if (attributes[scan].type < 0x8000 && attributes[scan].name === null) unknownRequired += 1;
+      counts[attributes[scan].type] = (counts[attributes[scan].type] || 0) + 1;
+    }
+    if (unknownRequired){
+      warnings.push(unknownRequired + (unknownRequired === 1 ? " comprehension-required attribute is" : " comprehension-required attributes are")
+        + " not in the registry, and RFC 8489 section 14 says an agent cannot process the message without understanding "
+        + (unknownRequired === 1 ? "it" : "them") + ".");
+    }
+    for (var key in counts){
+      if (counts[key] > 1){
+        notes.push((ATTRS[key] || "Type 0x" + hex4(Number(key))) + " appears " + counts[key] + " times.");
+      }
+    }
+    var hasIntegrity = false;
+    for (var check = 0; check < attributes.length; check += 1){
+      if (attributes[check].type === 0x0008 || attributes[check].type === 0x001C) hasIntegrity = true;
+    }
+    if (hasIntegrity){
+      notes.push("MESSAGE-INTEGRITY and MESSAGE-INTEGRITY-SHA256 are shown as pasted; verifying them needs the credential, which this page never asks for.");
+    }
+    var methodName = METHODS[method] || "Unassigned";
+    var className = CLASSES[klass];
+    var lengthText = declared === pasted
+      ? declared + " bytes, matching the " + pasted + " pasted"
+      : declared + " bytes declared, " + pasted + " pasted";
+    return {
+      typeHex: "0x" + hex4(first),
+      messageType: first,
+      className: className,
+      methodName: methodName,
+      method: method,
+      klass: klass,
+      headline: methodName + " " + className,
+      subline: attributes.length + (attributes.length === 1 ? " attribute, " : " attributes, ") + (20 + declared) + "-byte message",
+      declaredLength: declared,
+      bytesPasted: bytes.length,
+      lengthText: lengthText,
+      cookieHex: "0x" + hex8(cookie),
+      cookieOk: cookie === COOKIE,
+      transactionId: hexBytes(transactionId, 0).replace(/ /g, ""),
+      attributeCount: attributes.length,
+      attributes: attributes,
+      fingerprintOk: fingerprintOk,
+      warnings: warnings,
+      notes: notes,
+      warningCount: warnings.length,
+      noteCount: notes.length
+    };
+  }
+
+  return {
+    COOKIE: COOKIE,
+    FP_XOR: FP_XOR,
+    DEFAULT_HEX: DEFAULT_HEX,
+    METHODS: METHODS,
+    CLASSES: CLASSES,
+    ATTRS: ATTRS,
+    ERRORS: ERRORS,
+    ALGORITHMS: ALGORITHMS,
+    decode: decode,
+    crc32: crc32,
+    utf8: utf8,
+    ipv6Text: ipv6Text
+  };
+})();
+/* stun-message-core:end */
+(function(){
+  "use strict";
+  var C = StunMessageCore;
+  var els = {
+    form: document.getElementById("stun-form"),
+    hex: document.getElementById("hex"),
+    err: document.getElementById("err"),
+    out: document.getElementById("out")
+  };
+
+  function line(text, className){
+    var node = document.createElement("div");
+    node.className = className || "sub";
+    node.textContent = text;
+    return node;
+  }
+
+  function placeholder(message){
+    els.out.textContent = "";
+    var node = document.createElement("p");
+    node.className = "empty";
+    node.textContent = message;
+    els.out.appendChild(node);
+  }
+
+  function render(result){
+    els.out.textContent = "";
+    els.out.appendChild(line("Decoded message", "label"));
+    els.out.appendChild(line(result.headline, "big"));
+    els.out.appendChild(line(result.subline));
+
+    var summary = document.createElement("dl");
+    summary.className = "summary";
+    [["Message type", result.typeHex], ["Class", result.className],
+      ["Method", result.methodName], ["Length", result.lengthText],
+      ["Magic cookie", result.cookieHex], ["Transaction ID", result.transactionId]].forEach(function(pair){
+      var term = document.createElement("dt");
+      term.textContent = pair[0];
+      var value = document.createElement("dd");
+      value.textContent = pair[1];
+      summary.appendChild(term);
+      summary.appendChild(value);
+    });
+    els.out.appendChild(summary);
+
+    if (result.attributes.length){
+      var head = document.createElement("h2");
+      head.className = "attr-head";
+      head.textContent = "Attributes (" + result.attributes.length + ")";
+      els.out.appendChild(head);
+      var list = document.createElement("ul");
+      list.className = "attrs";
+      result.attributes.forEach(function(attribute){
+        var item = document.createElement("li");
+        var top = document.createElement("div");
+        top.className = "attr-top";
+        var label = document.createElement("span");
+        label.textContent = attribute.typeHex + " " + (attribute.name || "Unassigned");
+        var size = document.createElement("span");
+        size.className = "len";
+        size.textContent = attribute.length + " bytes";
+        top.appendChild(label);
+        top.appendChild(size);
+        item.appendChild(top);
+        var value = document.createElement("div");
+        value.className = "attr-value";
+        value.textContent = attribute.valueText === "" ? "(empty)" : attribute.valueText;
+        item.appendChild(value);
+        var raw = document.createElement("div");
+        raw.className = "attr-raw";
+        raw.textContent = attribute.valueHex || "(no value bytes)";
+        item.appendChild(raw);
+        list.appendChild(item);
+      });
+      els.out.appendChild(list);
+    }
+
+    if (result.warnings.length || result.notes.length){
+      var notes = document.createElement("ul");
+      notes.className = "notes";
+      result.warnings.forEach(function(text){
+        var item = document.createElement("li");
+        item.className = "warn";
+        item.textContent = text;
+        notes.appendChild(item);
+      });
+      result.notes.forEach(function(text){
+        var item = document.createElement("li");
+        item.textContent = text;
+        notes.appendChild(item);
+      });
+      els.out.appendChild(notes);
+    }
+  }
+
+  function autosize(){
+    els.hex.style.height = "auto";
+    els.hex.style.height = Math.min(320, Math.max(96, els.hex.scrollHeight + 2)) + "px";
+  }
+
+  function run(announce){
+    var raw = els.hex.value;
+    if (!String(raw).trim()){
+      els.err.textContent = announce ? "Paste the hex bytes of a STUN message, such as 00 01 00 00 21 12 a4 42." : "";
+      placeholder("Paste the hex bytes of a STUN message to decode it.");
+      return;
+    }
+    var result;
+    try {
+      result = C.decode(raw);
+    } catch (error){
+      els.err.textContent = error.message;
+      placeholder("Paste the hex bytes of a STUN message to decode it.");
+      return;
+    }
+    els.err.textContent = "";
+    render(result);
+  }
+
+  els.form.addEventListener("submit", function(event){
+    event.preventDefault();
+    autosize();
+    run(true);
+  });
+  els.hex.addEventListener("input", function(){ run(false); autosize(); });
+
+  els.hex.value = C.DEFAULT_HEX;
+  autosize();
+  run(false);
+})();
+</script>
+</body>
+</html>

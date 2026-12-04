@@ -595,6 +595,7 @@ node tests/equal_loudness_contour.test.cjs
 node tests/tmpfs_mount_planner.test.cjs
 node tests/multipart_form_data_builder.test.cjs
 node tests/radius_packet_decoder.test.cjs
+node tests/stun_message_decoder.test.cjs
 node tests/prometheus_exposition_linter.test.cjs
 node tests/scallop_height_stepover_calculator.test.cjs
 node tests/soil_shrinkage_limit_calculator.test.cjs
