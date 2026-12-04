@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<script src="/assets/theme-init.js"></script>
+<title>Video Rotation Planner &mdash; Virtual Tools</title>
+<meta name="description" content="See what a rotation or mirror does to a video frame: enter the stored pixel size and the rotation applied for display to get the output dimensions, aspect ratio, encoder alignment and the FFmpeg filter chain.">
+<link rel="stylesheet" href="/assets/style.css">
+<style>
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:12px;margin:10px 0}
+label.f{font-size:13px;opacity:.85;display:block;margin-bottom:4px}
+.field{background:var(--bg,#14181f);border:1px solid var(--border,#2a2f3a);border-radius:8px;padding:10px;min-width:0}
+.field:focus-within{border-color:var(--accent,#6ea8fe);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent,#6ea8fe) 18%,transparent)}
+.field input,.field select{box-sizing:border-box;width:100%;min-width:0;background:transparent;color:var(--text,#e6e6e6);border:none;font-size:18px;font-family:ui-monospace,monospace;padding:2px 0;outline:none;min-height:28px}
+.field select{font-size:16px}
+.field select option{background:var(--bg,#14181f);color:var(--text,#e6e6e6)}
+.field .unit{font-size:11px;color:var(--text-dim,#9aa3b2);margin-top:4px;line-height:1.35}
+.out{background:var(--bg-elev,#171a21);border:1px solid var(--border,#2a2f3a);border-radius:10px;padding:16px;margin:14px 0}
+.out .big{font-size:clamp(1.5rem,6vw,2.2rem);font-weight:800;font-family:ui-monospace,monospace;text-align:center;padding:4px 0 6px;overflow-wrap:anywhere}
+.out .sub{text-align:center;color:var(--text-dim,#9aa3b2);font-size:13px;margin:0 0 12px;line-height:1.45}
+.out .row{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:6px 0;border-bottom:1px solid var(--border,#2a2f3a);font-size:14px}
+.out .row:last-child{border-bottom:none}
+.out .row .k{color:var(--text-dim,#9aa3b2)}
+.out .row .v{font-family:ui-monospace,monospace;font-weight:700;color:var(--accent,#6ea8fe);text-align:right;overflow-wrap:anywhere}
+.out .warn{color:var(--warn,#fbbf24)}
+.actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:14px 0 4px}
+.actions button{font:inherit;font-weight:600;padding:10px 22px;border-radius:8px;border:1px solid var(--accent,#6ea8fe);background:var(--accent,#6ea8fe);color:var(--on-accent,#fff);cursor:pointer;min-height:46px}
+.actions button:hover{filter:brightness(1.08)}
+.actions button:focus-visible{outline:3px solid var(--accent,#6ea8fe);outline-offset:2px}
+.actions button.ghost{background:transparent;color:var(--accent,#6ea8fe)}
+.status{color:var(--good,#4ade80);font-size:13px;min-height:1.2em}
+.err{color:var(--bad,#f87171);font-size:13px;margin:6px 0;min-height:1.2em}
+.note{color:var(--text-dim,#9aa3b2);font-size:.85rem;margin:10px 0 0;line-height:1.5}
+@media (max-width:360px){.out .row{display:block}.out .row .v{display:block;text-align:left;margin-top:2px}}
+</style>
+</head>
+<body>
+<div id="site-header"></div>
+<main>
+<div class="tool-header">
+<h1>Video Rotation Planner</h1>
+<p>Enter the pixel size a camera or encoder stored and the rotation you apply for display, and get the frame a player actually shows.</p>
+</div>
+<div class="panel">
+<form id="rotation-form" novalidate>
+<div class="grid2">
+<div class="field"><label class="f" for="frame-width">Stored width</label><input type="text" id="frame-width" inputmode="numeric" autocomplete="off" value="1920" aria-describedby="frame-width-hint"><div class="unit" id="frame-width-hint">pixels across, before rotation</div></div>
+<div class="field"><label class="f" for="frame-height">Stored height</label><input type="text" id="frame-height" inputmode="numeric" autocomplete="off" value="1080" aria-describedby="frame-height-hint"><div class="unit" id="frame-height-hint">pixels down, before rotation</div></div>
+</div>
+<div class="grid2">
+<div class="field"><label class="f" for="rotation">Rotation applied for display</label><select id="rotation"><option value="0">0&deg; &mdash; no rotation</option><option value="90" selected>90&deg; clockwise</option><option value="180">180&deg;</option><option value="270">270&deg; clockwise</option></select><div class="unit">clockwise turn baked into the displayed frame</div></div>
+<div class="field"><label class="f" for="mirror">Mirror</label><select id="mirror"><option value="none" selected>None</option><option value="horizontal">Horizontal</option><option value="vertical">Vertical</option><option value="both">Both</option></select><div class="unit">flip after the rotation; horizontal is left to right</div></div>
+</div>
+<p class="err" id="rotation-err" role="alert" aria-live="polite"></p>
+<div class="actions"><button type="submit">Plan rotation</button><button type="button" class="ghost" id="rotation-copy">Copy result</button><span class="status" id="rotation-status" role="status" aria-live="polite"></span></div>
+<div class="out" id="rotation-out" aria-live="polite" aria-atomic="true"><span style="color:var(--text-dim,#9aa3b2)">Enter the stored frame size and the rotation to see the displayed frame.</span></div>
+</form>
+<p class="note" id="method">A 90&deg; or 270&deg; rotation swaps the frame's width and height; 180&deg; and a mirror leave the dimensions alone. The rotation here is the clockwise turn applied to the picture for display, and the mirror is applied after that turn, so a horizontal mirror flips the already-rotated frame left to right. Rotating or mirroring never adds or removes pixels, so the pixel count and a bitrate estimate stay the same; only the shape changes. The FFmpeg chain maps a 90&deg; clockwise turn to transpose=1, 180&deg; to hflip,vflip, and 270&deg; clockwise to transpose=2, with hflip or vflip appended for a mirror. A rotation flag in the file is only a display hint: some players honour it and some ignore it, so bake the turn into the pixels when the file must look the same everywhere. Common encoders want even dimensions; the page flags an odd side and the next even pixel to pad to rather than silently rounding. Everything runs in your browser; nothing is sent or stored.</p>
+</div>
+</main>
+<script src="/assets/app.js"></script>
+<script>
+/* video-rotation-core:start */
+var VideoRotationCore = (function(){
+  "use strict";
+  var DEFAULTS = { width: 1920, height: 1080, rotation: 90, mirror: "none" };
+  var LIMITS = { min: 16, max: 16384 };
+  var ROTATIONS = [0, 90, 180, 270];
+  var MIRRORS = ["none", "horizontal", "vertical", "both"];
+  var MIRROR_LABELS = {
+    none: "None",
+    horizontal: "Horizontal (left to right)",
+    vertical: "Vertical (top to bottom)",
+    both: "Both directions"
+  };
+  var MESSAGES = {
+    width: "Stored width must be a whole number of pixels from 16 to 16384.",
+    height: "Stored height must be a whole number of pixels from 16 to 16384.",
+    rotation: "Rotation must be 0, 90, 180 or 270 degrees.",
+    mirror: "Mirror must be none, horizontal, vertical or both."
+  };
+
+  function fail(message){ throw new Error(message); }
+  function parsePixels(value, message){
+    var raw = String(value == null ? "" : value).trim();
+    if (!/^\d+$/.test(raw)) fail(message);
+    var parsed = Number(raw);
+    if (!isFinite(parsed) || parsed < LIMITS.min || parsed > LIMITS.max) fail(message);
+    return parsed;
+  }
+  function parseRotation(value){
+    var raw = String(value == null ? "" : value).trim();
+    var parsed = Number(raw);
+    if (ROTATIONS.indexOf(parsed) < 0) fail(MESSAGES.rotation);
+    return parsed;
+  }
+  function parseMirror(value){
+    var raw = String(value == null ? "" : value).trim();
+    if (MIRRORS.indexOf(raw) < 0) fail(MESSAGES.mirror);
+    return raw;
+  }
+  function pick(options, key){
+    return options[key] == null ? DEFAULTS[key] : options[key];
+  }
+  function gcd(a, b){
+    var x = Math.abs(a);
+    var y = Math.abs(b);
+    while (y){
+      var t = x % y;
+      x = y;
+      y = t;
+    }
+    return x || 1;
+  }
+  function aspectRatio(width, height){
+    var divisor = gcd(width, height);
+    return (width / divisor) + ":" + (height / divisor);
+  }
+  function orientationOf(width, height){
+    if (width > height) return "landscape";
+    if (width < height) return "portrait";
+    return "square";
+  }
+  function filterChain(rotation, mirror){
+    var parts = [];
+    if (rotation === 90) parts.push("transpose=1");
+    else if (rotation === 180) parts.push("hflip", "vflip");
+    else if (rotation === 270) parts.push("transpose=2");
+    if (mirror === "horizontal" || mirror === "both") parts.push("hflip");
+    if (mirror === "vertical" || mirror === "both") parts.push("vflip");
+    return parts.length ? parts.join(",") : "none";
+  }
+
+  function solve(input){
+    var options = input || {};
+    var width = parsePixels(pick(options, "width"), MESSAGES.width);
+    var height = parsePixels(pick(options, "height"), MESSAGES.height);
+    var rotation = parseRotation(pick(options, "rotation"));
+    var mirror = parseMirror(pick(options, "mirror"));
+
+    var swapped = rotation === 90 || rotation === 270;
+    var displayWidth = swapped ? height : width;
+    var displayHeight = swapped ? width : height;
+    var pixels = width * height;
+    var evenWidth = displayWidth % 2 === 0;
+    var evenHeight = displayHeight % 2 === 0;
+    var oddSides = [];
+    if (!evenWidth) oddSides.push({ side: "width", value: displayWidth, padded: displayWidth + 1 });
+    if (!evenHeight) oddSides.push({ side: "height", value: displayHeight, padded: displayHeight + 1 });
+
+    var encoderCheck;
+    if (!oddSides.length){
+      encoderCheck = "Both sides even — accepted by common encoders.";
+    } else {
+      encoderCheck = oddSides.map(function(item){
+        return item.side.charAt(0).toUpperCase() + item.side.slice(1) + " is odd (" + item.value +
+          " px); pad to " + item.padded + " px before encoding";
+      }).join("; ") + ".";
+    }
+
+    var headline = displayWidth + " × " + displayHeight;
+    var subline = aspectRatio(displayWidth, displayHeight) + " " + orientationOf(displayWidth, displayHeight);
+
+    return {
+      width: width,
+      height: height,
+      rotation: rotation,
+      mirror: mirror,
+      mirrorLabel: MIRROR_LABELS[mirror],
+      swapped: swapped,
+      displayWidth: displayWidth,
+      displayHeight: displayHeight,
+      aspect: aspectRatio(displayWidth, displayHeight),
+      orientation: orientationOf(displayWidth, displayHeight),
+      pixels: pixels,
+      evenOk: oddSides.length === 0,
+      evenCheck: encoderCheck,
+      filter: filterChain(rotation, mirror),
+      headline: headline,
+      subline: subline
+    };
+  }
+
+  return { solve: solve, DEFAULTS: DEFAULTS, MESSAGES: MESSAGES, MIRROR_LABELS: MIRROR_LABELS };
+})();
+/* video-rotation-core:end */
+(function(){
+"use strict";
+var els = {
+  width: document.getElementById("frame-width"),
+  height: document.getElementById("frame-height"),
+  rotation: document.getElementById("rotation"),
+  mirror: document.getElementById("mirror"),
+  err: document.getElementById("rotation-err"),
+  out: document.getElementById("rotation-out"),
+  copy: document.getElementById("rotation-copy"),
+  status: document.getElementById("rotation-status")
+};
+function clear(node){
+  while (node.firstChild) node.removeChild(node.firstChild);
+}
+function addRow(parent, label, value, warn){
+  var row = document.createElement("div");
+  row.className = "row";
+  var key = document.createElement("span");
+  key.className = "k";
+  key.textContent = label;
+  var val = document.createElement("span");
+  val.className = warn ? "v warn" : "v";
+  val.textContent = value;
+  row.appendChild(key);
+  row.appendChild(val);
+  parent.appendChild(row);
+}
+function placeholder(messageText){
+  var span = document.createElement("span");
+  span.style.color = "var(--text-dim,#9aa3b2)";
+  span.textContent = messageText;
+  els.out.appendChild(span);
+}
+function rotationLabel(degrees){
+  if (degrees === 0) return "None";
+  if (degrees === 180) return "180°";
+  return degrees + "° clockwise";
+}
+function group(value){
+  return String(value).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+}
+function render(result){
+  clear(els.out);
+  var big = document.createElement("div");
+  big.className = "big";
+  big.textContent = result.headline;
+  var sub = document.createElement("div");
+  sub.className = "sub";
+  sub.textContent = result.subline;
+  els.out.appendChild(big);
+  els.out.appendChild(sub);
+  addRow(els.out, "Stored frame", result.width + " × " + result.height + " px");
+  addRow(els.out, "Rotation", rotationLabel(result.rotation));
+  addRow(els.out, "Mirror", result.mirrorLabel);
+  addRow(els.out, "Aspect ratio", result.aspect);
+  addRow(els.out, "Orientation", result.orientation.charAt(0).toUpperCase() + result.orientation.slice(1));
+  addRow(els.out, "Pixel count", group(result.pixels) + " px");
+  addRow(els.out, "Encoder check", result.evenCheck, !result.evenOk);
+  addRow(els.out, "FFmpeg filter", result.filter);
+}
+function run(){
+  var result;
+  try {
+    result = VideoRotationCore.solve({
+      width: els.width.value,
+      height: els.height.value,
+      rotation: els.rotation.value,
+      mirror: els.mirror.value
+    });
+  } catch (error){
+    els.err.textContent = error.message;
+    clear(els.out);
+    placeholder("Check the stored frame size and the rotation.");
+    els.status.textContent = "";
+    return;
+  }
+  els.err.textContent = "";
+  render(result);
+}
+els.width.addEventListener("input", run);
+els.height.addEventListener("input", run);
+els.rotation.addEventListener("change", run);
+els.mirror.addEventListener("change", run);
+document.getElementById("rotation-form").addEventListener("submit", function(event){
+  event.preventDefault();
+  run();
+});
+els.copy.addEventListener("click", function(){
+  var text = Array.prototype.map.call(els.out.children, function(node){
+    if (node.className === "row"){
+      return node.children[0].textContent + ": " + node.children[1].textContent;
+    }
+    return node.textContent;
+  }).join("\n");
+  if (!navigator.clipboard || !navigator.clipboard.writeText){
+    els.status.textContent = "Copy unavailable; select the result instead.";
+    return;
+  }
+  navigator.clipboard.writeText(text).then(function(){
+    els.status.textContent = "Copied.";
+  }, function(){
+    els.status.textContent = "Copy failed; select the result instead.";
+  });
+});
+run();
+})();
+</script>
+</body>
+</html>

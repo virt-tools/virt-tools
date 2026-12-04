@@ -702,6 +702,7 @@ node tests/utf8_byte_budget_checker.test.cjs
 node tests/true_position_tolerance_calculator.test.cjs
 node tests/rock_quality_designation_calculator.test.cjs
 node tests/sewing_pattern_grading_calculator.test.cjs
+node tests/video_rotation_planner.test.cjs
 
 python3 -m unittest discover -s tests -p 'test_*.py'
 
