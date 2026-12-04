@@ -263,8 +263,8 @@ for (const value of [record.name, ...record.aliases]) {
 }
 
 // ---- Catalog totals and the category this tool joins.
-assert.equal(catalog.tools.length, 2705, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2444, 'public tools');
+assert.equal(catalog.tools.length, 2706, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2445, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Oil, Gas & Marine Engineering').length, 65, 'Oil count');
 
 // ---- Page contract.
