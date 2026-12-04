@@ -107,6 +107,8 @@ assert.equal(run({ date: '1997-09-07', time: '09:00', rrule: 'FREQ=MONTHLY;INTER
   'Every 2 months on the first Sunday and last Sunday, 10 times.');
 assert.equal(run({ date: '1997-09-02', time: '09:00', rrule: 'FREQ=DAILY;UNTIL=19971224T000000Z', show: 5 }).summary,
   'Every day, until 24 December 1997.');
+assert.equal(run({ date: '2026-11-27', time: '17:00', rrule: 'FREQ=YEARLY;BYMONTH=11;BYDAY=-1FR;COUNT=4', show: 4 }).summary,
+  'Every year on the last Friday of November, 4 times.');
 // UNTIL is inclusive to the second and bounds the set before EXDATE.
 const until = run({ date: '1997-09-02', time: '09:00', rrule: 'FREQ=DAILY;UNTIL=19970905T090000Z', show: 10 });
 assert.deepEqual(until.occurrences, ['1997-09-02T09:00', '1997-09-03T09:00', '1997-09-04T09:00', '1997-09-05T09:00']);
@@ -124,6 +126,8 @@ assert.deepEqual(dates({ date: '1997-09-02', time: '09:00', rrule: 'RRULE:FREQ=D
 const unsynced = run({ date: '1997-09-02', time: '09:00', rrule: 'FREQ=MONTHLY;BYMONTHDAY=1', show: 3 });
 assert.deepEqual(unsynced.occurrences, ['1997-09-02T09:00', '1997-10-01T09:00', '1997-11-01T09:00']);
 assert.ok(unsynced.warnings.some((line) => line.includes('DTSTART does not match the rule')));
+assert.equal(unsynced.startOnly, true, 'an unsynchronised DTSTART is marked in the list');
+assert.equal(run({ date: '1997-09-02', time: '09:00', rrule: 'FREQ=WEEKLY;COUNT=3', show: 3 }).startOnly, false);
 assert.equal(run({ date: '1997-09-02', time: '09:00', rrule: 'FREQ=MONTHLY;COUNT=4;BYDAY=-1FR', show: 12 }).occurrences.length, 4);
 // A non-standard part is ignored with a warning, not refused.
 const extension = run({ date: '2026-01-05', time: '08:30', rrule: 'FREQ=DAILY;COUNT=2;X-FOO=bar', show: 2 });
