@@ -704,6 +704,7 @@ node tests/rock_quality_designation_calculator.test.cjs
 node tests/sewing_pattern_grading_calculator.test.cjs
 node tests/video_rotation_planner.test.cjs
 node tests/hull_form_coefficient_calculator.test.cjs
+node tests/robinson_projection.test.cjs
 
 python3 -m unittest discover -s tests -p 'test_*.py'
 
