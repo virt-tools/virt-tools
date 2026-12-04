@@ -223,9 +223,9 @@ assert.equal(goldens, 11, 'golden cases');
 assert.equal(refusals, 14, 'refusal cases');
 
 // ---- Catalog totals pinned site-wide.
-assert.equal(catalog.tools.length, 2696, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2435, 'public tools');
-assert.equal(catalog.tools.filter((tool) => tool.category === 'Mechanical & Structural Engineering').length, 64,
+assert.equal(catalog.tools.length, 2697, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2436, 'public tools');
+assert.equal(catalog.tools.filter((tool) => tool.category === 'Mechanical & Structural Engineering').length, 65,
   'Mechanical & Structural Engineering count');
 
 // ---- Page contract.

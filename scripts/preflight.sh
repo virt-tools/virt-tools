@@ -699,6 +699,7 @@ node tests/bcp47_language_tag_parser.test.cjs
 node tests/rrule_recurrence_expander.test.cjs
 node tests/basketball_true_shooting_calculator.test.cjs
 node tests/utf8_byte_budget_checker.test.cjs
+node tests/true_position_tolerance_calculator.test.cjs
 
 python3 -m unittest discover -s tests -p 'test_*.py'
 

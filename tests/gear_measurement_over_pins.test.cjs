@@ -47,9 +47,9 @@ assert.ok(record.sources.some((source) => source.url === 'https://khkgears.net/n
 assert.ok(record.sources.some((source) => source.url === 'https://khkgears.net/wp-content/uploads/2015/10/gear_guide.pdf'),
   'KHK gear guide source');
 
-assert.equal(catalog.tools.length, 2696, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2435, 'public tools');
-assert.equal(catalog.tools.filter((tool) => tool.category === 'Mechanical & Structural Engineering').length, 64,
+assert.equal(catalog.tools.length, 2697, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2436, 'public tools');
+assert.equal(catalog.tools.filter((tool) => tool.category === 'Mechanical & Structural Engineering').length, 65,
   'Mechanical & Structural Engineering count');
 
 // The slug, name and aliases must not be shared with another record.
