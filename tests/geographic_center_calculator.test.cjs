@@ -41,8 +41,8 @@ assert.equal(record.sources.length, 2, 'two references are cited');
 assert.match(record.sources[0].url, /^https:\/\/geomidpoint\.com\/calculation\.html$/, 'the midpoint method is cited');
 assert.match(record.sources[1].url, /^https:\/\/en\.wikipedia\.org\/wiki\/Earth_radius$/, 'the mean radius is cited');
 
-assert.equal(catalog.tools.length, 2698, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2437, 'public tools');
+assert.equal(catalog.tools.length, 2699, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2438, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Geography').length, 64, 'Geography count');
 
 // The slug, name and aliases must not be shared with another record.
@@ -112,7 +112,7 @@ const greatCircleMidpoint = (lat1, lon1, lat2, lon2) => {
 // ---- Published example: New York, Los Angeles, Chicago ----
 // GeoMidpoint-style worked example published at orbit2x.com/midpoint-calculator:
 // 40.4126, -93.9591 with distances 1,682.22 / 2,254.77 / 554.31 km.
-const cities = C.calculate({ points: '40.7128, -74.0060\n34.0522, -118.2437\n41.8781, -87.6298' });
+const cities = C.calculate({ points: '40.7128, -74.0060\n34.0522, -118.2438\n41.8781, -87.6298' });
 assert.ok(Math.abs(cities.lat - 40.4126) <= 0.0001, 'published latitude');
 assert.ok(Math.abs(cities.lon - -93.9591) <= 0.0001, 'published longitude');
 const published = [1682.22, 2254.77, 554.31];

@@ -701,6 +701,7 @@ node tests/basketball_true_shooting_calculator.test.cjs
 node tests/utf8_byte_budget_checker.test.cjs
 node tests/true_position_tolerance_calculator.test.cjs
 node tests/rock_quality_designation_calculator.test.cjs
+node tests/sewing_pattern_grading_calculator.test.cjs
 
 python3 -m unittest discover -s tests -p 'test_*.py'
 
