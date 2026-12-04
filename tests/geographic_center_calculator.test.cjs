@@ -41,8 +41,8 @@ assert.equal(record.sources.length, 2, 'two references are cited');
 assert.match(record.sources[0].url, /^https:\/\/geomidpoint\.com\/calculation\.html$/, 'the midpoint method is cited');
 assert.match(record.sources[1].url, /^https:\/\/en\.wikipedia\.org\/wiki\/Earth_radius$/, 'the mean radius is cited');
 
-assert.equal(catalog.tools.length, 2712, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2451, 'public tools');
+assert.equal(catalog.tools.length, 2713, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2452, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Geography').length, 65, 'Geography count');
 
 // The slug, name and aliases must not be shared with another record.

@@ -1,0 +1,381 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="description" content="Plan a Ceph pool from the OSD count and OSD size: choose three or two replicas or an erasure-coded K+M profile, set a planning fill limit, and get raw capacity, redundancy overhead, usable space, capacity at the full ratio, space efficiency and failure tolerance. Runs locally in your browser.">
+<script src="/assets/theme-init.js"></script>
+<title>Ceph Pool Capacity Planner &mdash; virt.tools</title><link rel="stylesheet" href="/assets/style.css">
+<style>
+.ceph-shell{max-width:960px;margin:0 auto}.lead,.hint{color:var(--text-secondary,#8b949e)}
+.panel,.result{background:var(--surface,#161b22);border:1px solid var(--border,#30363d);border-radius:10px;padding:1rem;margin:1rem 0}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.7rem 1rem}
+.field{display:flex;flex-direction:column;gap:.3rem}.field[hidden]{display:none}
+.field label{font-size:.85rem;color:var(--text-secondary,#8b949e)}
+.field input,.field select{box-sizing:border-box;width:100%;background:var(--background,#0d1117);color:var(--text,#c9d1d9);border:1px solid var(--border,#30363d);border-radius:6px;padding:.55rem .6rem;font:inherit;font-size:1rem;min-height:44px}
+.actions{display:flex;flex-wrap:wrap;gap:.6rem;margin-top:1rem}
+button{border:1px solid var(--border,#30363d);border-radius:6px;background:var(--surface-raised,#21262d);color:var(--text,#c9d1d9);padding:.58rem .85rem;min-height:44px;font:inherit;font-size:1rem;cursor:pointer}
+.primary{border-color:var(--accent,#58a6ff);background:var(--accent-soft,#1e3a5f)}
+button:focus,input:focus,select:focus{outline:2px solid var(--accent,#58a6ff);outline-offset:2px}
+.status{min-height:1.4rem;margin:.6rem 0}.error{color:#f85149}
+#error[hidden]{display:none}
+.headline{display:flex;flex-wrap:wrap;align-items:baseline;gap:.3rem .7rem;margin:.1rem 0 .35rem}
+.headline .big{font:600 clamp(1.15rem,4.4vw,1.7rem)/1.3 ui-monospace,SFMono-Regular,Consolas,monospace;letter-spacing:.01em}
+.headline .unit{font-size:.95rem;color:var(--text-secondary,#8b949e)}
+.rows{margin:.7rem 0 0;display:grid;gap:.45rem}
+.row{display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:.8rem;align-items:baseline;border-bottom:1px solid var(--border,#30363d);padding:.38rem 0}
+.row dt{font-weight:600;min-width:13rem}.row dd{margin:0;display:flex;flex-wrap:wrap;gap:.2rem .8rem;align-items:baseline;min-width:0}
+.row .value{font:600 .95rem ui-monospace,SFMono-Regular,Consolas,monospace;word-break:break-word}
+.row .meaning{font-size:.85rem;color:var(--text-secondary,#8b949e)}
+ul{margin:.5rem 0 0;padding-left:1.2rem}
+.explain li,.limits li,.warnings li{margin:.2rem 0}
+.warnings{color:#d29922}
+.warnings:empty{display:none}
+.mono{font-family:ui-monospace,SFMono-Regular,Consolas,monospace}
+@media(max-width:760px){.actions>*{flex:1 1 10rem}.panel,.result{padding:.85rem}}
+@media(max-width:520px){.grid{grid-template-columns:1fr}.row{grid-template-columns:1fr}.row dt{min-width:0}}
+</style></head>
+<body><div id="site-header"></div><main class="tool-container"><div class="ceph-shell">
+<h1>Ceph Pool Capacity Planner</h1>
+<p class="lead">A Ceph cluster's raw disk space is not the space a pool can hold. Replication stores several copies of every object, and an erasure-coded pool spends some chunks on parity, so plan from the <b>usable</b> fraction. Enter the OSD count, the size of one OSD and the pool's redundancy, set the fill limit you want to operate at, and see raw capacity, the redundancy overhead, usable space, the capacity at which Ceph stops writes, and how many failures the pool survives. Everything is computed in your browser; nothing is uploaded, stored or sent anywhere.</p>
+
+<form id="ceph-form" novalidate>
+<section class="panel" aria-labelledby="input-title">
+<h2 id="input-title">Cluster and pool</h2>
+<div class="grid">
+<div class="field">
+<label for="in-mode">Pool redundancy</label>
+<select id="in-mode">
+<option value="replicated3" selected>Replicated, 3 copies (size 3)</option>
+<option value="replicated2">Replicated, 2 copies (size 2)</option>
+<option value="ec">Erasure coded, K+M chunks</option>
+</select>
+</div>
+<div class="field">
+<label for="in-unit">OSD capacity unit</label>
+<select id="in-unit">
+<option value="tb" selected>TB (10¹² bytes, the drive label)</option>
+<option value="tib">TiB (2⁴⁰ bytes)</option>
+<option value="gb">GB (10⁹ bytes)</option>
+<option value="gib">GiB (2³⁰ bytes)</option>
+</select>
+</div>
+<div class="field">
+<label for="in-osds">OSDs in the cluster</label>
+<input id="in-osds" type="text" inputmode="numeric" value="12" autocomplete="off" spellcheck="false">
+</div>
+<div class="field">
+<label for="in-size">Raw capacity of one OSD</label>
+<input id="in-size" type="text" inputmode="decimal" value="16" autocomplete="off" spellcheck="false">
+</div>
+<div class="field" id="field-k" hidden>
+<label for="in-k">K, data chunks per object</label>
+<input id="in-k" type="text" inputmode="numeric" value="4" autocomplete="off" spellcheck="false">
+</div>
+<div class="field" id="field-m" hidden>
+<label for="in-m">M, coding (parity) chunks per object</label>
+<input id="in-m" type="text" inputmode="numeric" value="2" autocomplete="off" spellcheck="false">
+</div>
+<div class="field">
+<label for="in-fill">Planning fill limit (%)</label>
+<input id="in-fill" type="text" inputmode="numeric" value="85" autocomplete="off" spellcheck="false">
+</div>
+</div>
+<p class="hint" id="range-note">Accepted ranges: 1 to 10,000 OSDs, an OSD capacity of 1 GiB to 100 TiB, K from 1 to 10, M from 1 to 6 and a fill limit of 50% to 95%. A decimal comma works as well as a point. Ceph's defaults are a nearfull warning at 85% (mon_osd_nearfull_ratio 0.85) and a full ratio at 90%, where writes to affected pools stop.</p>
+
+<div class="actions">
+<button id="calculate" class="primary" type="submit">Calculate usable capacity</button>
+<button id="example" type="button">Load example</button>
+<button id="reset" type="button">Reset</button>
+</div>
+</section>
+</form>
+
+<section class="result" aria-labelledby="result-title">
+<h2 id="result-title">Result</h2>
+<p id="status" class="status" role="status" aria-live="polite"></p>
+<p id="error" class="status error" role="alert" hidden></p>
+<div class="headline">
+<span id="out-main" class="big">not computed</span><span id="out-unit" class="unit"></span>
+</div>
+<dl class="rows">
+<div class="row"><dt>Planned usable space</dt><dd><span id="out-planned" class="value">not computed</span><span id="out-planned-note" class="meaning"></span></dd></div>
+<div class="row"><dt>Raw cluster capacity</dt><dd><span id="out-raw" class="value">not computed</span><span id="out-raw-note" class="meaning"></span></dd></div>
+<div class="row"><dt>Usable after redundancy</dt><dd><span id="out-effective" class="value">not computed</span><span id="out-effective-note" class="meaning"></span></dd></div>
+<div class="row"><dt>Redundancy overhead</dt><dd><span id="out-overhead" class="value">not computed</span><span id="out-overhead-note" class="meaning"></span></dd></div>
+<div class="row"><dt>Capacity at the full ratio</dt><dd><span id="out-full" class="value">not computed</span><span id="out-full-note" class="meaning"></span></dd></div>
+<div class="row"><dt>Space efficiency</dt><dd><span id="out-eff" class="value">not computed</span><span id="out-eff-note" class="meaning"></span></dd></div>
+<div class="row"><dt>Usable data per OSD</dt><dd><span id="out-perosd" class="value">not computed</span><span id="out-perosd-note" class="meaning"></span></dd></div>
+<div class="row"><dt>Failure tolerance</dt><dd><span id="out-tolerance" class="value">not computed</span><span id="out-tolerance-note" class="meaning"></span></dd></div>
+<div class="row"><dt>OSDs planned</dt><dd><span id="out-osds" class="value">not computed</span><span id="out-osds-note" class="meaning"></span></dd></div>
+</dl>
+<h3>How this is computed</h3>
+<ul id="explanation" class="explain"><li>Enter the cluster and pool and press the button to see the steps.</li></ul>
+<h3 id="warnings-title" hidden>Planning notes</h3>
+<ul id="warnings" class="warnings" hidden></ul>
+<h3>What this does not do</h3>
+<ul class="limits">
+<li>It does not measure a cluster. It plans one from the numbers you type; run <span class="mono">ceph df</span> or <span class="mono">ceph osd df</span> on the cluster for the real figures.</li>
+<li>The real available space that <span class="mono">ceph df</span> reports for a pool depends on how CRUSH distributes placement groups and on other pools sharing the same OSDs, so a perfectly even split is an assumption here.</li>
+<li>It does not model placement-group overhead, BlueStore metadata, snapshots, object size, compression, the recovery reserve Ceph keeps for backfill, or the space a lost OSD's rebuilt data needs while degraded.</li>
+<li>Failure tolerance is per object: it counts copies or coding chunks, not whole hosts. With the default host failure domain, one host failure can take out several OSDs at once.</li>
+<li>Decimal terabytes and binary tebibytes differ by about 10 percent. Drives are sold in TB; both are shown so the two are not confused.</li>
+</ul>
+</section>
+</div></main><script src="/assets/tools.js"></script><script src="/assets/app.js"></script>
+<script>
+/* ceph-pool-core:start */
+const CephPoolCore=(()=>{'use strict';
+const TIB=1099511627776;
+const TB=1000000000000;
+const FULL_RATIO=0.90;
+const NEARFULL_RATIO=0.85;
+const UNITS={
+  tb:{id:'tb',label:'TB',name:'terabyte (10¹² bytes)',toTiB:value=>value*TB/TIB},
+  tib:{id:'tib',label:'TiB',name:'tebibyte (2⁴⁰ bytes)',toTiB:value=>value},
+  gb:{id:'gb',label:'GB',name:'gigabyte (10⁹ bytes)',toTiB:value=>value*1e9/TIB},
+  gib:{id:'gib',label:'GiB',name:'gibibyte (2³⁰ bytes)',toTiB:value=>value/1024}
+};
+const MODES={
+  replicated3:{id:'replicated3',label:'three replicas',copies:3},
+  replicated2:{id:'replicated2',label:'two replicas',copies:2},
+  ec:{id:'ec',label:'erasure coding'}
+};
+const LIMITS={
+  osds:{min:1,max:10000,label:'OSD count'},
+  size:{min:1/1024,max:100,label:'OSD capacity'},
+  k:{min:1,max:10,label:'K (data chunks)'},
+  m:{min:1,max:6,label:'M (coding chunks)'},
+  fill:{min:50,max:95,label:'planning fill limit'}
+};
+const DEFAULTS={mode:'replicated3',osds:'12',size:'16',unit:'tb',k:'4',m:'2',fill:'85'};
+function clip(text){return text.length>16?text.slice(0,16)+'...':text;}
+function fmt(value,digits){
+  const fixed=Number(value).toFixed(digits);
+  return fixed.replace(/\.0+$/,'').replace(/(\.\d*?)0+$/,'$1');
+}
+function sizeText(tib){
+  const gib=tib*1024;
+  if(gib<1)return fmt(tib*1048576,0)+' MiB';
+  if(tib<1)return fmt(gib,1)+' GiB';
+  return fmt(tib,3)+' TiB';
+}
+function parseNumber(raw,label,unitText){
+  const text=String(raw===undefined||raw===null?'':raw).trim().replace(',','.');
+  if(text==='')throw Error(unitText?'Enter an '+label+' in '+unitText+'.':'Enter an '+label+'.');
+  if(!/^[+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(text))throw Error('The '+label+' must be a number; got "'+clip(text)+'".');
+  const value=Number(text);
+  if(!Number.isFinite(value))throw Error('The '+label+' must be a number; got "'+clip(text)+'".');
+  return value;
+}
+function parseCount(raw,label){
+  const value=parseNumber(raw,label,'');
+  if(!Number.isInteger(value))throw Error('The '+label+' must be a whole number; got '+fmt(value,4)+'.');
+  return value;
+}
+function readMode(raw){
+  const mode=MODES[String(raw||'')];
+  if(!mode)throw Error('Choose three replicas, two replicas or erasure coding.');
+  return mode;
+}
+function readOsds(raw){
+  const value=parseCount(raw,LIMITS.osds.label);
+  if(value<LIMITS.osds.min||value>LIMITS.osds.max)throw Error('The OSD count must be between 1 and 10000; got '+value+'.');
+  return value;
+}
+function readSize(raw,unit){
+  const value=parseNumber(raw,LIMITS.size.label,unit.label);
+  const tib=unit.toTiB(value);
+  if(tib<LIMITS.size.min-1e-12||tib>LIMITS.size.max+1e-12)throw Error('The OSD capacity must be between 1 GiB (0.000977 TiB) and 100 TiB (110 TB); got '+fmt(value,4)+' '+unit.label+'.');
+  return{tib,entered:value};
+}
+function readChunks(raw,kind){
+  const limit=LIMITS[kind];
+  const value=parseCount(raw,limit.label);
+  if(value<limit.min||value>limit.max)throw Error('The '+limit.label+' must be between '+limit.min+' and '+limit.max+'; got '+value+'.');
+  return value;
+}
+function readFill(raw){
+  const value=parseCount(raw,LIMITS.fill.label);
+  if(value<LIMITS.fill.min||value>LIMITS.fill.max)throw Error('The planning fill limit must be between 50% and 95%; got '+value+'%.');
+  return value;
+}
+function calculate(raw){
+  const state=Object.assign({},DEFAULTS,raw||{});
+  const mode=readMode(state.mode);
+  const unit=UNITS[String(state.unit||'tb')];
+  if(!unit)throw Error('Choose TB, TiB, GB or GiB for the OSD capacity.');
+  const osds=readOsds(state.osds);
+  const size=readSize(state.size,unit);
+  const fill=readFill(state.fill);
+  let copies=null,k=null,m=null,ratio,tolerance,schemeLabel,redundancyText;
+  if(mode.id==='ec'){
+    k=readChunks(state.k,'k');
+    m=readChunks(state.m,'m');
+    ratio=k/(k+m);
+    tolerance=m;
+    schemeLabel='erasure coding '+k+'+'+m;
+    redundancyText=k+' data + '+m+' coding '+(m===1?'chunk':'chunks');
+  }else{
+    copies=mode.copies;
+    ratio=1/copies;
+    tolerance=copies-1;
+    schemeLabel=copies+' '+plural(copies,'replica');
+    redundancyText=copies+' '+(copies===1?'copy':'copies')+' of every object';
+  }
+  const rawTiB=osds*size.tib;
+  const effectiveTiB=rawTiB*ratio;
+  const overheadTiB=rawTiB-effectiveTiB;
+  const plannedTiB=effectiveTiB*fill/100;
+  const fullTiB=effectiveTiB*FULL_RATIO;
+  const perOsdEffectiveTiB=size.tib*ratio;
+  const efficiencyPercent=ratio*100;
+  const overheadPercent=(1-ratio)*100;
+  const plannedEfficiencyPercent=plannedTiB/rawTiB*100;
+  const warnings=[];
+  if(mode.id==='ec'&&osds<k+m)warnings.push('An erasure-coded '+k+'+'+m+' pool needs at least '+(k+m)+' OSDs to place one object\'s chunks; this cluster has '+osds+'.');
+  if(mode.id!=='ec'&&osds<copies)warnings.push('A pool with '+copies+' replicas needs at least '+copies+' OSDs; this cluster has '+osds+'.');
+  if(mode.id==='ec'&&k===1)warnings.push('K=1 puts the whole object in one data chunk, so the pool behaves like replication with extra coding chunks; two or more data chunks are usual.');
+  if(mode.id==='ec'&&m===1)warnings.push('One coding chunk tolerates a single lost chunk; a second loss before recovery risks data loss.');
+  if(mode.id!=='ec'&&copies===2)warnings.push('Two replicas tolerate one lost copy of each object; if the failure domain is a host, losing that host can remove both copies.');
+  if(fill>=FULL_RATIO*100)warnings.push('A fill limit at or above 90% reaches Ceph\'s default full ratio, where affected pools are marked full and new writes to them stop.');
+  else if(fill>NEARFULL_RATIO*100)warnings.push('A fill limit above 85% is past Ceph\'s default nearfull warning threshold (mon_osd_nearfull_ratio 0.85).');
+  if(size.tib>20)warnings.push('OSDs larger than about 20 TiB lengthen recovery after a disk failure; check that the cluster can rebuild within its failure budget.');
+  const steps=[
+    osds+' × '+fmt(size.tib,3)+' TiB per OSD = '+fmt(rawTiB,3)+' TiB of raw capacity across the cluster.',
+    mode.id==='ec'
+      ?'An object is split into '+k+' data chunks plus '+m+' coding chunks, so '+k+' of every '+(k+m)+' chunks carry data: '+fmt(rawTiB,3)+' × '+k+'/'+(k+m)+' = '+fmt(effectiveTiB,3)+' TiB usable after redundancy.'
+      :'Every object is stored '+copies+' times, so the pool holds '+fmt(rawTiB,3)+' ÷ '+copies+' = '+fmt(effectiveTiB,3)+' TiB usable after redundancy.',
+    'A planning limit of '+fill+'% keeps '+fmt(effectiveTiB,3)+' × '+fmt(fill/100,2)+' = '+fmt(plannedTiB,3)+' TiB for data before the limit is reached.',
+    'At the default full ratio of 0.90 Ceph marks affected pools full and stops writes: '+fmt(effectiveTiB,3)+' × 0.90 = '+fmt(fullTiB,3)+' TiB.',
+    'Redundancy overhead is '+fmt(overheadTiB,3)+' TiB, so space efficiency is '+fmt(efficiencyPercent,1)+'% of raw and each OSD contributes '+fmt(perOsdEffectiveTiB,3)+' TiB of usable data.'
+  ];
+  const summary=mode.id==='ec'
+    ?osds+' OSDs of '+fmt(size.entered,4)+' '+unit.label+' ('+sizeText(rawTiB)+' raw) with '+k+'+'+m+' erasure coding give '+sizeText(effectiveTiB)+' usable, or '+sizeText(plannedTiB)+' at the '+fill+'% fill limit; the pool survives '+m+' lost '+(m===1?'chunk':'chunks')+' per object.'
+    :osds+' OSDs of '+fmt(size.entered,4)+' '+unit.label+' ('+sizeText(rawTiB)+' raw) with '+copies+' replicas give '+sizeText(effectiveTiB)+' usable, or '+sizeText(plannedTiB)+' at the '+fill+'% fill limit; each object survives '+tolerance+' lost '+(tolerance===1?'copy':'copies')+'.';
+  return{
+    mode:mode.id,modeLabel:schemeLabel,schemeLabel,redundancyText,unit:unit.id,unitLabel:unit.label,
+    osds,copies,k,m,tolerance,fillPercent:fill,
+    sizeTiB:size.tib,sizeEntered:size.entered,
+    rawTiB,effectiveTiB,overheadTiB,plannedTiB,fullTiB,perOsdEffectiveTiB,
+    efficiencyPercent,overheadPercent,plannedEfficiencyPercent,
+    plannedText:fmt(plannedTiB,3),plannedTbText:fmt(plannedTiB*TIB/TB,3),plannedSizeText:sizeText(plannedTiB),
+    rawText:fmt(rawTiB,3),rawTbText:fmt(rawTiB*TIB/TB,3),rawSizeText:sizeText(rawTiB),
+    effectiveText:fmt(effectiveTiB,3),effectiveTbText:fmt(effectiveTiB*TIB/TB,3),effectiveSizeText:sizeText(effectiveTiB),
+    overheadText:fmt(overheadTiB,3),overheadTbText:fmt(overheadTiB*TIB/TB,3),overheadSizeText:sizeText(overheadTiB),
+    fullText:fmt(fullTiB,3),fullTbText:fmt(fullTiB*TIB/TB,3),fullSizeText:sizeText(fullTiB),
+    perOsdText:fmt(perOsdEffectiveTiB,3),perOsdTbText:fmt(perOsdEffectiveTiB*TIB/TB,3),perOsdSizeText:sizeText(perOsdEffectiveTiB),
+    efficiencyText:fmt(efficiencyPercent,1),overheadPercentText:fmt(overheadPercent,1),
+    plannedEfficiencyText:fmt(plannedEfficiencyPercent,1),
+    headline:sizeText(plannedTiB),summary,explanation:steps,warnings
+  };
+}
+function plural(count,word){
+  if(count===1)return word;
+  if(/y$/.test(word))return word.replace(/y$/,'ies');
+  return word+'s';
+}
+return{UNITS,MODES,LIMITS,DEFAULTS,FULL_RATIO,NEARFULL_RATIO,parseNumber,parseCount,fmt,calculate};
+})();
+/* ceph-pool-core:end */
+(()=>{'use strict';
+const $=id=>document.getElementById(id);
+const FIELDS={mode:'in-mode',osds:'in-osds',size:'in-size',unit:'in-unit',k:'in-k',m:'in-m',fill:'in-fill'};
+const EXAMPLES={
+  replicated3:{mode:'replicated3',osds:'12',size:'16',unit:'tb',k:'4',m:'2',fill:'85'},
+  replicated2:{mode:'replicated2',osds:'10',size:'8',unit:'tb',k:'4',m:'2',fill:'85'},
+  ec:{mode:'ec',osds:'12',size:'16',unit:'tb',k:'4',m:'2',fill:'85'}
+};
+function setStatus(message){$('status').textContent=message;}
+function setError(message){
+  const node=$('error');
+  if(message){node.textContent=message;node.hidden=false;return;}
+  node.textContent='';node.hidden=true;
+}
+function readForm(){const state={};for(const key in FIELDS)state[key]=$(FIELDS[key]).value;return state;}
+function syncMode(){
+  const ec=$('in-mode').value==='ec';
+  $('field-k').hidden=!ec;
+  $('field-m').hidden=!ec;
+  $('in-k').disabled=!ec;
+  $('in-m').disabled=!ec;
+}
+function clearResult(){
+  for(const id of ['out-main','out-planned','out-raw','out-effective','out-overhead','out-full','out-eff','out-perosd','out-tolerance','out-osds'])$(id).textContent='not computed';
+  $('out-unit').textContent='';
+  for(const id of ['out-planned-note','out-raw-note','out-effective-note','out-overhead-note','out-full-note','out-eff-note','out-perosd-note','out-tolerance-note','out-osds-note'])$(id).textContent='';
+  $('explanation').textContent='';
+  const li=document.createElement('li');
+  li.textContent='Enter the cluster and pool and press the button to see the steps.';
+  $('explanation').appendChild(li);
+  $('warnings').textContent='';
+  showWarnings(false);
+}
+function show(result){
+  $('out-main').textContent=result.plannedSizeText;
+  $('out-unit').textContent='at the '+result.fillPercent+'% fill limit';
+  $('out-planned').textContent=result.plannedSizeText;
+  $('out-planned-note').textContent='= '+result.plannedTbText+' TB decimal, '+result.plannedEfficiencyText+'% of raw';
+  $('out-raw').textContent=result.rawSizeText;
+  $('out-raw-note').textContent='= '+result.rawTbText+' TB decimal, before any redundancy';
+  $('out-effective').textContent=result.effectiveSizeText;
+  $('out-effective-note').textContent='= '+result.effectiveTbText+' TB decimal, after '+result.redundancyText;
+  $('out-overhead').textContent=result.overheadSizeText;
+  $('out-overhead-note').textContent='= '+result.overheadPercentText+'% of raw';
+  $('out-full').textContent=result.fullSizeText;
+  $('out-full-note').textContent='= '+result.fullTbText+' TB decimal at mon_osd_full_ratio 0.90; writes stop there';
+  $('out-eff').textContent=result.efficiencyText+'%';
+  $('out-eff-note').textContent='usable after redundancy ÷ raw capacity';
+  $('out-perosd').textContent=result.perOsdSizeText;
+  $('out-perosd-note').textContent='= '+result.perOsdTbText+' TB decimal of data per raw OSD';
+  $('out-tolerance').textContent=result.tolerance+' '+(result.mode==='ec'?(result.tolerance===1?'coding chunk':'coding chunks'):(result.tolerance===1?'copy':'copies'));
+  $('out-tolerance-note').textContent=result.mode==='ec'?'per object; M is the number of missing chunks the pool survives':'per object; the number of lost copies it survives';
+  $('out-osds').textContent=String(result.osds);
+  $('out-osds-note').textContent='= '+result.osds+' OSDs of '+String(result.sizeEntered)+' '+result.unitLabel+' raw each, '+result.perOsdText+' TiB usable each';
+  $('explanation').textContent='';
+  for(const step of result.explanation){
+    const li=document.createElement('li');
+    li.textContent=step;
+    $('explanation').appendChild(li);
+  }
+  $('warnings').textContent='';
+  for(const warning of result.warnings){
+    const li=document.createElement('li');
+    li.textContent=warning;
+    $('warnings').appendChild(li);
+  }
+  showWarnings(result.warnings.length>0);
+  setStatus(result.summary);
+}
+function showWarnings(visible){
+  $('warnings').hidden=!visible;
+  $('warnings-title').hidden=!visible;
+}
+$('ceph-form').addEventListener('submit',event=>{
+  event.preventDefault();
+  try{
+    const result=CephPoolCore.calculate(readForm());
+    setError('');
+    show(result);
+  }catch(error){
+    clearResult();
+    setStatus('');
+    setError(error.message);
+  }
+});
+$('in-mode').addEventListener('change',()=>{syncMode();clearResult();setError('');setStatus('');});
+$('in-unit').addEventListener('change',()=>{clearResult();setError('');setStatus('');});
+$('example').addEventListener('click',()=>{
+  const example=EXAMPLES[$('in-mode').value]||EXAMPLES.replicated3;
+  for(const key in FIELDS)$(FIELDS[key]).value=String(example[key]);
+  syncMode();clearResult();setError('');setStatus('');
+});
+$('reset').addEventListener('click',()=>{
+  const defaults=CephPoolCore.DEFAULTS;
+  for(const key in FIELDS)$(FIELDS[key]).value=String(defaults[key]);
+  syncMode();clearResult();setError('');setStatus('');
+});
+syncMode();
+})();
+</script>
+</body>
+</html>
