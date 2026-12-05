@@ -733,6 +733,7 @@ node tests/terrain_line_of_sight_checker.test.cjs
 node tests/guitar_tab_writer.test.cjs
 node tests/360_video_resolution_planner.test.cjs
 node tests/halftone_screen_ruling_calculator.test.cjs
+node tests/vermicompost_bin_feeding_calculator.test.cjs
 
 python3 -m unittest discover -s tests -p 'test_*.py'
 
