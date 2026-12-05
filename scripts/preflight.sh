@@ -747,6 +747,7 @@ node tests/cheese_press_pressure_calculator.test.cjs
 node tests/lora_time_on_air_calculator.test.cjs
 node tests/darcy_permeability_converter.test.cjs
 node tests/fishing_reel_retrieve_calculator.test.cjs
+node tests/secondary_containment_volume_calculator.test.cjs
 
 python3 -m unittest discover -s tests -p 'test_*.py'
 
