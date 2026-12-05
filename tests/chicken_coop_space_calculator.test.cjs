@@ -155,8 +155,8 @@ for (const forbidden of ['fetch(', 'XMLHttpRequest', 'localStorage', 'sessionSto
 }
 
 // ---- The catalog keeps growing -------------------------------------------
-assert.equal(catalog.tools.length, 2723, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2462, 'public tools');
+assert.equal(catalog.tools.length, 2724, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2463, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Home & Garden').length, 66, 'Home & Garden count');
 
 console.log('chicken-coop-space-calculator: all checks passed ('

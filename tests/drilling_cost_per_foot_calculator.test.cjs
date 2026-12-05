@@ -193,8 +193,8 @@ assert.equal(C.MAX_RATE, 5000000);
 assert.equal(C.MAX_FOOTAGE, 200000);
 
 // ---- Catalog record: counts, cases and metadata.
-assert.equal(catalog.tools.length, 2723, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2462, 'public tools');
+assert.equal(catalog.tools.length, 2724, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2463, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Oil, Gas & Marine Engineering').length, 65,
   'Oil, Gas & Marine Engineering count');
 assert.equal(record.category, 'Oil, Gas & Marine Engineering');
