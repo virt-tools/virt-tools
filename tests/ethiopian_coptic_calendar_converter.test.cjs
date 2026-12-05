@@ -248,8 +248,8 @@ for (let jdn = 2305448; jdn <= 2598007; jdn += 977) {
 }
 
 // ---- Catalog and page contract.
-assert.equal(catalog.tools.length, 2734, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2473, 'public tools');
+assert.equal(catalog.tools.length, 2735, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2474, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Time').length, 66, 'Time count');
 assert.equal(catalog.tools.filter((tool) => tool.slug === slug).length, 1, 'the slug is unique');
 assert.equal(entry.category, 'Time');

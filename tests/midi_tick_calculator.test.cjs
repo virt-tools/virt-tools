@@ -44,8 +44,8 @@ for (const source of record.sources) {
 assert.ok(record.sources.some((source) => source.url.includes('ccrma.stanford.edu')), 'the SMF division reference is cited');
 assert.ok(record.sources.some((source) => source.url.includes('summary-of-midi-1-0-messages')), 'the 24-pulse clock reference is cited');
 
-assert.equal(catalog.tools.length, 2734, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2473, 'public tools');
+assert.equal(catalog.tools.length, 2735, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2474, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Music').length, 66, 'Music count');
 
 // The slug, name and aliases must not be shared with another record.
