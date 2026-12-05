@@ -262,9 +262,9 @@ for (const value of [record.name, ...record.aliases]) {
 }
 
 // ---- Catalog totals and the category this tool joins.
-assert.equal(catalog.tools.length, 2743, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2482, 'public tools');
-assert.equal(catalog.tools.filter((tool) => tool.category === 'Sports & Outdoors').length, 66, 'Sports count');
+assert.equal(catalog.tools.length, 2744, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2483, 'public tools');
+assert.equal(catalog.tools.filter((tool) => tool.category === 'Sports & Outdoors').length, 67, 'Sports count');
 
 // ---- Page contract.
 assert.ok(/<h1>A-Frame Tarp Calculator<\/h1>/.test(html), 'heading');
