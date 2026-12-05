@@ -750,6 +750,7 @@ node tests/fishing_reel_retrieve_calculator.test.cjs
 node tests/secondary_containment_volume_calculator.test.cjs
 node tests/saka_calendar_converter.test.cjs
 node tests/openpgp_armor.test.cjs
+node tests/chamfer_calculator.test.cjs
 
 python3 -m unittest discover -s tests -p 'test_*.py'
 
