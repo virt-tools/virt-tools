@@ -725,6 +725,7 @@ node tests/moment_of_inertia_unit_converter.test.cjs
 node tests/golf_swingweight_calculator.test.cjs
 node tests/clock_drift_calculator.test.cjs
 node tests/ubjson_encoder_decoder.test.cjs
+node tests/emergency_sanitation_supply_planner.test.cjs
 
 python3 -m unittest discover -s tests -p 'test_*.py'
 
