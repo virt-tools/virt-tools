@@ -183,7 +183,7 @@ assert.equal(C.evaluate(pristine).status, C.evaluate(pristine).status, 'determin
 const catalog = JSON.parse(fs.readFileSync(path.join(root, 'frontend/assets/tool-catalog.json'), 'utf8'));
 const record = catalog.tools.find((tool) => tool.slug === slug);
 assert.ok(record, 'catalog record missing');
-assert.equal(catalog.tools.length, 2746, 'catalog records');
+assert.equal(catalog.tools.length, 2747, 'catalog records');
 assert.equal(record.name, 'Kubernetes Taint & Toleration Checker');
 assert.equal(record.category, 'Developer');
 assert.equal(record.subcategory, 'Analysis & validation');
