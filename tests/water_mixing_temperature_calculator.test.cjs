@@ -150,9 +150,9 @@ for (const tool of catalog.tools) {
 for (const key of [record.slug, record.name].concat(record.aliases)) {
   assert.deepEqual(Array.from(keyOwners.get(String(key).toLowerCase())), [slug], 'catalog key is unique: ' + key);
 }
-assert.equal(catalog.tools.length, 2733, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2472, 'public total');
-assert.equal(catalog.tools.filter((tool) => tool.category === 'Home Systems').length, 66, 'Home Systems count');
+assert.equal(catalog.tools.length, 2734, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2473, 'public total');
+assert.equal(catalog.tools.filter((tool) => tool.category === 'Home Systems').length, 67, 'Home Systems count');
 
 // ---- Replay every catalog case.
 let replayed = 0;

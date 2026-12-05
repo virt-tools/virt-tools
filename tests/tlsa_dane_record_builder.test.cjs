@@ -185,8 +185,8 @@ const base = { certificate: EC_PEM, usage: '3', selector: '1', matching: '1', po
   assert.equal(await refusal({ host: 'a'.repeat(64) + '.example' }), 'Host name label "' + 'a'.repeat(64) + '" must be 1 to 63 letters, digits or hyphens and cannot start or end with a hyphen.');
 
   // ---- Catalog totals and the category this tool joins.
-  assert.equal(catalog.tools.length, 2733, 'catalog records');
-  assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2472, 'public tools');
+  assert.equal(catalog.tools.length, 2734, 'catalog records');
+  assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2473, 'public tools');
   assert.equal(catalog.tools.filter((tool) => tool.category === 'Security').length, 66, 'Security count');
 
   // ---- Catalog metadata and uniqueness.

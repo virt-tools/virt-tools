@@ -736,6 +736,7 @@ node tests/halftone_screen_ruling_calculator.test.cjs
 node tests/vermicompost_bin_feeding_calculator.test.cjs
 node tests/image_levels_adjuster.test.cjs
 node tests/ceiling_speaker_coverage.test.cjs
+node tests/radiator_output_correction.test.cjs
 
 python3 -m unittest discover -s tests -p 'test_*.py'
 
