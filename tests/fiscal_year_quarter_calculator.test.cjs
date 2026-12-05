@@ -260,9 +260,9 @@ for (const tag of ['fiscal-calendar', 'fiscal-quarter', 'accounting-period']) {
 }
 
 // ---- Catalog totals and the category this tool joins.
-assert.equal(catalog.tools.length, 2745, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2484, 'public tools');
-assert.equal(catalog.tools.filter((tool) => tool.category === 'Time').length, 66, 'Time count');
+assert.equal(catalog.tools.length, 2746, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2485, 'public tools');
+assert.equal(catalog.tools.filter((tool) => tool.category === 'Time').length, 67, 'Time count');
 
 // ---- Page contract.
 assert.ok(/<h1>Fiscal Year &amp; Quarter Calculator<\/h1>/.test(html), 'heading');
