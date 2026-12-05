@@ -1,0 +1,380 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<script src="/assets/theme-init.js"></script>
+<title>Prometheus Retention Planner — Virtual Tools</title>
+<meta name="description" content="Size a Prometheus TSDB from its active series, scrape interval and retention: see the samples ingested per second, the disk the documented 1-2 bytes per sample needs, and whether a disk budget holds that retention. Runs locally.">
+<link rel="stylesheet" href="/assets/style.css">
+<style>
+[hidden]{display:none!important}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:12px;margin:4px 0 6px}
+.field label{display:block;font-size:13px;font-weight:650;margin:0 0 5px;color:var(--text-dim,#9aa3b2);overflow-wrap:anywhere}
+.field input{box-sizing:border-box;width:100%;min-height:44px;padding:9px 11px;border-radius:8px;border:1px solid var(--border,#2a2f3a);background:var(--bg,#14181f);color:var(--text,#e6e6e6);font:inherit;font-variant-numeric:tabular-nums}
+.field input:focus{outline:3px solid var(--accent,#6ea8fe);outline-offset:2px}
+.actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:14px 0 4px}
+.actions button{font:inherit;font-weight:650;padding:10px 22px;border-radius:8px;border:1px solid var(--accent,#6ea8fe);background:var(--accent,#6ea8fe);color:#0b1017;cursor:pointer;min-height:44px}
+.actions button.secondary{background:transparent;color:var(--accent,#6ea8fe)}
+.actions button:hover{filter:brightness(1.08)}
+.actions button:focus{outline:3px solid var(--accent,#6ea8fe);outline-offset:2px}
+.err{color:var(--bad,#f87171);font-size:14px;margin:10px 0 0;min-height:1.3em}
+.empty{color:var(--text-dim,#9aa3b2);margin:16px 0}
+.verdict{display:inline-block;padding:5px 13px;border-radius:999px;font-size:13px;font-weight:750;letter-spacing:.02em;border:1px solid var(--border,#2a2f3a)}
+.verdict[data-state="fits"]{border-color:#2f9e64;background:rgba(47,158,100,.14);color:#5fd394}
+.verdict[data-state="tight"]{border-color:#c79a2b;background:rgba(199,154,43,.14);color:#e3bd63}
+.verdict[data-state="over"]{border-color:#c0562b;background:rgba(192,86,43,.16);color:#f0916a}
+.big{font-size:clamp(1.5rem,6vw,2.4rem);font-weight:800;font-variant-numeric:tabular-nums;text-align:center;padding:10px 0 0;overflow-wrap:anywhere}
+.big small{display:block;font-size:.36em;font-weight:650;color:var(--text-dim,#9aa3b2);margin-top:3px}
+.summary{text-align:center;color:var(--text-dim,#9aa3b2);font-size:13.5px;margin:6px 0 16px;line-height:1.5}
+.kv{width:100%;display:table;border-collapse:collapse;margin:0 0 16px}
+.kv th,.kv td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--border,#2a2f3a);font-size:13.5px;vertical-align:top;overflow-wrap:anywhere}
+.kv th{font-weight:600;color:var(--text-dim,#9aa3b2);width:54%}
+.kv td{font-family:ui-monospace,monospace;font-variant-numeric:tabular-nums}
+.table-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch;margin:0 0 14px}
+.opts{width:100%;display:table;border-collapse:collapse}
+.opts caption{text-align:left;font-size:12.5px;color:var(--text-dim,#9aa3b2);padding:0 0 6px}
+.opts th,.opts td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--border,#2a2f3a);font-size:13px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.opts thead th{font-weight:600;color:var(--text-dim,#9aa3b2);font-size:12.5px}
+.opts tr.is-here td{border-bottom-color:var(--accent,#6ea8fe);font-weight:650}
+.warnings{list-style:none;padding:0;margin:0 0 14px}
+.warnings li{font-size:13.5px;line-height:1.55;padding:10px 12px;border-left:3px solid #c79a2b;background:var(--bg-elev,#171a21);border-radius:0 8px 8px 0;margin:0 0 8px}
+.advice{font-size:13.5px;line-height:1.6;margin:0;padding:12px 14px;border-left:3px solid var(--accent,#6ea8fe);background:var(--bg-elev,#171a21);border-radius:0 8px 8px 0}
+.note{font-size:13px;color:var(--text-dim,#9aa3b2);line-height:1.55;margin:14px 0 0}
+.note code{background:var(--bg-elev-2,#1e222b);padding:1px 5px;border-radius:4px}
+@media(max-width:480px){.grid{grid-template-columns:1fr;gap:10px}.actions button{flex:1 1 140px}.kv,.kv tbody,.kv tr{display:block}.kv th{width:100%;display:block;border-bottom:0;padding-bottom:0}.kv td{display:block;padding-top:2px}.opts th,.opts td{padding:6px 2px;font-size:10.5px;white-space:normal}}
+</style>
+</head>
+<body>
+<div id="site-header"></div>
+<main>
+<div class="tool-header">
+<h1>Prometheus Retention Planner</h1>
+<p>Turn the active series count, scrape interval and retention period into the samples Prometheus ingests and the disk they need — then check whether a disk budget holds that retention, with the 80–85% buffer the storage docs recommend.</p>
+</div>
+<div class="panel">
+<form id="plan-form" novalidate>
+<div class="grid">
+<div class="field"><label for="series">Active time series</label><input id="series" type="number" inputmode="numeric" min="1" max="10000000" step="1" value="500000"></div>
+<div class="field"><label for="interval">Scrape interval (seconds)</label><input id="interval" type="number" inputmode="numeric" min="1" max="3600" step="1" value="15"></div>
+<div class="field"><label for="retention">Retention (days)</label><input id="retention" type="number" inputmode="numeric" min="1" max="3650" step="1" value="15"></div>
+<div class="field"><label for="budget">Disk budget (GiB)</label><input id="budget" type="number" inputmode="numeric" min="1" max="1000000" step="1" value="200"></div>
+</div>
+<div class="actions">
+<button type="submit" id="plan">Plan the storage</button>
+<button type="button" class="secondary" id="reset">Reset</button>
+</div>
+</form>
+<p class="err" id="error" role="alert" aria-live="polite"></p>
+<p class="empty" id="empty">Choose Plan the storage to see how many samples per second the series count produces and how much disk the retention period needs.</p>
+<section id="result" hidden>
+<div style="text-align:center"><span class="verdict" id="verdict" data-state="fits">Fits the budget</span></div>
+<div class="big" id="headline">0<small>estimated disk for the retention period</small></div>
+<p class="summary" id="summary" role="status" aria-live="polite"></p>
+<table class="kv">
+<tbody id="rows"></tbody>
+</table>
+<div class="table-wrap">
+<table class="opts" id="options">
+<caption>Disk estimate at other retention periods, same series and interval</caption>
+<thead><tr><th scope="col">Retention</th><th scope="col">Samples</th><th scope="col">At 1 byte</th><th scope="col">At 2 bytes</th></tr></thead>
+<tbody id="option-rows"></tbody>
+</table>
+</div>
+<ul class="warnings" id="warnings"></ul>
+<p class="advice" id="advice"></p>
+</section>
+<p class="note">Prometheus stores an average of 1–2 bytes per sample, so <code>disk = retention seconds × ingested samples per second × bytes per sample</code>; this page reports both ends of that range. One sample per active series per scrape is assumed, so the ingest rate is <code>series ÷ scrape interval</code>. Samples are grouped into two-hour blocks, the retention time defaults to 15 days, and because a compaction keeps the source blocks and the compacted block on disk at once the storage docs recommend keeping retention inside 80–85% of the allocated disk — the recommendation row below divides the upper estimate by 0.85. A data directory also needs the write-ahead log, at least three 128 MiB segments, so small plans are floored at 384 MiB. The index, tombstones, WAL, <code>chunks_head</code> and any remote-write or remote-read copy are outside the formula, so treat the figures as the sample-chunk cost rather than a full data directory. Pure arithmetic over the entered values: nothing is read, stored or sent.</p>
+</div>
+</main>
+<script src="/assets/app.js"></script>
+<script>
+/* prom-retention-core:start */
+var PromRetentionCore = (function(){
+  "use strict";
+  var DEFAULTS = {
+    series: 500000,
+    intervalSeconds: 15,
+    retentionDays: 15,
+    budgetGiB: 200
+  };
+  var LABELS = {
+    fits: "Fits the budget",
+    tight: "Over the 85% buffer",
+    over: "Over the disk budget"
+  };
+  var WAL_FLOOR_BYTES = 3 * 128 * 1024 * 1024;
+  var GIB = 1024 * 1024 * 1024;
+  var RETENTION_OPTIONS = [7, 15, 30, 90, 365];
+
+  function fail(message){ throw new Error(message); }
+  function group(value){
+    return String(value).replace(/\B(?=(?:\d{3})+(?!\d))/g, ",");
+  }
+  function pick(value, fallback){
+    if (value === undefined || value === null) return fallback;
+    return value;
+  }
+  function whole(value, label, min, max, unit, missing){
+    var bound = " between " + group(min) + " and " + group(max) + (unit ? " " + unit : "") + ".";
+    var message = label + " must be a whole number" + bound;
+    if (typeof value === "number"){
+      if (!Number.isInteger(value) || value < min || value > max) fail(message);
+      return value;
+    }
+    var text = String(value).trim();
+    if (text === "") fail(missing);
+    if (!/^\d{1,9}$/.test(text)) fail(message);
+    var number = Number(text);
+    if (number < min || number > max) fail(message);
+    return number;
+  }
+
+  function plan(input){
+    var data = input || {};
+    var series = whole(pick(data.series, DEFAULTS.series), "Active series", 1, 10000000, "series", "Enter the number of active series.");
+    var intervalSeconds = whole(pick(data.intervalSeconds, DEFAULTS.intervalSeconds), "Scrape interval", 1, 3600, "seconds", "Enter the scrape interval.");
+    var retentionDays = whole(pick(data.retentionDays, DEFAULTS.retentionDays), "Retention", 1, 3650, "days", "Enter the retention period.");
+    var budgetGiB = whole(pick(data.budgetGiB, DEFAULTS.budgetGiB), "Disk budget", 1, 1000000, "GiB", "Enter the disk budget.");
+
+    var perSecond = series / intervalSeconds;
+    var samplesPerDay = Math.round(perSecond * 86400);
+    var retainedSamples = samplesPerDay * retentionDays;
+    var blockSamples = Math.round(perSecond * 7200);
+    var diskLow = retainedSamples;
+    var diskHigh = retainedSamples * 2;
+    var blockLow = blockSamples;
+    var blockHigh = blockSamples * 2;
+    var budgetBytes = budgetGiB * GIB;
+    var effectiveHigh = Math.max(diskHigh, WAL_FLOOR_BYTES);
+    var fitRatio = effectiveHigh / budgetBytes;
+    // 0.85 = 17/20 and 1/0.85 = 20/17, evaluated in integers so large plans stay exact.
+    var cap = Math.floor(budgetBytes / 20) * 17 + Math.floor((budgetBytes % 20) * 17 / 20);
+    var recommendedBytes = Math.floor(diskHigh / 17) * 20 + Math.ceil((diskHigh % 17) * 20 / 17);
+    var perDayHigh = samplesPerDay * 2;
+
+    function highFor(days){
+      return perDayHigh * days;
+    }
+    var maxRetentionDays = perDayHigh === 0 ? 0 : Math.floor(cap / perDayHigh);
+    while (maxRetentionDays > 0 && highFor(maxRetentionDays) > cap) maxRetentionDays -= 1;
+    while (highFor(maxRetentionDays + 1) <= cap) maxRetentionDays += 1;
+    if (maxRetentionDays > 3650) maxRetentionDays = 3650;
+
+    var verdict;
+    if (effectiveHigh > budgetBytes) verdict = "over";
+    else if (effectiveHigh > cap) verdict = "tight";
+    else verdict = "fits";
+
+    var warnings = [];
+    if (diskHigh < WAL_FLOOR_BYTES){
+      warnings.push("The sample estimate of " + (diskHigh / 1024 / 1024).toFixed(1) + " MiB is below the 384 MiB write-ahead log floor Prometheus keeps anyway (three 128 MiB segments), so the disk has to be sized from that floor, not from this figure.");
+    }
+    if (verdict === "over"){
+      warnings.push("The estimated disk exceeds the budget: the upper estimate is " + (fitRatio).toFixed(2) + " times the budget, so this retention does not fit even before the index and WAL are counted.");
+    } else if (verdict === "tight"){
+      warnings.push("The upper estimate is above 85% of the budget. The storage docs recommend keeping retention inside 80–85% of the disk so a compaction, which holds the source blocks and the new block at once, still has room.");
+    }
+    if (budgetGiB * GIB < WAL_FLOOR_BYTES){
+      warnings.push("A budget this small cannot hold the 384 MiB write-ahead log floor, whatever the series count.");
+    }
+    if (series >= 1000000){
+      warnings.push("At " + group(series) + " active series one scrape cycle ingests " + group(series) + " samples; the storage docs note that reducing the number of series lowers the ingested rate more than lengthening the scrape interval, because samples within a series compress well.");
+    }
+    if (retentionDays > 31){
+      warnings.push("Prometheus removes expired blocks in the background and cleanup can take up to two hours, so disk use can briefly stay above the estimate after the retention boundary.");
+    }
+    if (maxRetentionDays === 0){
+      warnings.push("No whole day of retention fits inside 85% of this budget at these settings; raise the budget, lengthen the scrape interval or cut series first.");
+    }
+    if (intervalSeconds > 600){
+      warnings.push("A scrape interval above ten minutes is far from the one-minute configuration default, and every series still writes one sample per scrape, so the sample count falls only with a longer interval.");
+    }
+
+    var table = RETENTION_OPTIONS.map(function(days){
+      var samples = samplesPerDay * days;
+      return {
+        days: days,
+        samples: samples,
+        lowBytes: samples,
+        highBytes: samples * 2
+      };
+    });
+
+    return {
+      series: series,
+      intervalSeconds: intervalSeconds,
+      retentionDays: retentionDays,
+      budgetGiB: budgetGiB,
+      samplesPerSecond: perSecond,
+      samplesPerDay: samplesPerDay,
+      retainedSamples: retainedSamples,
+      blockSamples: blockSamples,
+      diskLowBytes: diskLow,
+      diskHighBytes: diskHigh,
+      blockLowBytes: blockLow,
+      blockHighBytes: blockHigh,
+      walFloorBytes: WAL_FLOOR_BYTES,
+      budgetBytes: budgetBytes,
+      recommendedBytes: recommendedBytes,
+      fitRatio: fitRatio,
+      maxRetentionDays: maxRetentionDays,
+      verdict: verdict,
+      statusLabel: LABELS[verdict],
+      warnings: warnings,
+      table: table
+    };
+  }
+
+  return {
+    DEFAULTS: DEFAULTS,
+    LABELS: LABELS,
+    WAL_FLOOR_BYTES: WAL_FLOOR_BYTES,
+    plan: plan
+  };
+}());
+/* prom-retention-core:end */
+(function(){
+  "use strict";
+  var form = document.getElementById("plan-form");
+  var error = document.getElementById("error");
+  var empty = document.getElementById("empty");
+  var result = document.getElementById("result");
+  var rows = document.getElementById("rows");
+  var optionRows = document.getElementById("option-rows");
+  var verdict = document.getElementById("verdict");
+  var headline = document.getElementById("headline");
+  var summary = document.getElementById("summary");
+  var warnings = document.getElementById("warnings");
+  var advice = document.getElementById("advice");
+  var fields = ["series", "interval", "retention", "budget"];
+
+  var numberFormat = new Intl.NumberFormat("en-US");
+  var twoFormat = new Intl.NumberFormat("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+  function number(value){ return numberFormat.format(value); }
+  function size(bytes){
+    if (bytes >= 1024 * 1024 * 1024 * 1024) return (bytes / (1024 * 1024 * 1024 * 1024)).toFixed(2) + " TiB";
+    if (bytes >= 1024 * 1024 * 1024) return (bytes / (1024 * 1024 * 1024)).toFixed(2) + " GiB";
+    if (bytes >= 1024 * 1024) return (bytes / (1024 * 1024)).toFixed(1) + " MiB";
+    if (bytes >= 1024) return (bytes / 1024).toFixed(1) + " KiB";
+    return number(bytes) + " B";
+  }
+  function range(low, high){ return size(low) + " \u2013 " + size(high); }
+  function field(id){ return document.getElementById(id); }
+  function read(){
+    return {
+      series: field("series").value,
+      intervalSeconds: field("interval").value,
+      retentionDays: field("retention").value,
+      budgetGiB: field("budget").value
+    };
+  }
+  function row(label, value){
+    var tr = document.createElement("tr");
+    var th = document.createElement("th");
+    th.scope = "row";
+    th.textContent = label;
+    var td = document.createElement("td");
+    td.textContent = value;
+    tr.appendChild(th);
+    tr.appendChild(td);
+    rows.appendChild(tr);
+  }
+  function addOptionRow(item, plan){
+    var tr = document.createElement("tr");
+    if (item.days === plan.retentionDays) tr.className = "is-here";
+    [number(item.days) + (item.days === 1 ? " day" : " days"), number(item.samples), size(item.lowBytes), size(item.highBytes)].forEach(function(value){
+      var td = document.createElement("td");
+      td.textContent = value;
+      tr.appendChild(td);
+    });
+    optionRows.appendChild(tr);
+  }
+  function adviceFor(plan){
+    var text = "About " + number(plan.series) + " active series scraped every " + number(plan.intervalSeconds) +
+      " s ingest " + twoFormat.format(plan.samplesPerSecond) + " samples/s, which at 1\u20132 bytes per sample is " +
+      range(plan.diskLowBytes, plan.diskHighBytes) + " for " + number(plan.retentionDays) + " days.";
+    if (plan.verdict === "fits"){
+      text += " The budget of " + number(plan.budgetGiB) + " GiB holds it with the 80\u201385% buffer, and it would hold about " + number(plan.maxRetentionDays) + " days of retention at 2 bytes per sample.";
+    } else if (plan.verdict === "tight"){
+      text += " The budget holds the samples but not the recommended buffer, so either allocate about " + size(plan.recommendedBytes) + " or cut the retention to about " + number(plan.maxRetentionDays) + " days.";
+    } else {
+      text += " The budget is short of the upper estimate by " + (plan.fitRatio - 1).toFixed(2) + " times; at 2 bytes per sample the budget would hold about " + number(plan.maxRetentionDays) + " days, so cut series, lengthen the interval or allocate about " + size(plan.recommendedBytes) + ".";
+    }
+    return text;
+  }
+  function render(plan){
+    verdict.textContent = plan.statusLabel;
+    verdict.setAttribute("data-state", plan.verdict);
+    headline.textContent = range(plan.diskLowBytes, plan.diskHighBytes);
+    var caption = headline.querySelector("small");
+    if (!caption){
+      caption = document.createElement("small");
+      headline.appendChild(caption);
+    }
+    caption.textContent = "at 1\u20132 bytes per sample for " + number(plan.retentionDays) + " days";
+    summary.textContent = number(plan.series) + " series \u00b7 " + number(plan.intervalSeconds) + " s scrape \u00b7 " +
+      twoFormat.format(plan.samplesPerSecond) + " samples/s \u00b7 " + number(plan.budgetGiB) + " GiB budget";
+    rows.textContent = "";
+    row("Active series", number(plan.series));
+    row("Scrape interval", number(plan.intervalSeconds) + " s (" + number(plan.samplesPerDay) + " samples per day across all series)");
+    row("Ingest rate", twoFormat.format(plan.samplesPerSecond) + " samples/s");
+    row("Samples retained", number(plan.retainedSamples) + " over " + number(plan.retentionDays) + " days");
+    row("Two-hour block", range(plan.blockLowBytes, plan.blockHighBytes) + " (" + number(plan.blockSamples) + " samples)");
+    row("Estimated disk", range(plan.diskLowBytes, plan.diskHighBytes));
+    row("Retention size at the 80\u201385% buffer", size(plan.recommendedBytes));
+    row("Budget used by the upper estimate", twoFormat.format(plan.fitRatio * 100) + " % (WAL floor included)");
+    row("Retention that fits the budget", number(plan.maxRetentionDays) + (plan.maxRetentionDays === 1 ? " day" : " days") + (plan.maxRetentionDays === 3650 ? " (or more)" : ""));
+    row("Write-ahead log floor", size(plan.walFloorBytes) + " (three 128 MiB segments)");
+    warnings.textContent = "";
+    plan.warnings.forEach(function(text){
+      var item = document.createElement("li");
+      item.textContent = text;
+      warnings.appendChild(item);
+    });
+    optionRows.textContent = "";
+    plan.table.forEach(function(item){ addOptionRow(item, plan); });
+    advice.textContent = adviceFor(plan);
+    empty.hidden = true;
+    result.hidden = false;
+  }
+  function run(){
+    try {
+      var plan = PromRetentionCore.plan(read());
+      error.textContent = "";
+      render(plan);
+    } catch (problem) {
+      error.textContent = problem.message;
+      result.hidden = true;
+      empty.hidden = false;
+      warnings.textContent = "";
+      optionRows.textContent = "";
+    }
+  }
+  form.addEventListener("submit", function(event){
+    event.preventDefault();
+    run();
+  });
+  document.getElementById("reset").addEventListener("click", function(){
+    var values = PromRetentionCore.DEFAULTS;
+    field("series").value = values.series;
+    field("interval").value = values.intervalSeconds;
+    field("retention").value = values.retentionDays;
+    field("budget").value = values.budgetGiB;
+    error.textContent = "";
+    run();
+    field("series").focus();
+  });
+  fields.forEach(function(id){
+    field(id).addEventListener("input", function(){
+      if (error.textContent) error.textContent = "";
+    });
+    field(id).addEventListener("change", function(){
+      if (error.textContent) error.textContent = "";
+    });
+  });
+}());
+</script>
+</body>
+</html>
