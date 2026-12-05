@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<script src="/assets/theme-init.js"></script>
+<title>Halftone Screen Ruling Calculator — Virtual Tools</title>
+<meta name="description" content="Work out a halftone cell: device spots per cell at a given screen ruling and output resolution, the gray levels that cell can hold, and the resolution 256 tones need.">
+<link rel="stylesheet" href="/assets/style.css">
+<style>
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:12px;margin:10px 0}
+label.f{font-size:13px;opacity:.85;display:block;margin-bottom:4px}
+.field{background:var(--bg,#14181f);border:1px solid var(--border,#2a2f3a);border-radius:8px;padding:10px}
+.field:focus-within{border-color:var(--accent,#6ea8fe);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent,#6ea8fe) 18%,transparent)}
+.field input{box-sizing:border-box;width:100%;background:transparent;color:var(--text,#e6e6e6);border:none;font-size:18px;font-family:ui-monospace,monospace;padding:2px 0;outline:none;min-height:32px}
+.field .unit{font-size:11px;color:var(--text-dim,#9aa3b2);margin-top:4px;line-height:1.35}
+.out{background:var(--bg-elev,#171a21);border:1px solid var(--border,#2a2f3a);border-radius:10px;padding:16px;margin:14px 0}
+.out .big{font-size:clamp(1.7rem,6.4vw,2.35rem);font-weight:800;font-family:ui-monospace,monospace;text-align:center;padding:4px 0 6px;overflow-wrap:anywhere}
+.out .sub{text-align:center;color:var(--text-dim,#9aa3b2);font-size:13px;margin:0 0 12px;line-height:1.45}
+.out .row{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:6px 0;border-bottom:1px solid var(--border,#2a2f3a);font-size:14px}
+.out .row:last-child{border-bottom:none}
+.out .row .k{color:var(--text-dim,#9aa3b2)}
+.out .row .v{font-family:ui-monospace,monospace;font-weight:700;color:var(--accent,#6ea8fe);text-align:right;overflow-wrap:anywhere}
+.verdict{text-align:center;font-size:13px;line-height:1.5;margin:12px 0 0;color:var(--text-dim,#9aa3b2)}
+.verdict strong{color:var(--text,#e6e6e6)}
+.actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:14px 0 4px}
+.actions button{font:inherit;font-weight:600;padding:10px 22px;border-radius:8px;border:1px solid var(--accent,#6ea8fe);background:var(--accent,#6ea8fe);color:#0b1017;cursor:pointer;min-height:44px}
+.actions button:hover{filter:brightness(1.08)}
+.actions button:focus-visible{outline:3px solid var(--accent,#6ea8fe);outline-offset:2px}
+.err{color:var(--bad,#f87171);font-size:13px;margin:6px 0;min-height:1.2em;line-height:1.45}
+.note{color:var(--text-dim,#9aa3b2);font-size:.85rem;margin:10px 0 0;line-height:1.55}
+@media (max-width:360px){.out .row{display:block}.out .row .v{display:block;text-align:left;margin-top:2px}}
+</style>
+</head>
+<body>
+<div id="site-header"></div>
+<main>
+<div class="tool-header">
+<h1>Halftone Screen Ruling Calculator</h1>
+<p>See how many device spots build each halftone cell at a given screen ruling, how many gray levels that cell can hold, and what resolution full 256-tone output needs.</p>
+</div>
+<div class="panel">
+<form id="halftone-form" novalidate>
+<div class="grid2">
+<div class="field"><label class="f" for="in-ruling">Screen ruling</label><input type="text" id="in-ruling" inputmode="numeric" autocomplete="off" value="150"><div class="unit">lines per inch (lpi)</div></div>
+<div class="field"><label class="f" for="in-device">Output device resolution</label><input type="text" id="in-device" inputmode="numeric" autocomplete="off" value="2400"><div class="unit">dots per inch (dpi)</div></div>
+</div>
+<div class="err" id="err" role="alert" aria-live="polite"></div>
+<div class="actions"><button type="submit">Work out the cell</button></div>
+</form>
+<div class="out" id="out" aria-live="polite" aria-atomic="true"><span style="color:var(--text-dim,#9aa3b2)">Enter a screen ruling and a device resolution to size the halftone cell.</span></div>
+<p class="note">A halftone cell is the square of device spots that builds one dot, so its side is the output resolution ÷ the screen ruling. Spots cannot be split, so the whole-spot side is rounded down, and a square cell of n spots per side holds n² + 1 tones from blank to solid. Eight-bit tonal output needs 256 tones, which is a 16 × 16 spot cell, so the finest ruling that still holds them is the device resolution ÷ 16 and the resolution those tones need is the ruling × 16. Photographic images are usually supplied at 1.5 to 2 times the ruling in pixels per inch. The page does not model the screening angle, supercell screening, dot gain, ink limits or how much of a 45° screen a rectangular spot grid can hold.</p>
+</div>
+</main>
+<script src="/assets/app.js"></script>
+<script>
+/* halftone-screen-core:start */
+var HalftoneScreenCore = (function(){
+  "use strict";
+  var FIELDS = [
+    ["ruling", "Screen ruling", "whole", 20, 400],
+    ["device", "Device resolution", "whole", 300, 9600]
+  ];
+  var FULL_TONES = 256;
+  var CELL_SIDE = 16;
+
+  function fail(message){
+    throw new Error(message);
+  }
+
+  function whole(value, label, minimum, maximum){
+    var raw = String(value == null ? "" : value).trim();
+    if (!raw) fail(label + " is required.");
+    var message = label + " must be a whole number from " + minimum + " to " + maximum + ".";
+    if (!/^\d+$/.test(raw)) fail(message);
+    var parsed = Number(raw);
+    if (!isFinite(parsed) || parsed < minimum || parsed > maximum) fail(message);
+    return parsed;
+  }
+
+  function round(value, places){
+    var factor = Math.pow(10, places);
+    return Math.round(value * factor) / factor;
+  }
+
+  function calculate(input){
+    var options = input || {};
+    var values = {};
+    for (var i = 0; i < FIELDS.length; i++){
+      var field = FIELDS[i];
+      values[field[0]] = whole(options[field[0]], field[1], field[3], field[4]);
+    }
+    if (values.device < values.ruling){
+      fail("The device resolution must be at least the screen ruling; a halftone cell needs at least one device spot.");
+    }
+
+    var spotsPerSide = values.device / values.ruling;
+    var cellSide = Math.floor(spotsPerSide);
+    var spots = cellSide * cellSide;
+    var tones = spots + 1;
+    var shortfall = Math.max(0, FULL_TONES - tones);
+    var maxRuling = Math.floor(values.device / CELL_SIDE);
+    var requiredDevice = values.ruling * CELL_SIDE;
+    var verdict = tones >= FULL_TONES ? "full" : tones >= 128 ? "near" : tones >= 64 ? "stepped" : "coarse";
+
+    return {
+      ruling: values.ruling,
+      device: values.device,
+      spotsPerSide: round(spotsPerSide, 4),
+      cellSide: cellSide,
+      spots: spots,
+      tones: tones,
+      toneShortfall: shortfall,
+      maxRuling: maxRuling,
+      requiredDevice: requiredDevice,
+      imagePpiMin: round(values.ruling * 1.5, 2),
+      imagePpiMax: values.ruling * 2,
+      rulingPerCm: round(values.ruling / 2.54, 2),
+      verdict: verdict
+    };
+  }
+
+  return {
+    FIELDS: FIELDS,
+    calculate: calculate
+  };
+})();
+/* halftone-screen-core:end */
+(function(){
+"use strict";
+
+var els = {
+  ruling: document.getElementById("in-ruling"),
+  device: document.getElementById("in-device"),
+  err: document.getElementById("err"),
+  out: document.getElementById("out")
+};
+
+function count(value){
+  return Number(value).toLocaleString("en-US");
+}
+function clear(node){
+  while (node.firstChild) node.removeChild(node.firstChild);
+}
+function addRow(parent, label, value){
+  var row = document.createElement("div");
+  row.className = "row";
+  var key = document.createElement("span");
+  key.className = "k";
+  key.textContent = label;
+  var val = document.createElement("span");
+  val.className = "v";
+  val.textContent = value;
+  row.appendChild(key);
+  row.appendChild(val);
+  parent.appendChild(row);
+}
+function placeholder(node, message){
+  var span = document.createElement("span");
+  span.style.color = "var(--text-dim,#9aa3b2)";
+  span.textContent = message;
+  node.appendChild(span);
+}
+function verdictText(result){
+  if (result.verdict === "full") return "A 16 × 16 spot cell is enough for the full 8-bit ramp, so smooth gradients will not step because of the cell alone.";
+  if (result.verdict === "near") return "Nearly 8-bit: soft gradients and vignettes may show slight stepping; a finer screen has fewer tones.";
+  if (result.verdict === "stepped") return "Visible stepping in smooth gradients; a lower ruling or a higher device resolution would recover tones.";
+  return "Very few tones: expect coarse banding wherever tone changes gradually.";
+}
+function render(result){
+  clear(els.out);
+  var big = document.createElement("div");
+  big.className = "big";
+  big.textContent = count(result.tones) + " tones";
+  var sub = document.createElement("div");
+  sub.className = "sub";
+  sub.textContent = result.cellSide + " × " + result.cellSide + " spot cell · " +
+    result.ruling + " lpi on a " + count(result.device) + " dpi device";
+  els.out.appendChild(big);
+  els.out.appendChild(sub);
+
+  addRow(els.out, "Spots per cell side", result.spotsPerSide.toFixed(2));
+  addRow(els.out, "Whole-spot cell", result.cellSide + " × " + result.cellSide + " = " + count(result.spots) + " spots");
+  addRow(els.out, "Gray levels in that cell", count(result.tones));
+  addRow(els.out, "Tones short of 256", result.toneShortfall ? count(result.toneShortfall) : "none");
+  addRow(els.out, "Finest ruling at 256 tones", count(result.maxRuling) + " lpi");
+  addRow(els.out, "Resolution for 256 tones", count(result.requiredDevice) + " dpi");
+  addRow(els.out, "Image resolution", count(result.imagePpiMin) + "–" + count(result.imagePpiMax) + " ppi");
+  addRow(els.out, "Ruling in metric units", result.rulingPerCm.toFixed(2) + " lines/cm");
+
+  var verdict = document.createElement("p");
+  verdict.className = "verdict";
+  var strong = document.createElement("strong");
+  strong.textContent = result.verdict === "full" ? "Full 8-bit tone" : result.verdict === "near" ? "Just short of 8-bit" : result.verdict === "stepped" ? "Stepped tone" : "Coarse tone";
+  verdict.appendChild(strong);
+  verdict.appendChild(document.createTextNode(" — " + verdictText(result)));
+  els.out.appendChild(verdict);
+}
+
+function run(){
+  var result;
+  try {
+    result = HalftoneScreenCore.calculate({
+      ruling: els.ruling.value,
+      device: els.device.value
+    });
+  } catch (error){
+    els.err.textContent = error.message;
+    clear(els.out);
+    placeholder(els.out, "Check the highlighted field.");
+    return;
+  }
+
+  els.err.textContent = "";
+  render(result);
+}
+
+var inputs = [els.ruling, els.device];
+inputs.forEach(function(input){
+  input.addEventListener("input", run);
+});
+document.getElementById("halftone-form").addEventListener("submit", function(event){
+  event.preventDefault();
+  run();
+});
+
+run();
+})();
+</script>
+</body>
+</html>
