@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<script src="/assets/theme-init.js"></script>
+<title>360 Video Resolution Planner — Virtual Tools</title>
+<meta name="description" content="Compare an equirectangular 360 video with a VR headset view: source pixels per degree, pixels across the field of view, and the resolution a 1:1 match needs.">
+<link rel="stylesheet" href="/assets/style.css">
+<style>
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:12px;margin:10px 0}
+label.f{font-size:13px;opacity:.85;display:block;margin-bottom:4px}
+.field{background:var(--bg,#14181f);border:1px solid var(--border,#2a2f3a);border-radius:8px;padding:10px}
+.field:focus-within{border-color:var(--accent,#6ea8fe);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent,#6ea8fe) 18%,transparent)}
+.field input{box-sizing:border-box;width:100%;background:transparent;color:var(--text,#e6e6e6);border:none;font-size:18px;font-family:ui-monospace,monospace;padding:2px 0;outline:none;min-height:32px}
+.field .unit{font-size:11px;color:var(--text-dim,#9aa3b2);margin-top:4px;line-height:1.35}
+.out{background:var(--bg-elev,#171a21);border:1px solid var(--border,#2a2f3a);border-radius:10px;padding:16px;margin:14px 0}
+.out .big{font-size:clamp(1.7rem,6.4vw,2.35rem);font-weight:800;font-family:ui-monospace,monospace;text-align:center;padding:4px 0 6px;overflow-wrap:anywhere}
+.out .sub{text-align:center;color:var(--text-dim,#9aa3b2);font-size:13px;margin:0 0 12px;line-height:1.45}
+.out .row{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:6px 0;border-bottom:1px solid var(--border,#2a2f3a);font-size:14px}
+.out .row:last-child{border-bottom:none}
+.out .row .k{color:var(--text-dim,#9aa3b2)}
+.out .row .v{font-family:ui-monospace,monospace;font-weight:700;color:var(--accent,#6ea8fe);text-align:right;overflow-wrap:anywhere}
+.verdict{text-align:center;font-size:13px;line-height:1.5;margin:12px 0 0;color:var(--text-dim,#9aa3b2)}
+.verdict strong{color:var(--text,#e6e6e6)}
+.actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:14px 0 4px}
+.actions button{font:inherit;font-weight:600;padding:10px 22px;border-radius:8px;border:1px solid var(--accent,#6ea8fe);background:var(--accent,#6ea8fe);color:#0b1017;cursor:pointer;min-height:44px}
+.actions button:hover{filter:brightness(1.08)}
+.actions button:focus-visible{outline:3px solid var(--accent,#6ea8fe);outline-offset:2px}
+.err{color:var(--bad,#f87171);font-size:13px;margin:6px 0;min-height:1.2em;line-height:1.45}
+.note{color:var(--text-dim,#9aa3b2);font-size:.85rem;margin:10px 0 0;line-height:1.55}
+@media (max-width:360px){.out .row{display:block}.out .row .v{display:block;text-align:left;margin-top:2px}}
+</style>
+</head>
+<body>
+<div id="site-header"></div>
+<main>
+<div class="tool-header">
+<h1>360 Video Resolution Planner</h1>
+<p>See how much detail an equirectangular 360 video carries in a VR headset view, and what source size a 1:1 match would need.</p>
+</div>
+<div class="panel">
+<form id="ppd-form" novalidate>
+<div class="grid2">
+<div class="field"><label class="f" for="in-width">Equirect width</label><input type="text" id="in-width" inputmode="numeric" autocomplete="off" value="5760"><div class="unit">pixels across 360°</div></div>
+<div class="field"><label class="f" for="in-height">Equirect height</label><input type="text" id="in-height" inputmode="numeric" autocomplete="off" value="2880"><div class="unit">pixels across 180°</div></div>
+<div class="field"><label class="f" for="in-view">Headset view width</label><input type="text" id="in-view" inputmode="numeric" autocomplete="off" value="1832"><div class="unit">pixels per eye</div></div>
+<div class="field"><label class="f" for="in-fov">Horizontal field of view</label><input type="text" id="in-fov" inputmode="decimal" autocomplete="off" value="110"><div class="unit">degrees, 30 to 180</div></div>
+</div>
+<div class="err" id="err" role="alert" aria-live="polite"></div>
+<div class="actions"><button type="submit">Compare resolution</button></div>
+</form>
+<div class="out" id="out" aria-live="polite" aria-atomic="true"><span style="color:var(--text-dim,#9aa3b2)">Enter the source frame and headset view to compare them.</span></div>
+<p class="note">An equirectangular frame maps longitude to the image width and latitude to its height, so the horizontal density is width ÷ 360 and the vertical density is height ÷ 180 pixels per degree. The lower of the two is the detail limit: it is the density at the equator, where a degree of longitude is a full degree of arc. The headset density assumes the display's full width is spread across the stated horizontal field of view. Across the view is the width × field ÷ 360, again at the equator. The 1:1 sizes are the source width and height whose density equals the headset's, and the shortfall is how far the current frame is below them; a source within 95% to 105% of the headset density is reported as matched. A real headset renders through a lens and may not use every panel pixel evenly; this page compares sampling densities, not sharpness, distortion or stereo comfort.</p>
+</div>
+</main>
+<script src="/assets/app.js"></script>
+<script>
+/* equirect-resolution-core:start */
+var EquirectResolutionCore = (function(){
+  "use strict";
+  var FIELDS = [
+    ["width", "Equirect width", "whole", 512, 32768],
+    ["height", "Equirect height", "whole", 256, 16384],
+    ["viewWidth", "Headset view width", "whole", 256, 8192],
+    ["hfov", "Horizontal field of view", "number", 30, 180]
+  ];
+
+  function fail(message){
+    throw new Error(message);
+  }
+
+  function whole(value, label, minimum, maximum){
+    var raw = String(value == null ? "" : value).trim();
+    if (!raw) fail(label + " is required.");
+    var message = label + " must be a whole number from " + minimum + " to " + maximum + ".";
+    if (!/^\d+$/.test(raw)) fail(message);
+    var parsed = Number(raw);
+    if (!isFinite(parsed) || parsed < minimum || parsed > maximum) fail(message);
+    return parsed;
+  }
+
+  function decimal(value, label, minimum, maximum){
+    var raw = String(value == null ? "" : value).trim();
+    if (!raw) fail(label + " is required.");
+    var message = label + " must be a number from " + minimum + " to " + maximum + ".";
+    if (!/^\d+(?:\.\d+)?$/.test(raw)) fail(message);
+    var parsed = Number(raw);
+    if (!isFinite(parsed) || parsed < minimum || parsed > maximum) fail(message);
+    return parsed;
+  }
+
+  function round(value, places){
+    var factor = Math.pow(10, places);
+    return Math.round(value * factor) / factor;
+  }
+
+  function calculate(input){
+    var options = input || {};
+    var values = {};
+    for (var i = 0; i < FIELDS.length; i++){
+      var field = FIELDS[i];
+      values[field[0]] = field[2] === "whole"
+        ? whole(options[field[0]], field[1], field[3], field[4])
+        : decimal(options[field[0]], field[1], field[3], field[4]);
+    }
+
+    var horizontalPpd = values.width / 360;
+    var verticalPpd = values.height / 180;
+    var sourcePpd = Math.min(horizontalPpd, verticalPpd);
+    var headsetPpd = values.viewWidth / values.hfov;
+    var viewPixels = values.width * values.hfov / 360;
+    var requiredWidth = Math.ceil(headsetPpd * 360);
+    var requiredHeight = Math.ceil(headsetPpd * 180);
+    var shortfallWidth = Math.max(0, requiredWidth - values.width);
+    var shortfallHeight = Math.max(0, requiredHeight - values.height);
+    var ratio = sourcePpd / headsetPpd;
+    var verdict = ratio >= 1.05 ? "above" : ratio >= 0.95 ? "match" : "below";
+
+    return {
+      width: values.width,
+      height: values.height,
+      viewWidth: values.viewWidth,
+      hfov: values.hfov,
+      horizontalPpd: round(horizontalPpd, 4),
+      verticalPpd: round(verticalPpd, 4),
+      sourcePpd: round(sourcePpd, 4),
+      headsetPpd: round(headsetPpd, 4),
+      viewPixels: round(viewPixels, 4),
+      requiredWidth: requiredWidth,
+      requiredHeight: requiredHeight,
+      shortfallWidth: shortfallWidth,
+      shortfallHeight: shortfallHeight,
+      ratio: round(ratio, 4),
+      arcminutesPerPixel: round(21600 / values.width, 4),
+      megapixels: round(values.width * values.height / 1000000, 4),
+      verdict: verdict
+    };
+  }
+
+  return {
+    FIELDS: FIELDS,
+    calculate: calculate
+  };
+})();
+/* equirect-resolution-core:end */
+(function(){
+"use strict";
+
+var els = {
+  width: document.getElementById("in-width"),
+  height: document.getElementById("in-height"),
+  viewWidth: document.getElementById("in-view"),
+  hfov: document.getElementById("in-fov"),
+  err: document.getElementById("err"),
+  out: document.getElementById("out")
+};
+
+function count(value){
+  return Number(value).toLocaleString("en-US");
+}
+function clear(node){
+  while (node.firstChild) node.removeChild(node.firstChild);
+}
+function addRow(parent, label, value){
+  var row = document.createElement("div");
+  row.className = "row";
+  var key = document.createElement("span");
+  key.className = "k";
+  key.textContent = label;
+  var val = document.createElement("span");
+  val.className = "v";
+  val.textContent = value;
+  row.appendChild(key);
+  row.appendChild(val);
+  parent.appendChild(row);
+}
+function placeholder(node, message){
+  var span = document.createElement("span");
+  span.style.color = "var(--text-dim,#9aa3b2)";
+  span.textContent = message;
+  node.appendChild(span);
+}
+function verdictText(result){
+  var percent = Math.round(result.ratio * 100);
+  if (result.verdict === "above") return "The source carries " + percent + "% of the headset's pixel density and has detail to spare.";
+  if (result.verdict === "match") return "The source closely matches the headset at " + percent + "% of its pixel density.";
+  return "The source carries " + percent + "% of the headset's pixel density, so it will read as softer.";
+}
+function render(result){
+  clear(els.out);
+  var big = document.createElement("div");
+  big.className = "big";
+  big.textContent = result.sourcePpd.toFixed(2) + " px/°";
+  var sub = document.createElement("div");
+  sub.className = "sub";
+  sub.textContent = count(result.width) + " × " + count(result.height) + " equirect · " +
+    Math.round(result.ratio * 100) + "% of the headset's " + result.headsetPpd.toFixed(2) + " px/°";
+  els.out.appendChild(big);
+  els.out.appendChild(sub);
+
+  addRow(els.out, "Horizontal density", result.horizontalPpd.toFixed(2) + " px/°");
+  addRow(els.out, "Vertical density", result.verticalPpd.toFixed(2) + " px/°");
+  addRow(els.out, "Detail limit", result.sourcePpd.toFixed(2) + " px/°");
+  addRow(els.out, "Across a " + result.hfov + "° view", count(Math.round(result.viewPixels)) + " px");
+  addRow(els.out, "Headset density", result.headsetPpd.toFixed(2) + " px/°");
+  addRow(els.out, "Width for a 1:1 match", count(result.requiredWidth) + " px");
+  addRow(els.out, "Height for a 1:1 match", count(result.requiredHeight) + " px");
+  addRow(els.out, "Shortfall", result.shortfallWidth || result.shortfallHeight
+    ? count(result.shortfallWidth) + " × " + count(result.shortfallHeight) + " px"
+    : "none");
+  addRow(els.out, "One source pixel", result.arcminutesPerPixel.toFixed(2) + "′ of arc");
+  addRow(els.out, "Source frame", result.megapixels.toFixed(2) + " MP");
+
+  var verdict = document.createElement("p");
+  verdict.className = "verdict";
+  var strong = document.createElement("strong");
+  strong.textContent = result.verdict === "above" ? "Above the headset" : result.verdict === "match" ? "Matched" : "Below the headset";
+  verdict.appendChild(strong);
+  verdict.appendChild(document.createTextNode(" — " + verdictText(result)));
+  els.out.appendChild(verdict);
+}
+
+function run(){
+  var result;
+  try {
+    result = EquirectResolutionCore.calculate({
+      width: els.width.value,
+      height: els.height.value,
+      viewWidth: els.viewWidth.value,
+      hfov: els.hfov.value
+    });
+  } catch (error){
+    els.err.textContent = error.message;
+    clear(els.out);
+    placeholder(els.out, "Check the highlighted field.");
+    return;
+  }
+
+  els.err.textContent = "";
+  render(result);
+}
+
+var inputs = [els.width, els.height, els.viewWidth, els.hfov];
+inputs.forEach(function(input){
+  input.addEventListener("input", run);
+});
+document.getElementById("ppd-form").addEventListener("submit", function(event){
+  event.preventDefault();
+  run();
+});
+
+run();
+})();
+</script>
+</body>
+</html>
