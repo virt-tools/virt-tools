@@ -745,6 +745,7 @@ node tests/codeowners_ownership_resolver.test.cjs
 node tests/dmarc_aggregate_report_analyzer.test.cjs
 node tests/cheese_press_pressure_calculator.test.cjs
 node tests/lora_time_on_air_calculator.test.cjs
+node tests/darcy_permeability_converter.test.cjs
 
 python3 -m unittest discover -s tests -p 'test_*.py'
 
