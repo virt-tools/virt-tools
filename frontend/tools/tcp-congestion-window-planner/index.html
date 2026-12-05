@@ -1,0 +1,470 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<script src="/assets/theme-init.js"></script>
+<title>TCP Congestion Window Planner — Virtual Tools</title>
+<meta name="description" content="Plan how a TCP congestion window grows: set the MSS, initial window, slow-start threshold and round-trip time, then see cwnd doubling through slow start, one-segment additive increase, and the halving a loss causes. Runs locally.">
+<link rel="stylesheet" href="/assets/style.css">
+<style>
+[hidden]{display:none!important}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:12px;margin:4px 0 6px}
+.field label{display:block;font-size:13px;font-weight:650;margin:0 0 5px;color:var(--text-dim,#9aa3b2);overflow-wrap:anywhere}
+.field input,.field select{box-sizing:border-box;width:100%;min-height:44px;padding:9px 11px;border-radius:8px;border:1px solid var(--border,#2a2f3a);background:var(--bg,#14181f);color:var(--text,#e6e6e6);font:inherit;font-variant-numeric:tabular-nums}
+.field input:focus,.field select:focus{outline:3px solid var(--accent,#6ea8fe);outline-offset:2px}
+.actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:14px 0 4px}
+.actions button{font:inherit;font-weight:650;padding:10px 22px;border-radius:8px;border:1px solid var(--accent,#6ea8fe);background:var(--accent,#6ea8fe);color:#0b1017;cursor:pointer;min-height:44px}
+.actions button.secondary{background:transparent;color:var(--accent,#6ea8fe)}
+.actions button:hover{filter:brightness(1.08)}
+.actions button:focus{outline:3px solid var(--accent,#6ea8fe);outline-offset:2px}
+.err{color:var(--bad,#f87171);font-size:14px;margin:10px 0 0;min-height:1.3em}
+.empty{color:var(--text-dim,#9aa3b2);margin:16px 0}
+.verdict{display:inline-block;padding:5px 13px;border-radius:999px;font-size:13px;font-weight:750;letter-spacing:.02em;border:1px solid var(--border,#2a2f3a)}
+.verdict[data-state="reached"]{border-color:#2f9e64;background:rgba(47,158,100,.14);color:#5fd394}
+.verdict[data-state="loss-first"]{border-color:#c0562b;background:rgba(192,86,43,.16);color:#f0916a}
+.verdict[data-state="above"]{border-color:#c79a2b;background:rgba(199,154,43,.14);color:#e3bd63}
+.verdict[data-state="short"]{border-color:#6d727e;background:rgba(109,114,126,.16);color:#c3c8d2}
+.big{font-size:clamp(2rem,7vw,2.8rem);font-weight:800;font-variant-numeric:tabular-nums;text-align:center;padding:10px 0 0;overflow-wrap:anywhere}
+.big small{display:block;font-size:.34em;font-weight:650;color:var(--text-dim,#9aa3b2);margin-top:2px}
+.summary{text-align:center;color:var(--text-dim,#9aa3b2);font-size:13.5px;margin:6px 0 16px;line-height:1.5}
+.kv{width:100%;display:table;border-collapse:collapse;margin:0 0 16px}
+.kv th,.kv td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--border,#2a2f3a);font-size:13.5px;vertical-align:top;overflow-wrap:anywhere}
+.kv th{font-weight:600;color:var(--text-dim,#9aa3b2);width:56%}
+.kv td{font-family:ui-monospace,monospace;font-variant-numeric:tabular-nums}
+.table-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch;margin:0 0 14px}
+.traj{width:100%;display:table;border-collapse:collapse}
+.traj caption{text-align:left;font-size:12.5px;color:var(--text-dim,#9aa3b2);padding:0 0 6px}
+.traj th,.traj td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--border,#2a2f3a);font-size:13px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.traj thead th{font-weight:600;color:var(--text-dim,#9aa3b2);font-size:12.5px}
+.traj td:first-child{font-family:ui-monospace,monospace}
+.traj tr.is-loss td{border-bottom-color:#c0562b}
+.tag{display:inline-block;margin-left:6px;padding:1px 6px;border-radius:999px;font-size:11px;font-weight:700;background:rgba(192,86,43,.18);color:#f0916a;border:1px solid #c0562b}
+.warnings{list-style:none;padding:0;margin:0 0 14px}
+.warnings li{font-size:13.5px;line-height:1.55;padding:10px 12px;border-left:3px solid #c79a2b;background:var(--bg-elev,#171a21);border-radius:0 8px 8px 0;margin:0 0 8px}
+.advice{font-size:13.5px;line-height:1.6;margin:0;padding:12px 14px;border-left:3px solid var(--accent,#6ea8fe);background:var(--bg-elev,#171a21);border-radius:0 8px 8px 0}
+.note{font-size:13px;color:var(--text-dim,#9aa3b2);line-height:1.55;margin:14px 0 0}
+.note code{background:var(--bg-elev-2,#1e222b);padding:1px 5px;border-radius:4px}
+@media(max-width:480px){.grid{grid-template-columns:1fr;gap:10px}.actions button{flex:1 1 140px}.kv,.kv tbody,.kv tr{display:block}.kv th{width:100%;display:block;border-bottom:0;padding-bottom:0}.kv td{display:block;padding-top:2px}.traj th,.traj td{padding:6px 3px;font-size:11.5px}.traj th{white-space:normal}}
+</style>
+</head>
+<body>
+<div id="site-header"></div>
+<main>
+<div class="tool-header">
+<h1>TCP Congestion Window Planner</h1>
+<p>Turn the segment size, initial window, slow-start threshold and round-trip time into the congestion window a TCP sender follows round by round — doubling through slow start, adding one segment per trip in congestion avoidance, and halving when a loss arrives.</p>
+</div>
+<div class="panel">
+<form id="plan-form" novalidate>
+<div class="grid">
+<div class="field"><label for="mss">Maximum segment size (bytes)</label><input id="mss" type="number" inputmode="numeric" min="536" max="9000" step="1" value="1460"></div>
+<div class="field"><label for="iw">Initial window (segments)</label><input id="iw" type="number" inputmode="numeric" min="1" max="100" step="1" value="10"></div>
+<div class="field"><label for="ssthresh">Slow-start threshold (segments)</label><input id="ssthresh" type="number" inputmode="numeric" min="2" max="100000" step="1" value="40"></div>
+<div class="field"><label for="rtt">Round-trip time (ms)</label><input id="rtt" type="number" inputmode="numeric" min="1" max="10000" step="1" value="40"></div>
+<div class="field"><label for="rounds">Round trips to simulate</label><input id="rounds" type="number" inputmode="numeric" min="1" max="60" step="1" value="12"></div>
+<div class="field"><label for="loss-round">Loss round (0 = none)</label><input id="loss-round" type="number" inputmode="numeric" min="0" max="60" step="1" value="0"></div>
+<div class="field"><label for="loss-type">Loss response</label><select id="loss-type"><option value="fast" selected>Fast recovery</option><option value="timeout">Timeout (RTO)</option></select></div>
+</div>
+<div class="actions">
+<button type="submit" id="plan">Plan the window</button>
+<button type="button" class="secondary" id="reset">Reset</button>
+</div>
+</form>
+<p class="err" id="error" role="alert" aria-live="polite"></p>
+<p class="empty" id="empty">Choose Plan the window to see how cwnd climbs from the initial window to the threshold and what a loss does to it.</p>
+<section id="result" hidden>
+<div style="text-align:center"><span class="verdict" id="verdict" data-state="reached">Reaches the threshold</span></div>
+<div class="big" id="headline">0<small>segments at the peak window</small></div>
+<p class="summary" id="summary" role="status" aria-live="polite"></p>
+<table class="kv">
+<tbody id="rows"></tbody>
+</table>
+<div class="table-wrap">
+<table class="traj" id="trajectory">
+<caption>Congestion window at the start of each simulated round trip</caption>
+<thead><tr><th scope="col">Round</th><th scope="col">Phase</th><th scope="col">cwnd (seg)</th><th scope="col">Data (KB)</th></tr></thead>
+<tbody id="traj-rows"></tbody>
+</table>
+</div>
+<ul class="warnings" id="warnings"></ul>
+<p class="advice" id="advice"></p>
+</section>
+<p class="note">Slow start doubles <code>cwnd</code> each round trip until it reaches <code>ssthresh</code>; congestion avoidance then adds one full-sized segment per round trip. A loss sets <code>ssthresh</code> to <code>max(flight/2, 2 × MSS)</code> and drops <code>cwnd</code> to that threshold under fast recovery, or to one segment under a retransmission timeout, as RFC 5681 specifies. Windows and the threshold are kept in whole segments, one ACK per segment is assumed, so delayed ACKs and ACK splitting are not modelled, the receiver window is treated as unlimited, and retransmitted bytes are not counted in the data total. The 536-byte low end is the default MSS RFC 879 derives from a 576-byte IPv4 datagram; 1,460 bytes is the usual Ethernet MSS. Planning arithmetic only; nothing is read, stored or sent.</p>
+</div>
+</main>
+<script src="/assets/app.js"></script>
+<script>
+/* tcp-cwnd-core:start */
+var TCPCwndCore = (function(){
+  "use strict";
+  var DEFAULTS = {
+    mss: 1460,
+    initialCwnd: 10,
+    ssthresh: 40,
+    rttMs: 40,
+    rounds: 12,
+    lossRound: 0,
+    lossType: "fast"
+  };
+  var LABELS = {
+    reached: "Reaches the threshold",
+    "loss-first": "Loss before the threshold",
+    above: "Starts in congestion avoidance",
+    short: "Short of the threshold"
+  };
+
+  function fail(message){ throw new Error(message); }
+  function group(value){
+    return String(value).replace(/\B(?=(?:\d{3})+(?!\d))/g, ",");
+  }
+  function pick(value, fallback){
+    if (value === undefined || value === null) return fallback;
+    return value;
+  }
+  function whole(value, label, min, max, unit, missing){
+    var bound = " between " + group(min) + " and " + group(max) + (unit ? " " + unit : "") + ".";
+    var message = label + " must be a whole number" + bound;
+    if (typeof value === "number"){
+      if (!Number.isInteger(value) || value < min || value > max) fail(message);
+      return value;
+    }
+    var text = String(value).trim();
+    if (text === "") fail(missing);
+    if (!/^\d{1,9}$/.test(text)) fail(message);
+    var number = Number(text);
+    if (number < min || number > max) fail(message);
+    return number;
+  }
+
+  function plan(input){
+    var data = input || {};
+    var mss = whole(pick(data.mss, DEFAULTS.mss), "MSS", 536, 9000, "bytes", "Enter the MSS.");
+    var initialCwnd = whole(pick(data.initialCwnd, DEFAULTS.initialCwnd), "Initial congestion window", 1, 100, "segments", "Enter the initial congestion window.");
+    var ssthresh = whole(pick(data.ssthresh, DEFAULTS.ssthresh), "Slow-start threshold", 2, 100000, "segments", "Enter the slow-start threshold.");
+    var rttMs = whole(pick(data.rttMs, DEFAULTS.rttMs), "Round-trip time", 1, 10000, "ms", "Enter the round-trip time.");
+    var rounds = whole(pick(data.rounds, DEFAULTS.rounds), "Rounds", 1, 60, "round trips", "Enter the number of round trips.");
+    var lossRound = whole(pick(data.lossRound, DEFAULTS.lossRound), "Loss round", 0, rounds, "", "Enter the loss round (0 for none).");
+    var lossType = pick(data.lossType, DEFAULTS.lossType);
+    if (lossType !== "fast" && lossType !== "timeout"){
+      fail("Loss response must be fast recovery or timeout.");
+    }
+
+    var threshold = ssthresh;
+    var cwnd = initialCwnd;
+    var rows = [];
+    var totalBytes = 0;
+    var peak = 0;
+    var reachedRounds = null;
+    var lossApplied = false;
+    var preLossCwnd = null;
+    var lossSsthresh = null;
+    var lossCwnd = null;
+    var slowRounds = 0;
+    var caRounds = 0;
+    var recoveryRounds = null;
+
+    for (var r = 1; r <= rounds; r += 1){
+      var phase = cwnd < threshold ? "slow-start" : "congestion-avoidance";
+      if (phase === "slow-start") slowRounds += 1;
+      else caRounds += 1;
+      if (reachedRounds === null && cwnd >= ssthresh && (lossRound === 0 || r <= lossRound)){
+        reachedRounds = r - 1;
+      }
+      if (cwnd > peak) peak = cwnd;
+      var dataBytes = cwnd * mss;
+      rows.push({
+        round: r,
+        phase: phase,
+        cwndSegments: cwnd,
+        dataBytes: dataBytes,
+        cumulativeBytes: totalBytes + dataBytes,
+        timeMs: (r - 1) * rttMs,
+        loss: false
+      });
+      totalBytes += dataBytes;
+
+      if (lossRound > 0 && r === lossRound){
+        preLossCwnd = cwnd;
+        lossSsthresh = Math.max(Math.floor(cwnd / 2), 2);
+        lossCwnd = lossType === "fast" ? lossSsthresh : 1;
+        threshold = lossSsthresh;
+        cwnd = lossCwnd;
+        lossApplied = true;
+        rows[rows.length - 1].loss = true;
+      } else if (cwnd < threshold){
+        cwnd = Math.min(cwnd * 2, threshold);
+      } else {
+        cwnd += 1;
+      }
+    }
+
+    if (lossApplied){
+      for (var i = 0; i < rows.length; i += 1){
+        if (rows[i].round > lossRound && rows[i].cwndSegments >= preLossCwnd){
+          recoveryRounds = rows[i].round - lossRound;
+          break;
+        }
+      }
+    }
+
+    var verdict;
+    if (lossApplied && reachedRounds === null) verdict = "loss-first";
+    else if (reachedRounds === 0) verdict = "above";
+    else if (reachedRounds !== null) verdict = "reached";
+    else verdict = "short";
+
+    var endsAboveThreshold = initialCwnd >= ssthresh;
+    var elapsedMs = rounds * rttMs;
+    var averageMbps = (totalBytes * 8) / (elapsedMs / 1000) / 1000000;
+    var warnings = [];
+
+    if (lossApplied){
+      if (lossType === "fast"){
+        warnings.push("Fast recovery halves the window to " + group(lossCwnd) + " segments and resumes in congestion avoidance, where each round trip adds one segment; regaining the old window takes " + (preLossCwnd - lossCwnd) + " additive steps.");
+      } else {
+        warnings.push("A retransmission timeout drops cwnd to 1 segment (the RFC 5681 loss window); slow start then doubles it each round trip until it reaches the new threshold of " + group(lossSsthresh) + " segments.");
+      }
+      if (recoveryRounds === null){
+        warnings.push("The simulated round trips end before cwnd regains its pre-loss size of " + group(preLossCwnd) + " segments, so the recovery time is not shown; add round trips to follow it.");
+      }
+      if (lossRound === rounds){
+        warnings.push("The loss lands in the last simulated round, so the window it produces is reported but no later round sends with it.");
+      }
+    }
+    if (endsAboveThreshold){
+      warnings.push("The initial window is at or above the slow-start threshold, so the model never doubles cwnd; growth is one segment per round trip from the first round.");
+    }
+    if (!lossApplied && reachedRounds === null){
+      warnings.push("The simulation ends before cwnd reaches the slow-start threshold; raise the round-trip count to see the transition to congestion avoidance.");
+    }
+    if (mss >= 9000){
+      warnings.push("A 9,000-byte MSS assumes jumbo frames on every hop; a path limited to 1,500 bytes lowers the MSS through path MTU discovery.");
+    }
+    if (cwnd > 1000){
+      warnings.push("The model lets cwnd grow past 1,000 segments; a real connection is usually capped first by the receiver window or by buffer limits.");
+    }
+
+    return {
+      mss: mss,
+      initialCwnd: initialCwnd,
+      ssthresh: ssthresh,
+      rttMs: rttMs,
+      rounds: rounds,
+      lossRound: lossRound,
+      lossType: lossType,
+      peakCwnd: peak,
+      endCwnd: cwnd,
+      totalBytes: totalBytes,
+      elapsedMs: elapsedMs,
+      averageMbps: averageMbps,
+      reachedRounds: reachedRounds,
+      msToSsthresh: reachedRounds === null ? null : reachedRounds * rttMs,
+      lossApplied: lossApplied,
+      preLossCwnd: preLossCwnd,
+      lossSsthresh: lossSsthresh,
+      lossCwnd: lossCwnd,
+      recoveryRounds: recoveryRounds,
+      recoveryMs: recoveryRounds === null ? null : recoveryRounds * rttMs,
+      slowStartRounds: slowRounds,
+      congestionAvoidanceRounds: caRounds,
+      verdict: verdict,
+      statusLabel: LABELS[verdict],
+      warnings: warnings,
+      rows: rows
+    };
+  }
+
+  return {
+    DEFAULTS: DEFAULTS,
+    LABELS: LABELS,
+    plan: plan
+  };
+}());
+/* tcp-cwnd-core:end */
+(function(){
+  "use strict";
+  var form = document.getElementById("plan-form");
+  var error = document.getElementById("error");
+  var empty = document.getElementById("empty");
+  var result = document.getElementById("result");
+  var rows = document.getElementById("rows");
+  var trajRows = document.getElementById("traj-rows");
+  var verdict = document.getElementById("verdict");
+  var headline = document.getElementById("headline");
+  var summary = document.getElementById("summary");
+  var warnings = document.getElementById("warnings");
+  var advice = document.getElementById("advice");
+  var fields = ["mss", "iw", "ssthresh", "rtt", "rounds", "loss-round", "loss-type"];
+
+  var numberFormat = new Intl.NumberFormat("en-US");
+  var rateFormat = new Intl.NumberFormat("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+  function number(value){ return numberFormat.format(value); }
+  function size(bytes){
+    if (bytes >= 1000000000) return (bytes / 1000000000).toFixed(2) + " GB";
+    if (bytes >= 1000000) return (bytes / 1000000).toFixed(1) + " MB";
+    if (bytes >= 1000) return (bytes / 1000).toFixed(1) + " KB";
+    return number(bytes) + " B";
+  }
+  function field(id){ return document.getElementById(id); }
+  function read(){
+    return {
+      mss: field("mss").value,
+      initialCwnd: field("iw").value,
+      ssthresh: field("ssthresh").value,
+      rttMs: field("rtt").value,
+      rounds: field("rounds").value,
+      lossRound: field("loss-round").value,
+      lossType: field("loss-type").value
+    };
+  }
+  function row(label, value){
+    var tr = document.createElement("tr");
+    var th = document.createElement("th");
+    th.scope = "row";
+    th.textContent = label;
+    var td = document.createElement("td");
+    td.textContent = value;
+    tr.appendChild(th);
+    tr.appendChild(td);
+    rows.appendChild(tr);
+  }
+  function reachedText(plan){
+    if (plan.reachedRounds === null){
+      return plan.lossApplied ? "not reached before the loss" : "not reached in " + number(plan.rounds) + " round trips";
+    }
+    if (plan.reachedRounds === 0) return "already at the threshold at the start";
+    return number(plan.reachedRounds) + " (" + number(plan.msToSsthresh) + " ms)";
+  }
+  function lossText(plan){
+    if (!plan.lossApplied) return "none in the simulated round trips";
+    return "round " + number(plan.lossRound) + ": " + (plan.lossType === "fast" ? "fast recovery" : "timeout") +
+      " \u2192 ssthresh " + number(plan.lossSsthresh) + ", cwnd " + number(plan.lossCwnd) + " segments";
+  }
+  function recoveryText(plan){
+    if (!plan.lossApplied) return "\u2014";
+    if (plan.recoveryRounds === null) return "not within " + number(plan.rounds) + " round trips";
+    return number(plan.recoveryRounds) + " (" + number(plan.recoveryMs) + " ms)";
+  }
+  function adviceFor(plan){
+    var head = "cwnd starts at " + number(plan.initialCwnd) + " segments";
+    if (plan.verdict === "above"){
+      head += ", already at or above the slow-start threshold, so every round trip adds one segment";
+    } else if (plan.reachedRounds !== null){
+      head += ", doubles each round trip to the " + number(plan.ssthresh) + "-segment threshold in " + number(plan.reachedRounds) + " round trips (" + number(plan.msToSsthresh) + " ms), then adds one segment per round trip";
+    } else if (plan.lossApplied){
+      head += " and the loss at round " + number(plan.lossRound) + " arrives before the " + number(plan.ssthresh) + "-segment threshold, so slow start never completes";
+    } else {
+      head += " and the " + number(plan.rounds) + " simulated round trips end before the window reaches the " + number(plan.ssthresh) + "-segment threshold";
+    }
+    if (plan.lossApplied){
+      head += ". The loss sets ssthresh to " + number(plan.lossSsthresh) + " segments and cwnd to " + number(plan.lossCwnd) +
+        (plan.lossType === "fast" ? ", so the additive increase afterwards needs " + (plan.preLossCwnd - plan.lossCwnd) + " round trips to rebuild the window" : ", so slow start has to climb back to the threshold") + ".";
+    } else {
+      head += ". The peak window is " + number(plan.peakCwnd) + " segments, and " + number(plan.rounds) + " round trips carry " + size(plan.totalBytes) + ".";
+    }
+    return head;
+  }
+  function addTrajectoryRow(item){
+    var tr = document.createElement("tr");
+    if (item.loss) tr.className = "is-loss";
+    var round = document.createElement("td");
+    round.textContent = number(item.round);
+    if (item.loss){
+      var tag = document.createElement("span");
+      tag.className = "tag";
+      tag.textContent = "loss";
+      round.appendChild(tag);
+    }
+    var phase = document.createElement("td");
+    phase.textContent = item.phase === "slow-start" ? "slow start" : "avoidance";
+    var cwnd = document.createElement("td");
+    cwnd.textContent = number(item.cwndSegments);
+    var sent = document.createElement("td");
+    sent.textContent = (item.dataBytes / 1000).toFixed(1);
+    tr.appendChild(round);
+    tr.appendChild(phase);
+    tr.appendChild(cwnd);
+    tr.appendChild(sent);
+    trajRows.appendChild(tr);
+  }
+  function render(plan){
+    verdict.textContent = plan.statusLabel;
+    verdict.setAttribute("data-state", plan.verdict);
+    headline.textContent = number(plan.peakCwnd);
+    var caption = headline.querySelector("small");
+    if (!caption){
+      caption = document.createElement("small");
+      headline.appendChild(caption);
+    }
+    caption.textContent = "segments at the peak window (MSS " + number(plan.mss) + " B)";
+    summary.textContent = "IW " + number(plan.initialCwnd) + " \u00b7 ssthresh " + number(plan.ssthresh) +
+      " \u00b7 peak " + number(plan.peakCwnd) + " \u00b7 " + size(plan.totalBytes) + " in " + number(plan.rounds) + " round trips";
+    rows.textContent = "";
+    row("Maximum segment size", number(plan.mss) + " bytes");
+    row("Initial window (IW)", number(plan.initialCwnd) + " segments (" + size(plan.initialCwnd * plan.mss) + ")");
+    row("Slow-start threshold (ssthresh)", number(plan.ssthresh) + " segments (" + size(plan.ssthresh * plan.mss) + ")");
+    row("Round-trip time", number(plan.rttMs) + " ms");
+    row("Round trips simulated", number(plan.rounds) + " (" + number(plan.elapsedMs) + " ms)");
+    row("Window at the end of the run", number(plan.endCwnd) + " segments (" + size(plan.endCwnd * plan.mss) + ")");
+    row("Peak window", number(plan.peakCwnd) + " segments (" + size(plan.peakCwnd * plan.mss) + ")");
+    row("Round trips to reach ssthresh", reachedText(plan));
+    row("Loss event", lossText(plan));
+    row("Round trips to regain the pre-loss window", recoveryText(plan));
+    row("Data sent (no retransmissions)", number(plan.totalBytes / plan.mss) + " segments (" + size(plan.totalBytes) + ")");
+    row("Window-limited average rate", rateFormat.format(plan.averageMbps) + " Mbit/s");
+    warnings.textContent = "";
+    plan.warnings.forEach(function(text){
+      var item = document.createElement("li");
+      item.textContent = text;
+      warnings.appendChild(item);
+    });
+    trajRows.textContent = "";
+    plan.rows.forEach(addTrajectoryRow);
+    advice.textContent = adviceFor(plan);
+    empty.hidden = true;
+    result.hidden = false;
+  }
+  function run(){
+    try {
+      var plan = TCPCwndCore.plan(read());
+      error.textContent = "";
+      render(plan);
+    } catch (problem) {
+      error.textContent = problem.message;
+      result.hidden = true;
+      empty.hidden = false;
+      warnings.textContent = "";
+      trajRows.textContent = "";
+    }
+  }
+  form.addEventListener("submit", function(event){
+    event.preventDefault();
+    run();
+  });
+  document.getElementById("reset").addEventListener("click", function(){
+    var values = TCPCwndCore.DEFAULTS;
+    field("mss").value = values.mss;
+    field("iw").value = values.initialCwnd;
+    field("ssthresh").value = values.ssthresh;
+    field("rtt").value = values.rttMs;
+    field("rounds").value = values.rounds;
+    field("loss-round").value = values.lossRound;
+    field("loss-type").value = values.lossType;
+    error.textContent = "";
+    run();
+    field("mss").focus();
+  });
+  fields.forEach(function(id){
+    field(id).addEventListener("input", function(){
+      if (error.textContent) error.textContent = "";
+    });
+    field(id).addEventListener("change", function(){
+      if (error.textContent) error.textContent = "";
+    });
+  });
+}());
+</script>
+</body>
+</html>
