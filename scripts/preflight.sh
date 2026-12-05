@@ -752,6 +752,7 @@ node tests/saka_calendar_converter.test.cjs
 node tests/openpgp_armor.test.cjs
 node tests/chamfer_calculator.test.cjs
 node tests/box_template_calculator.test.cjs
+node tests/aerial_survey_flight_planner.test.cjs
 
 python3 -m unittest discover -s tests -p 'test_*.py'
 
