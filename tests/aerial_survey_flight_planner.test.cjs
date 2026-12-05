@@ -175,6 +175,8 @@ assert.ok(html.includes('role="alert" aria-live="polite"'), 'error region is ann
 assert.equal((html.match(/<script(?![^>]*src=)/g) || []).length, 1, 'one inline script');
 assert.ok(html.includes('data-unit'), 'length labels follow the unit select');
 assert.ok(html.includes('data-speed-unit'), 'speed label follows the unit select');
+assert.ok(html.includes('<option value="one" selected>'), 'the 1-inch preset matches the default sensor width');
+assert.ok(html.includes('function syncPreset()'), 'the preset follows the sensor width');
 assert.ok(!/https?:\/\//.test(html), 'no external request from the page');
 
 console.log('aerial survey flight planner: ok');
