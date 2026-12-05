@@ -730,6 +730,7 @@ node tests/pinewood_derby_weight_balance_planner.test.cjs
 node tests/vapor_liquid_separator_sizing_calculator.test.cjs
 node tests/slow_motion_shoot_planner.test.cjs
 node tests/terrain_line_of_sight_checker.test.cjs
+node tests/guitar_tab_writer.test.cjs
 
 python3 -m unittest discover -s tests -p 'test_*.py'
 
