@@ -1,0 +1,467 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <script src="/assets/theme-init.js"></script>
+  <title>Image Levels &amp; Auto-Contrast - Virtual Tools</title>
+  <link rel="stylesheet" href="/assets/style.css">
+  <style>
+    .layout { display:grid; grid-template-columns: 1fr 1fr; gap:24px; align-items:start; }
+    @media (max-width: 900px) { .layout { grid-template-columns: 1fr; } }
+    .drop { border:2px dashed var(--border,#2a2f3a); border-radius:12px; padding:20px; text-align:center; cursor:pointer; margin:10px 0; }
+    .drop:hover { border-color:var(--accent,#6ea8fe); }
+    .seg { display:flex; flex-wrap:wrap; gap:6px; }
+    .seg button { flex:1 1 52px; padding:6px 10px; font-size:.85rem; }
+    .seg button.active { background:var(--accent,#6ea8fe); color:#0b0d12; border-color:var(--accent,#6ea8fe); }
+    .pair { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+    .row { display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; }
+    .row button { min-height:44px; }
+    .seg button, .drop { min-height:44px; }
+    input[type="number"] { width:100%; min-height:44px; }
+    #previewWrap { text-align:center; }
+    #preview { max-width:100%; height:auto; max-height:380px; border:1px solid var(--border,#2a2f3a); border-radius:8px; }
+    #status { font-family:ui-monospace,monospace; font-size:12px; margin:12px 0 0; overflow-wrap:anywhere; }
+    #status.err { color:#e0a458; }
+    button:focus-visible, .drop:focus-visible { outline:2px solid var(--accent,#6ea8fe); outline-offset:2px; }
+    .vval { font-family:ui-monospace,monospace; font-size:12px; opacity:.8; }
+  </style>
+</head>
+<body>
+  <div id="site-header"></div>
+  <main>
+    <div class="tool-header">
+      <h1>Image Levels &amp; Auto-Contrast</h1>
+      <p>Set a black point, a white point and a gamma value to remap an image's tones, or press Auto levels to clip a small percentage of the darkest and lightest pixels before stretching. Preview runs on a local canvas at full resolution and downloads as PNG. Nothing is uploaded.</p>
+    </div>
+
+    <div class="panel">
+      <div class="layout">
+        <div>
+          <div class="drop" id="drop" role="button" tabindex="0">
+            <strong>Click to choose an image</strong><br>
+            <span style="opacity:.7;font-size:13px">or drop / paste (Ctrl/Cmd+V). PNG, JPG, WebP, GIF, BMP.</span>
+            <input type="file" id="file" accept="image/*" style="display:none" aria-label="Image file">
+          </div>
+
+          <div id="controls" style="display:none">
+            <div class="field">
+              <label id="channelLabel">Channel</label>
+              <div class="seg" id="channel" role="group" aria-labelledby="channelLabel">
+                <button type="button" data-ch="rgb" class="active" aria-pressed="true">RGB</button>
+                <button type="button" data-ch="r" aria-pressed="false">R</button>
+                <button type="button" data-ch="g" aria-pressed="false">G</button>
+                <button type="button" data-ch="b" aria-pressed="false">B</button>
+              </div>
+            </div>
+
+            <div class="pair">
+              <div class="field">
+                <label for="black">Black point</label>
+                <input type="number" id="black" min="0" max="254" step="1" value="0" inputmode="numeric">
+              </div>
+              <div class="field">
+                <label for="white">White point</label>
+                <input type="number" id="white" min="1" max="255" step="1" value="255" inputmode="numeric">
+              </div>
+            </div>
+
+            <div class="pair">
+              <div class="field">
+                <label for="gamma">Gamma <span class="vval" id="gammaVal">1.00</span></label>
+                <input type="number" id="gamma" min="0.1" max="10" step="0.01" value="1" inputmode="decimal">
+              </div>
+              <div class="field">
+                <label for="clip">Clip each end (%)</label>
+                <input type="number" id="clip" min="0" max="5" step="0.01" value="0.5" inputmode="decimal">
+              </div>
+            </div>
+
+            <div class="row">
+              <button id="auto" type="button">Auto levels</button>
+              <button id="reset" class="secondary" type="button">Reset</button>
+              <button id="download" type="button">Download PNG</button>
+              <button id="newImage" class="secondary" type="button">New image</button>
+            </div>
+          </div>
+        </div>
+
+        <div id="previewWrap">
+          <canvas id="preview" aria-label="Levels preview"></canvas>
+          <p class="note" id="hint">Load an image to begin.</p>
+        </div>
+      </div>
+
+      <p id="status" role="status" aria-live="polite">No image loaded.</p>
+
+      <p class="note">Each pixel value is mapped by the input levels: values at or below the black point become 0, values at or above the white point become 255, and the values between are stretched across the full range and then shaped by the gamma law (output = 255 x t^(1/gamma), where t is the stretched position and gamma above 1 lightens the midtones). The RGB mode applies the same curve to all three colour channels; R, G and B apply it to one channel and leave the others untouched. Auto levels reads the histogram for the selected channel mode, finds the value that leaves the requested clip percentage of samples below it and the value that leaves the same share above it, and uses them as the black and white points; a flat range falls back to the full 0-255 range. Values are rounded to the nearest integer, alpha is never changed, and the image is exported losslessly as PNG. No network requests are made.</p>
+    </div>
+  </main>
+
+  <script src="/assets/app.js"></script>
+  <script>
+  /* levels-core:start */
+  var LevelsCore = (function () {
+    var MIN_GAMMA = 0.1, MAX_GAMMA = 10, MIN_CLIP = 0, MAX_CLIP = 5;
+    var MODE_CHANNELS = { rgb: [0, 1, 2], r: [0], g: [1], b: [2] };
+
+    function wholeInRange(raw, min, max) {
+      var text = String(raw === null || raw === undefined ? "" : raw).trim();
+      if (!/^\d{1,3}$/.test(text)) return null;
+      var value = parseInt(text, 10);
+      if (value < min || value > max) return null;
+      return value;
+    }
+
+    function parseLevels(blackRaw, whiteRaw, gammaRaw) {
+      var black = wholeInRange(blackRaw, 0, 254);
+      var white = wholeInRange(whiteRaw, 1, 255);
+      if (black === null || white === null || white <= black) return null;
+      var gammaText = String(gammaRaw === null || gammaRaw === undefined ? "" : gammaRaw).trim();
+      if (!/^\d{1,2}(?:\.\d{1,2})?$/.test(gammaText)) return null;
+      var gamma = parseFloat(gammaText);
+      if (!isFinite(gamma) || gamma < MIN_GAMMA || gamma > MAX_GAMMA) return null;
+      return { black: black, white: white, gamma: gamma };
+    }
+
+    function mapValue(value, black, white, gamma) {
+      if (value <= black) return 0;
+      if (value >= white) return 255;
+      var position = (value - black) / (white - black);
+      return Math.round(255 * Math.pow(position, 1 / gamma));
+    }
+
+    function buildLut(black, white, gamma) {
+      var lut = new Uint8ClampedArray(256);
+      var identity = black === 0 && white === 255 && gamma === 1;
+      for (var value = 0; value < 256; value += 1) {
+        lut[value] = identity ? value : mapValue(value, black, white, gamma);
+      }
+      return lut;
+    }
+
+    function channelsFor(mode) {
+      var list = MODE_CHANNELS[mode];
+      return list ? list.slice() : [0, 1, 2];
+    }
+
+    function histogram(data, mode) {
+      var counts = new Array(256);
+      for (var bin = 0; bin < 256; bin += 1) counts[bin] = 0;
+      var channels = channelsFor(mode);
+      var total = 0;
+      for (var pixel = 0; pixel < data.length; pixel += 4) {
+        for (var index = 0; index < channels.length; index += 1) {
+          counts[data[pixel + channels[index]]] += 1;
+          total += 1;
+        }
+      }
+      return { counts: counts, total: total };
+    }
+
+    function autoRange(counts, total, clipPercent) {
+      var rawClip = String(clipPercent === null || clipPercent === undefined ? "" : clipPercent).trim();
+      if (rawClip === "") return null;
+      var clip = Number(rawClip);
+      if (!isFinite(clip) || clip < MIN_CLIP || clip > MAX_CLIP) return null;
+      if (!counts || counts.length !== 256 || !(total > 0)) return null;
+      var budget = Math.floor(total * clip / 100);
+      var black = 0;
+      var accumulated = 0;
+      for (var low = 0; low < 256; low += 1) {
+        accumulated += counts[low];
+        if (accumulated > budget) { black = low; break; }
+      }
+      var white = 255;
+      accumulated = 0;
+      for (var high = 255; high >= 0; high -= 1) {
+        accumulated += counts[high];
+        if (accumulated > budget) { white = high; break; }
+      }
+      if (white <= black) return { black: 0, white: 255, flat: true };
+      return { black: black, white: white, flat: false };
+    }
+
+    function applyLevels(data, mode, black, white, gamma) {
+      var lut = buildLut(black, white, gamma);
+      var channels = channelsFor(mode);
+      var written = 0;
+      for (var pixel = 0; pixel < data.length; pixel += 4) {
+        for (var index = 0; index < channels.length; index += 1) {
+          var channel = pixel + channels[index];
+          data[channel] = lut[data[channel]];
+          written += 1;
+        }
+      }
+      return written;
+    }
+
+    function clipStats(counts, black, white) {
+      var below = 0, above = 0, total = 0;
+      for (var value = 0; value < 256; value += 1) {
+        total += counts[value];
+        if (value < black) below += counts[value];
+        if (value > white) above += counts[value];
+      }
+      return {
+        below: below,
+        above: above,
+        total: total,
+        belowPct: total ? (below * 100) / total : 0,
+        abovePct: total ? (above * 100) / total : 0
+      };
+    }
+
+    function format(levels, mode) {
+      if (!levels) return "invalid levels";
+      var label = String(mode || "rgb").toUpperCase();
+      return label + " - black " + levels.black + ", white " + levels.white +
+        ", gamma " + levels.gamma.toFixed(2);
+    }
+
+    return {
+      MIN_GAMMA: MIN_GAMMA,
+      MAX_GAMMA: MAX_GAMMA,
+      MIN_CLIP: MIN_CLIP,
+      MAX_CLIP: MAX_CLIP,
+      parseLevels: parseLevels,
+      mapValue: mapValue,
+      buildLut: buildLut,
+      histogram: histogram,
+      autoRange: autoRange,
+      applyLevels: applyLevels,
+      clipStats: clipStats,
+      format: format
+    };
+  })();
+  /* levels-core:end */
+
+  (function () {
+    var drop = document.getElementById("drop");
+    var fileEl = document.getElementById("file");
+    var preview = document.getElementById("preview");
+    var pctx = preview.getContext("2d");
+    var hint = document.getElementById("hint");
+    var controls = document.getElementById("controls");
+    var status = document.getElementById("status");
+    var blackEl = document.getElementById("black");
+    var whiteEl = document.getElementById("white");
+    var gammaEl = document.getElementById("gamma");
+    var gammaVal = document.getElementById("gammaVal");
+    var clipEl = document.getElementById("clip");
+    var channelEl = document.getElementById("channel");
+    var work = document.createElement("canvas");
+    var wctx = work.getContext("2d", { willReadFrequently: true });
+
+    var MAX_MEGAPIXELS = 16;
+    var mode = "rgb";
+    var baseImg = null;
+    var histCache = {};
+    var renderTimer = 0;
+
+    function say(text, isError) {
+      status.textContent = text;
+      status.className = isError ? "err" : "";
+    }
+
+    function megabytes(img) {
+      return (img.naturalWidth * img.naturalHeight) / 1000000;
+    }
+
+    function loadFile(file) {
+      if (!file || (!file.type || !file.type.startsWith("image/"))) return;
+      if (!/\.(png|jpe?g|webp|gif|bmp)$/i.test(file.name)) return;
+      var reader = new FileReader();
+      reader.onload = function () {
+        var img = new Image();
+        img.onload = function () {
+          var mp = megabytes(img);
+          if (mp > MAX_MEGAPIXELS) {
+            say("That image is " + mp.toFixed(1) + " megapixels; this tool accepts up to " +
+              MAX_MEGAPIXELS + " so the canvas stays responsive.", true);
+            fileEl.value = "";
+            return;
+          }
+          baseImg = img;
+          histCache = {};
+          drop.style.display = "none";
+          hint.style.display = "none";
+          controls.style.display = "block";
+          render();
+        };
+        img.onerror = function () {
+          say("That file could not be decoded as an image.", true);
+          fileEl.value = "";
+        };
+        img.src = reader.result;
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function sourceData() {
+      var width = baseImg.naturalWidth, height = baseImg.naturalHeight;
+      work.width = width;
+      work.height = height;
+      wctx.clearRect(0, 0, width, height);
+      wctx.drawImage(baseImg, 0, 0);
+      return wctx.getImageData(0, 0, width, height);
+    }
+
+    function histogramFor(data) {
+      if (!histCache[mode]) histCache[mode] = LevelsCore.histogram(data.data, mode);
+      return histCache[mode];
+    }
+
+    function render() {
+      if (!baseImg) return;
+      var levels = LevelsCore.parseLevels(blackEl.value, whiteEl.value, gammaEl.value);
+      if (!levels) {
+        say("Black point must be a whole number 0-254, white point 1-255 and greater than black, and gamma 0.10-10 with at most two decimals.", true);
+        return;
+      }
+      var image = sourceData();
+      var hist = histogramFor(image);
+      LevelsCore.applyLevels(image.data, mode, levels.black, levels.white, levels.gamma);
+      work.width = image.width;
+      work.height = image.height;
+      wctx.putImageData(image, 0, 0);
+
+      var maxSide = 440;
+      var scale = Math.min(maxSide / image.width, maxSide / image.height);
+      if (scale > 1) scale = Math.min(scale, 3);
+      var previewWidth = Math.max(1, Math.round(image.width * scale));
+      var previewHeight = Math.max(1, Math.round(image.height * scale));
+      preview.width = previewWidth;
+      preview.height = previewHeight;
+      pctx.clearRect(0, 0, previewWidth, previewHeight);
+      pctx.drawImage(work, 0, 0, previewWidth, previewHeight);
+
+      var hist = histogramFor(image);
+      var stats = LevelsCore.clipStats(hist.counts, levels.black, levels.white);
+      var midtone = LevelsCore.mapValue(128, levels.black, levels.white, levels.gamma);
+      say(image.width + "x" + image.height + " " + LevelsCore.format(levels, mode) +
+        " - midtone 128 -> " + midtone +
+        " - " + stats.belowPct.toFixed(2) + "% below black, " +
+        stats.abovePct.toFixed(2) + "% above white", false);
+    }
+
+    function scheduleRender() {
+      window.clearTimeout(renderTimer);
+      renderTimer = window.setTimeout(render, 90);
+    }
+
+    fileEl.addEventListener("change", function () { loadFile(fileEl.files[0]); });
+    drop.addEventListener("click", function () { fileEl.click(); });
+    drop.addEventListener("keydown", function (event) {
+      if (event.key === "Enter" || event.key === " ") { event.preventDefault(); fileEl.click(); }
+    });
+    drop.addEventListener("dragover", function (event) { event.preventDefault(); drop.style.borderColor = "var(--accent,#6ea8fe)"; });
+    drop.addEventListener("dragleave", function () { drop.style.borderColor = ""; });
+    drop.addEventListener("drop", function (event) {
+      event.preventDefault();
+      drop.style.borderColor = "";
+      if (event.dataTransfer && event.dataTransfer.files[0]) loadFile(event.dataTransfer.files[0]);
+    });
+    document.addEventListener("paste", function (event) {
+      var items = event.clipboardData && event.clipboardData.items;
+      if (!items) return;
+      for (var index = 0; index < items.length; index += 1) {
+        if (items[index].type && items[index].type.startsWith("image/")) {
+          loadFile(items[index].getAsFile());
+          break;
+        }
+      }
+    });
+
+    channelEl.addEventListener("click", function (event) {
+      var button = event.target.closest("button[data-ch]");
+      if (!button) return;
+      mode = button.getAttribute("data-ch");
+      Array.prototype.forEach.call(channelEl.querySelectorAll("button"), function (item) {
+        var active = item === button;
+        item.classList.toggle("active", active);
+        item.setAttribute("aria-pressed", active ? "true" : "false");
+      });
+      render();
+    });
+
+    [blackEl, whiteEl, gammaEl].forEach(function (element) {
+      element.addEventListener("input", function () {
+        if (gammaEl.value !== "" && isFinite(Number(gammaEl.value))) {
+          gammaVal.textContent = Number(gammaEl.value).toFixed(2);
+        }
+        scheduleRender();
+      });
+      element.addEventListener("change", render);
+    });
+
+    document.getElementById("auto").addEventListener("click", function () {
+      if (!baseImg) return;
+      var clip = Number(String(clipEl.value).trim());
+      if (!isFinite(clip) || String(clipEl.value).trim() === "") {
+        say("Clip percentage must be a number from 0 to 5.", true);
+        return;
+      }
+      var image = sourceData();
+      var hist = LevelsCore.histogram(image.data, mode);
+      var range = LevelsCore.autoRange(hist.counts, hist.total, clip);
+      if (!range) {
+        say("Clip percentage must be a number from 0 to 5.", true);
+        return;
+      }
+      blackEl.value = String(range.black);
+      whiteEl.value = String(range.white);
+      histCache[mode] = hist;
+      render();
+      if (range.flat) say("The selected channel has a flat tonal range, so the full 0-255 range was kept.", false);
+    });
+
+    document.getElementById("reset").addEventListener("click", function () {
+      blackEl.value = "0";
+      whiteEl.value = "255";
+      gammaEl.value = "1";
+      gammaVal.textContent = "1.00";
+      clipEl.value = "0.5";
+      mode = "rgb";
+      Array.prototype.forEach.call(channelEl.querySelectorAll("button"), function (item) {
+        var active = item.getAttribute("data-ch") === "rgb";
+        item.classList.toggle("active", active);
+        item.setAttribute("aria-pressed", active ? "true" : "false");
+      });
+      render();
+    });
+
+    document.getElementById("download").addEventListener("click", function () {
+      if (!baseImg) return;
+      render();
+      work.toBlob(function (blob) {
+        if (!blob) return;
+        var url = URL.createObjectURL(blob);
+        var link = document.createElement("a");
+        link.href = url;
+        link.download = "levels.png";
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        window.setTimeout(function () { URL.revokeObjectURL(url); }, 2000);
+      }, "image/png");
+    });
+
+    document.getElementById("newImage").addEventListener("click", function () {
+      baseImg = null;
+      histCache = {};
+      drop.style.display = "block";
+      hint.style.display = "block";
+      controls.style.display = "none";
+      pctx.clearRect(0, 0, preview.width, preview.height);
+      preview.width = 0;
+      preview.height = 0;
+      fileEl.value = "";
+      say("No image loaded.", false);
+    });
+
+    window.VT_LEVELS_TEST = { LevelsCore: LevelsCore };
+  })();
+  </script>
+</body>
+</html>
