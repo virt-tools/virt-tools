@@ -729,6 +729,7 @@ node tests/emergency_sanitation_supply_planner.test.cjs
 node tests/pinewood_derby_weight_balance_planner.test.cjs
 node tests/vapor_liquid_separator_sizing_calculator.test.cjs
 node tests/slow_motion_shoot_planner.test.cjs
+node tests/terrain_line_of_sight_checker.test.cjs
 
 python3 -m unittest discover -s tests -p 'test_*.py'
 
