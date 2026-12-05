@@ -743,6 +743,7 @@ node tests/tcp_congestion_window_planner.test.cjs
 node tests/prometheus_retention_planner.test.cjs
 node tests/codeowners_ownership_resolver.test.cjs
 node tests/dmarc_aggregate_report_analyzer.test.cjs
+node tests/cheese_press_pressure_calculator.test.cjs
 
 python3 -m unittest discover -s tests -p 'test_*.py'
 

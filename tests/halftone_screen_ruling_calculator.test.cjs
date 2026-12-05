@@ -46,8 +46,8 @@ assert.match(record.sources[0].url, /laserwriters\.html$/, 'the first source doc
 assert.match(record.sources[1].url, /Lines_per_inch$/, 'the second source documents the image resolution rule');
 assert.match(record.sources[2].url, /Halftone$/, 'the third source documents the screen ruling');
 
-assert.equal(catalog.tools.length, 2740, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2479, 'public tools');
+assert.equal(catalog.tools.length, 2741, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2480, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Design').length, 67, 'Design count');
 
 // The slug, name and aliases must not be shared with another record.

@@ -222,8 +222,8 @@ assert.equal(failure({ mode: 'encode', json: 9223372036854775807, input: '' }),
 
 // ---- Catalog replay: every documented case is executed against the page core.
 const catalog = JSON.parse(fs.readFileSync(path.join(root, 'frontend/assets/tool-catalog.json'), 'utf8'));
-assert.equal(catalog.tools.length, 2740, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2479, 'public tools');
+assert.equal(catalog.tools.length, 2741, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2480, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Encoding').length, 66, 'Encoding count');
 assert.ok(catalog.tools.some((tool) => tool.slug === slug && tool.listed), 'every listed tool record has a page');
 

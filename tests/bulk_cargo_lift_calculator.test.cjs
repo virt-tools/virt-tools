@@ -239,8 +239,8 @@ for (const testCase of record.testCases) {
 }
 
 // The catalog keeps growing and this tool is one of its public pages.
-assert.equal(catalog.tools.length, 2740, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2479, 'public tools');
+assert.equal(catalog.tools.length, 2741, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2480, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === record.category).length, 66, 'category count');
 
 console.log('bulk-cargo-lift-calculator: all checks passed (' + record.testCases.length + ' catalog cases, '
