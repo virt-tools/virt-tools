@@ -1,0 +1,398 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<script src="/assets/theme-init.js"></script>
+<title>OOM Score Planner — Virtual Tools</title>
+<meta name="description" content="Model the Linux OOM badness score for two processes: turn memory, swap and oom_score_adj into each score, see which one the OOM killer picks first, and find the adjustment that protects a service. Runs locally.">
+<link rel="stylesheet" href="/assets/style.css">
+<style>
+[hidden]{display:none!important}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:12px;margin:4px 0 6px}
+.field label{display:block;font-size:13px;font-weight:650;margin:0 0 5px;color:var(--text-dim,#9aa3b2);overflow-wrap:anywhere}
+.field input{box-sizing:border-box;width:100%;min-height:44px;padding:9px 11px;border-radius:8px;border:1px solid var(--border,#2a2f3a);background:var(--bg,#14181f);color:var(--text,#e6e6e6);font:inherit;font-variant-numeric:tabular-nums}
+.field input:focus{outline:3px solid var(--accent,#6ea8fe);outline-offset:2px}
+.actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:14px 0 4px}
+.actions button{font:inherit;font-weight:650;padding:10px 22px;border-radius:8px;border:1px solid var(--accent,#6ea8fe);background:var(--accent,#6ea8fe);color:#0b1017;cursor:pointer;min-height:44px}
+.actions button.secondary{background:transparent;color:var(--accent,#6ea8fe)}
+.actions button:hover{filter:brightness(1.08)}
+.actions button:focus{outline:3px solid var(--accent,#6ea8fe);outline-offset:2px}
+.err{color:var(--bad,#f87171);font-size:14px;margin:10px 0 0;min-height:1.3em}
+.empty{color:var(--text-dim,#9aa3b2);margin:16px 0}
+.verdict{display:inline-block;padding:5px 13px;border-radius:999px;font-size:13px;font-weight:750;letter-spacing:.02em;border:1px solid var(--border,#2a2f3a)}
+.verdict[data-state="a-first"]{border-color:#c0562b;background:rgba(192,86,43,.16);color:#f0916a}
+.verdict[data-state="b-first"]{border-color:#c79a2b;background:rgba(199,154,43,.14);color:#e3bd63}
+.verdict[data-state="tie"]{border-color:#6d727e;background:rgba(109,114,126,.16);color:#c3c8d2}
+.verdict[data-state="protected"]{border-color:#2f9e64;background:rgba(47,158,100,.14);color:#5fd394}
+.big{font-size:clamp(2rem,7vw,2.8rem);font-weight:800;font-variant-numeric:tabular-nums;text-align:center;padding:10px 0 0;overflow-wrap:anywhere}
+.big small{display:block;font-size:.34em;font-weight:650;color:var(--text-dim,#9aa3b2);margin-top:2px}
+.summary{text-align:center;color:var(--text-dim,#9aa3b2);font-size:13.5px;margin:6px 0 16px;line-height:1.5}
+table{width:100%;display:table;border-collapse:collapse;margin:0 0 14px}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--border,#2a2f3a);font-size:13.5px;vertical-align:top;overflow-wrap:anywhere}
+th{font-weight:600;color:var(--text-dim,#9aa3b2);width:58%}
+td{font-family:ui-monospace,monospace;font-variant-numeric:tabular-nums}
+.warnings{list-style:none;padding:0;margin:0 0 14px}
+.warnings li{font-size:13.5px;line-height:1.55;padding:10px 12px;border-left:3px solid #c79a2b;background:var(--bg-elev,#171a21);border-radius:0 8px 8px 0;margin:0 0 8px}
+.advice{font-size:13.5px;line-height:1.6;margin:0;padding:12px 14px;border-left:3px solid var(--accent,#6ea8fe);background:var(--bg-elev,#171a21);border-radius:0 8px 8px 0}
+.note{font-size:13px;color:var(--text-dim,#9aa3b2);line-height:1.55;margin:14px 0 0}
+.note code{background:var(--bg-elev-2,#1e222b);padding:1px 5px;border-radius:4px}
+@media(max-width:480px){.grid{grid-template-columns:1fr;gap:10px}.actions button{flex:1 1 140px}table,tbody,tr{display:block}th{width:100%;display:block;border-bottom:0;padding-bottom:0}td{display:block;padding-top:2px}th,td{padding:6px 6px 2px}}
+</style>
+</head>
+<body>
+<div id="site-header"></div>
+<main>
+<div class="tool-header">
+<h1>OOM Score Planner</h1>
+<p>Turn allowed memory, resident memory, swap and <code>oom_score_adj</code> into the OOM badness score for two processes, see which one the kernel picks first, and find the adjustment that keeps a service alive.</p>
+</div>
+<div class="panel">
+<form id="plan-form" novalidate>
+<div class="grid">
+<div class="field"><label for="allowed">Allowed memory (MiB)</label><input id="allowed" type="number" inputmode="numeric" min="128" max="16777216" step="1" value="16384"></div>
+<div class="field"><label for="a-rss">A resident memory (MiB)</label><input id="a-rss" type="number" inputmode="numeric" min="0" max="16777216" step="1" value="4096"></div>
+<div class="field"><label for="a-swap">A swap use (MiB)</label><input id="a-swap" type="number" inputmode="numeric" min="0" max="16777216" step="1" value="0"></div>
+<div class="field"><label for="a-adj">A oom_score_adj</label><input id="a-adj" type="number" inputmode="numeric" min="-1000" max="1000" step="1" value="0"></div>
+<div class="field"><label for="b-rss">B resident memory (MiB)</label><input id="b-rss" type="number" inputmode="numeric" min="0" max="16777216" step="1" value="6144"></div>
+<div class="field"><label for="b-swap">B swap use (MiB)</label><input id="b-swap" type="number" inputmode="numeric" min="0" max="16777216" step="1" value="0"></div>
+<div class="field"><label for="b-adj">B oom_score_adj</label><input id="b-adj" type="number" inputmode="numeric" min="-1000" max="1000" step="1" value="0"></div>
+</div>
+<div class="actions">
+<button type="submit" id="plan">Compare scores</button>
+<button type="button" class="secondary" id="reset">Reset</button>
+</div>
+</form>
+<p class="err" id="error" role="alert" aria-live="polite"></p>
+<p class="empty" id="empty">Choose Compare scores to see both badness scores and which process the OOM killer treats as the better victim.</p>
+<section id="result" hidden>
+<div style="text-align:center"><span class="verdict" id="verdict" data-state="b-first">B is killed first</span></div>
+<div class="big" id="headline">0<small>A's /proc/&lt;pid&gt;/oom_score</small></div>
+<p class="summary" id="summary" role="status" aria-live="polite"></p>
+<table>
+<tbody id="rows"></tbody>
+</table>
+<ul class="warnings" id="warnings"></ul>
+<p class="advice" id="advice"></p>
+</section>
+<p class="note">The badness heuristic scores each candidate from 0 to 1,000 as the share of allowed memory it occupies, counting resident plus swapped pages, then adds <code>oom_score_adj</code> (−1,000 to +1,000). <code>/proc/&lt;pid&gt;/oom_score</code> therefore spans 0 to 2,000, and an adjustment of −1,000 removes the process from selection. Allowed memory is total RAM for a system-wide OOM, <code>memory.max</code> for a cgroup, or the mempolicy or cpuset set for a scoped one. The score here is rounded to whole points; the kernel works in pages with integer arithmetic, so a live score can differ by a point. Page tables, kernel threads, memcg OOM groups and every process not entered here are not modelled, so this ranks two candidates rather than predicting a real kill. systemd units set the value with <code>OOMScoreAdjust=</code>, Docker with <code>--oom-score-adj</code>, and a running process through <code>/proc/&lt;pid&gt;/oom_score_adj</code>. Planning arithmetic only; nothing is read, stored or sent.</p>
+</div>
+</main>
+<script src="/assets/app.js"></script>
+<script>
+/* oom-core:start */
+var OOMScoreCore = (function(){
+  "use strict";
+  var DEFAULTS = {
+    allowedMib: 16384,
+    aRssMib: 4096,
+    aSwapMib: 0,
+    aAdj: 0,
+    bRssMib: 6144,
+    bSwapMib: 0,
+    bAdj: 0
+  };
+  var LABELS = {
+    "a-first": "A is killed first",
+    "b-first": "B is killed first",
+    tie: "Scores tie",
+    protected: "A is protected"
+  };
+
+  function fail(message){ throw new Error(message); }
+  function group(value){
+    return String(value).replace(/\B(?=(?:\d{3})+(?!\d))/g, ",");
+  }
+  function pick(value, fallback){
+    if (value === undefined || value === null) return fallback;
+    return value;
+  }
+  function whole(value, label, min, max, unit, missing){
+    var bound = " between " + group(min) + " and " + group(max) + " " + unit + ".";
+    var message = label + " must be a whole number" + bound;
+    if (typeof value === "number"){
+      if (!Number.isInteger(value) || value < min || value > max) fail(message);
+      return value;
+    }
+    var text = String(value).trim();
+    if (text === "") fail(missing);
+    if (!/^\d{1,15}$/.test(text)) fail(message);
+    var number = Number(text);
+    if (number < min || number > max) fail(message);
+    return number;
+  }
+  function signed(value, label, min, max, unit, missing){
+    var message = label + " must be a whole number between " + group(min) + " and " + group(max) + ".";
+    if (typeof value === "number"){
+      if (!Number.isInteger(value) || value < min || value > max) fail(message);
+      return value;
+    }
+    var text = String(value).trim().replace(/\u2212/g, "-");
+    if (text === "") fail(missing);
+    if (!/^[+-]?\d{1,6}$/.test(text)) fail(message);
+    var number = Number(text);
+    if (number < min || number > max) fail(message);
+    return number;
+  }
+
+  function candidate(rss, swap, adj, allowed, name){
+    var counted = rss + swap;
+    var over = counted > allowed;
+    var raw = Math.floor((2000 * counted + allowed) / (2 * allowed));
+    var badness = Math.min(1000, raw);
+    var disabled = adj === -1000;
+    var score = disabled ? 0 : Math.max(1, Math.min(2000, badness + adj));
+    return {
+      name: name,
+      rssMib: rss,
+      swapMib: swap,
+      countedMib: counted,
+      adj: adj,
+      badness: badness,
+      score: score,
+      disabled: disabled,
+      over: over
+    };
+  }
+
+  function plan(input){
+    var data = input || {};
+    var allowed = whole(pick(data.allowedMib, DEFAULTS.allowedMib), "Allowed memory", 128, 16777216, "MiB", "Enter the allowed memory.");
+    var a = candidate(
+      whole(pick(data.aRssMib, DEFAULTS.aRssMib), "A resident memory", 0, 16777216, "MiB", "Enter process A's resident memory."),
+      whole(pick(data.aSwapMib, DEFAULTS.aSwapMib), "A swap use", 0, 16777216, "MiB", "Enter process A's swap use."),
+      signed(pick(data.aAdj, DEFAULTS.aAdj), "A oom_score_adj", -1000, 1000, "points", "Enter process A's oom_score_adj."),
+      allowed, "A"
+    );
+    var b = candidate(
+      whole(pick(data.bRssMib, DEFAULTS.bRssMib), "B resident memory", 0, 16777216, "MiB", "Enter process B's resident memory."),
+      whole(pick(data.bSwapMib, DEFAULTS.bSwapMib), "B swap use", 0, 16777216, "MiB", "Enter process B's swap use."),
+      signed(pick(data.bAdj, DEFAULTS.bAdj), "B oom_score_adj", -1000, 1000, "points", "Enter process B's oom_score_adj."),
+      allowed, "B"
+    );
+
+    var verdict;
+    if (a.disabled && b.disabled) verdict = "protected";
+    else if (a.score > b.score) verdict = "a-first";
+    else if (b.score > a.score) verdict = "b-first";
+    else verdict = "tie";
+
+    var rawBelow = b.score - 1 - a.badness;
+    var aAdjBelow = null;
+    var aBelowDisables = false;
+    if (!b.disabled){
+      if (b.score <= 1){
+        aAdjBelow = -1000;
+        aBelowDisables = true;
+      } else if (rawBelow > 1000){
+        aAdjBelow = null;
+      } else if (rawBelow < -1000){
+        aAdjBelow = -1000;
+        aBelowDisables = true;
+      } else {
+        aAdjBelow = rawBelow;
+      }
+    }
+
+    var warnings = [];
+    [a, b].forEach(function(item){
+      if (item.over){
+        warnings.push(item.name + " counts more memory than the allowed limit, so its badness stays capped at 1,000; swap use counts against the limit just like resident memory.");
+      }
+      if (item.disabled){
+        warnings.push(item.name + "'s oom_score_adj of -1000 keeps it out of OOM selection. If every other candidate is killed the kernel may panic when panic_on_oom is set, so reserve that value for a service the host cannot run without.");
+      } else if (item.badness + item.adj < 1){
+        warnings.push(item.name + "'s adjustment pushes its raw score below 1, where the kernel floors a killable task; the model reports 1.");
+      }
+      if (item.adj > 0){
+        warnings.push(item.name + " carries a positive oom_score_adj of +" + group(item.adj) + ", which makes it the preferred victim: the adjustment adds " + group(Math.round(item.adj / 10)) + " percentage points of the allowed memory to its rank.");
+      }
+    });
+    if (verdict === "tie" && !(a.disabled && b.disabled)){
+      warnings.push("Both processes score " + group(a.score) + ", so this model cannot separate them; the kernel's real choice also depends on the cgroup scope, memcg OOM groups and which allocation triggers the OOM.");
+    }
+    if (aAdjBelow === null && !b.disabled){
+      warnings.push("B scores " + group(b.score) + " with its memory and adjustment, so no oom_score_adj on A lowers it below B; reduce B's memory or adjustment instead.");
+    }
+
+    return {
+      allowedMib: allowed,
+      aCountedMib: a.countedMib,
+      aBadness: a.badness,
+      aAdj: a.adj,
+      aScore: a.score,
+      aDisabled: a.disabled,
+      bCountedMib: b.countedMib,
+      bBadness: b.badness,
+      bAdj: b.adj,
+      bScore: b.score,
+      bDisabled: b.disabled,
+      gap: Math.abs(a.score - b.score),
+      aAdjBelow: aAdjBelow,
+      aBelowDisables: aBelowDisables,
+      verdict: verdict,
+      statusLabel: LABELS[verdict],
+      warnings: warnings
+    };
+  }
+
+  return {
+    DEFAULTS: DEFAULTS,
+    LABELS: LABELS,
+    plan: plan
+  };
+}());
+/* oom-core:end */
+(function(){
+  "use strict";
+  var form = document.getElementById("plan-form");
+  var error = document.getElementById("error");
+  var empty = document.getElementById("empty");
+  var result = document.getElementById("result");
+  var rows = document.getElementById("rows");
+  var verdict = document.getElementById("verdict");
+  var headline = document.getElementById("headline");
+  var summary = document.getElementById("summary");
+  var warnings = document.getElementById("warnings");
+  var advice = document.getElementById("advice");
+  var fields = ["allowed", "a-rss", "a-swap", "a-adj", "b-rss", "b-swap", "b-adj"];
+
+  function number(value){
+    return new Intl.NumberFormat("en-US").format(value);
+  }
+  function signedText(value){
+    return value > 0 ? "+" + number(value) : (value < 0 ? "\u2212" + number(-value) : "0");
+  }
+  function adjValue(value){
+    return value < 0 ? "\u2212" + number(-value) : number(value);
+  }
+  function size(mib){
+    if (mib >= 1024){
+      var gib = mib / 1024;
+      return gib.toFixed(2) + " GiB (" + number(mib) + " MiB)";
+    }
+    return number(mib) + " MiB";
+  }
+  function compactSize(mib){
+    if (mib >= 1024) return (mib / 1024).toFixed(2) + " GiB";
+    return number(mib) + " MiB";
+  }
+  function percent(counted, allowed){
+    return (Math.round(counted / allowed * 1000) / 10).toFixed(1) + " %";
+  }
+  function field(id){ return document.getElementById(id); }
+  function read(){
+    return {
+      allowedMib: field("allowed").value,
+      aRssMib: field("a-rss").value,
+      aSwapMib: field("a-swap").value,
+      aAdj: field("a-adj").value,
+      bRssMib: field("b-rss").value,
+      bSwapMib: field("b-swap").value,
+      bAdj: field("b-adj").value
+    };
+  }
+  function row(label, value){
+    var tr = document.createElement("tr");
+    var th = document.createElement("th");
+    th.scope = "row";
+    th.textContent = label;
+    var td = document.createElement("td");
+    td.textContent = value;
+    tr.appendChild(th);
+    tr.appendChild(td);
+    rows.appendChild(tr);
+  }
+  function belowText(plan){
+    if (plan.aAdjBelow === null) return "Not achievable by adjusting A alone";
+    if (plan.aBelowDisables) return "\u2264 \u22121,000 (removes A from selection)";
+    return "\u2264 " + adjValue(plan.aAdjBelow) + " (A then scores " + number(plan.bScore - 1) + " against B's " + number(plan.bScore) + ")";
+  }
+  function adviceFor(plan){
+    var head;
+    if (plan.verdict === "protected"){
+      head = "Both adjustments are \u22121,000, so neither process is an OOM candidate. That is a valid last-resort pair only while something else can still be killed: with every candidate protected the kernel has no victim, and panic_on_oom turns that into a panic.";
+    } else if (plan.verdict === "a-first"){
+      head = "A is the preferred victim: it scores " + number(plan.aScore) + " against B's " + number(plan.bScore) + ".";
+    } else if (plan.verdict === "b-first"){
+      head = "B is the preferred victim: it scores " + number(plan.bScore) + " against A's " + number(plan.aScore) + ".";
+    } else {
+      head = "Both score " + number(plan.aScore) + ", so the badness heuristic alone does not choose between them.";
+    }
+    if (!plan.bDisabled && plan.aAdjBelow !== null){
+      if (plan.aBelowDisables){
+        head += " Lowering A to \u22121,000 is the only adjustment that puts it below B, and it removes A from selection entirely.";
+      } else {
+        head += " Setting A's oom_score_adj to " + adjValue(plan.aAdjBelow) + " or lower puts its score below B's, so B is picked first; each 10 points of adjustment moves the score by 1 % of the allowed memory.";
+      }
+    }
+    return head + " The limit is " + compactSize(plan.allowedMib) + ", and the scores compare only these two processes.";
+  }
+  function render(plan){
+    verdict.textContent = plan.statusLabel;
+    verdict.setAttribute("data-state", plan.verdict);
+    headline.textContent = number(plan.aScore);
+    var caption = document.createElement("small");
+    caption.textContent = plan.aDisabled ? "A's /proc/<pid>/oom_score (protected)" : "A's /proc/<pid>/oom_score";
+    headline.appendChild(caption);
+    summary.textContent = "Allowed " + compactSize(plan.allowedMib) + " \u00b7 A " + compactSize(plan.aCountedMib) + " \u2192 " + number(plan.aScore) + " \u00b7 B " + compactSize(plan.bCountedMib) + " \u2192 " + number(plan.bScore);
+    rows.textContent = "";
+    row("Allowed memory (system RAM or cgroup limit)", size(plan.allowedMib));
+    row("A memory counted (resident + swap)", compactSize(plan.aCountedMib) + " \u2014 " + percent(plan.aCountedMib, plan.allowedMib) + " of the limit");
+    row("A badness from memory alone", number(plan.aBadness) + " of 1,000");
+    row("A oom_score_adj", signedText(plan.aAdj) + (plan.aDisabled ? " \u2014 excluded from selection" : ""));
+    row("A final score", plan.aDisabled ? "0 \u2014 never selected" : number(plan.aScore));
+    row("B memory counted (resident + swap)", compactSize(plan.bCountedMib) + " \u2014 " + percent(plan.bCountedMib, plan.allowedMib) + " of the limit");
+    row("B badness from memory alone", number(plan.bBadness) + " of 1,000");
+    row("B oom_score_adj", signedText(plan.bAdj) + (plan.bDisabled ? " \u2014 excluded from selection" : ""));
+    row("B final score", plan.bDisabled ? "0 \u2014 never selected" : number(plan.bScore));
+    row("Score gap between the two", number(plan.gap) + (plan.verdict === "tie" ? " \u2014 tied" : " points"));
+    row("A oom_score_adj to rank below B", belowText(plan));
+    warnings.textContent = "";
+    plan.warnings.forEach(function(text){
+      var item = document.createElement("li");
+      item.textContent = text;
+      warnings.appendChild(item);
+    });
+    advice.textContent = adviceFor(plan);
+    empty.hidden = true;
+    result.hidden = false;
+  }
+  function run(){
+    try {
+      var plan = OOMScoreCore.plan(read());
+      error.textContent = "";
+      render(plan);
+    } catch (problem) {
+      error.textContent = problem.message;
+      result.hidden = true;
+      empty.hidden = false;
+      warnings.textContent = "";
+    }
+  }
+  form.addEventListener("submit", function(event){
+    event.preventDefault();
+    run();
+  });
+  document.getElementById("reset").addEventListener("click", function(){
+    var values = OOMScoreCore.DEFAULTS;
+    field("allowed").value = values.allowedMib;
+    field("a-rss").value = values.aRssMib;
+    field("a-swap").value = values.aSwapMib;
+    field("a-adj").value = values.aAdj;
+    field("b-rss").value = values.bRssMib;
+    field("b-swap").value = values.bSwapMib;
+    field("b-adj").value = values.bAdj;
+    error.textContent = "";
+    run();
+    field("allowed").focus();
+  });
+  fields.forEach(function(id){
+    field(id).addEventListener("input", function(){
+      if (error.textContent) error.textContent = "";
+    });
+  });
+}());
+</script>
+</body>
+</html>

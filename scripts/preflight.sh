@@ -738,6 +738,7 @@ node tests/image_levels_adjuster.test.cjs
 node tests/ceiling_speaker_coverage.test.cjs
 node tests/radiator_output_correction.test.cjs
 node tests/constructed_wetland_sizing_calculator.test.cjs
+node tests/oom_score_planner.test.cjs
 
 python3 -m unittest discover -s tests -p 'test_*.py'
 
