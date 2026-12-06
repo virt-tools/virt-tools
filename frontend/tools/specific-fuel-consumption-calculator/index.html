@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<script src="/assets/theme-init.js"></script>
+<title>Specific Fuel Consumption Calculator — Virtual Tools</title>
+<meta name="description" content="Turn brake power and specific fuel consumption into fuel mass rate, daily burn, bunker volume, fuel per nautical mile and passage fuel. Runs locally in your browser.">
+<link rel="stylesheet" href="/assets/style.css">
+<style>
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:12px;margin:10px 0}
+.sec{grid-column:1/-1;font-size:13px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--text-dim,#9aa3b2);margin-top:6px;padding-top:10px;border-top:1px solid var(--border,#2a2f3a)}
+label.f{font-size:13px;opacity:.85;display:block;margin-bottom:4px}
+.field{background:var(--bg,#14181f);border:1px solid var(--border,#2a2f3a);border-radius:8px;padding:10px;min-width:0}
+.field:focus-within{border-color:var(--accent,#6ea8fe);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent,#6ea8fe) 18%,transparent)}
+.field input{box-sizing:border-box;width:100%;background:transparent;color:var(--text,#e6e6e6);border:none;font-size:18px;font-family:ui-monospace,monospace;padding:2px 0;outline:none}
+.field .unit{font-size:12px;color:var(--text-dim,#9aa3b2);margin-top:6px}
+.actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:14px 0 4px}
+.actions button{font:inherit;font-weight:600;padding:10px 22px;border-radius:8px;border:1px solid var(--accent,#6ea8fe);background:var(--accent,#6ea8fe);color:var(--on-accent,#fff);cursor:pointer;min-height:44px}
+.actions button:hover{filter:brightness(1.08)}
+.actions button:focus-visible{outline:3px solid var(--accent,#6ea8fe);outline-offset:2px}
+.out{background:var(--bg-elev,#171a21);border:1px solid var(--border,#2a2f3a);border-radius:10px;padding:16px;margin:12px 0}
+.out .big{font-size:1.9rem;font-weight:800;font-family:ui-monospace,monospace;text-align:center;padding:2px 0 4px;line-height:1.2}
+.out .sub{text-align:center;color:var(--text-dim,#9aa3b2);font-size:13px;margin-bottom:8px}
+.out .row{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:6px 0;border-bottom:1px solid var(--border,#2a2f3a);font-size:14px}
+.out .row:last-child{border-bottom:none}
+.out .row .k{color:var(--text-dim,#9aa3b2)}
+.out .row .v{font-family:ui-monospace,monospace;font-weight:700;color:var(--accent,#6ea8fe);text-align:right;overflow-wrap:anywhere}
+.err{color:var(--bad,#f87171);font-size:13px;margin:6px 0;min-height:1.2em}
+.note{color:var(--text-dim,#9aa3b2);font-size:.85rem;margin-top:10px}
+</style>
+</head>
+<body>
+<div id="site-header"></div>
+<main>
+<div class="tool-header">
+<h1>Specific Fuel Consumption Calculator</h1>
+<p>Turn brake power and specific fuel consumption into a fuel mass rate, daily burn, bunker volume, fuel per nautical mile and passage fuel. Runs locally in your browser.</p>
+</div>
+<div class="panel">
+<form id="sfoc-form" novalidate>
+<div class="grid2">
+<div class="field"><label class="f" for="in-power">Brake power</label><input type="text" id="in-power" inputmode="decimal" autocomplete="off" value="12000"><div class="unit">kW at the operating point</div></div>
+<div class="field"><label class="f" for="in-sfoc">Specific fuel consumption (SFOC)</label><input type="text" id="in-sfoc" inputmode="decimal" autocomplete="off" value="170"><div class="unit">g/kWh</div></div>
+<div class="field"><label class="f" for="in-density">Fuel density <span style="font-weight:400;opacity:.7">(optional)</span></label><input type="text" id="in-density" inputmode="decimal" autocomplete="off" value="850"><div class="unit">kg/m³; leave blank to skip volume</div></div>
+<div class="sec">Passage (optional)</div>
+<div class="field"><label class="f" for="in-speed">Passage speed</label><input type="text" id="in-speed" inputmode="decimal" autocomplete="off" placeholder="e.g. 15"><div class="unit">knots</div></div>
+<div class="field"><label class="f" for="in-distance">Passage distance</label><input type="text" id="in-distance" inputmode="decimal" autocomplete="off" placeholder="e.g. 3000"><div class="unit">nautical miles</div></div>
+</div>
+<div class="err" id="err" role="alert" aria-live="polite"></div>
+<div class="actions"><button type="submit">Calculate</button></div>
+</form>
+<div class="out" id="out" aria-live="polite" aria-atomic="true"><span style="color:var(--text-dim,#9aa3b2)">Enter the brake power and specific fuel consumption to calculate.</span></div>
+<p class="note">Maths: the mass rate is SFOC × brake power ÷ 1,000, in kg/h, and a day is 24 h. Volume divides that mass rate by the density you enter. Fuel per nautical mile divides the hourly rate by the passage speed, and passage fuel multiplies the rate by distance ÷ speed. SFOC is the brake-specific fuel consumption at the stated power; the estimate assumes steady running at that power and SFOC and does not cover auxiliary engines, manoeuvring, sea margin, weather or changes in fuel density with temperature.</p>
+</div>
+</main>
+<script src="/assets/app.js"></script>
+<script>
+/* sfoc-core:start */
+var SfocCore = (function(){
+"use strict";
+
+var LIMITS = {power: 200000, sfoc: 1000, densityMin: 500, densityMax: 1200, speed: 60, distance: 50000};
+
+function parseNum(text, allowBlank){
+  var s = String(text == null ? "" : text).trim();
+  if (!s) return allowBlank ? null : NaN;
+  if (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(s)) return NaN;
+  var v = Number(s);
+  return isFinite(v) ? v : NaN;
+}
+
+function round(x, n){
+  var p = Math.pow(10, n);
+  return Math.round(x * p) / p;
+}
+
+function fmt(x, n){
+  var p = Math.pow(10, n);
+  var v = round(x, n);
+  if (Math.abs(v) < 0.5 / p) v = 0;
+  return v.toLocaleString("en-US", {maximumFractionDigits: n, minimumFractionDigits: n});
+}
+
+function fmtTrim(x, n){
+  var p = Math.pow(10, n);
+  var v = round(x, n);
+  if (Math.abs(v) < 0.5 / p) v = 0;
+  return v.toLocaleString("en-US", {maximumFractionDigits: n, minimumFractionDigits: 0});
+}
+
+function calculate(input){
+  var power = parseNum(input.power, false);
+  var sfoc = parseNum(input.sfoc, false);
+  if (isNaN(power) || isNaN(sfoc)) {
+    throw new Error("Enter the brake power and specific fuel consumption as numbers.");
+  }
+  if (power <= 0) throw new Error("The brake power must be greater than zero.");
+  if (power > LIMITS.power) throw new Error("Keep the brake power at or below 200,000 kW.");
+  if (sfoc <= 0) throw new Error("The specific fuel consumption must be greater than zero.");
+  if (sfoc > LIMITS.sfoc) throw new Error("Keep the specific fuel consumption at or below 1,000 g/kWh.");
+
+  var density = parseNum(input.density, true);
+  if (density !== null) {
+    if (isNaN(density)) throw new Error("Enter the fuel density as a number, or leave it blank.");
+    if (density < LIMITS.densityMin || density > LIMITS.densityMax) {
+      throw new Error("Keep the fuel density between 500 and 1,200 kg/m\u00b3.");
+    }
+  }
+
+  var speed = parseNum(input.speed, true);
+  var distance = parseNum(input.distance, true);
+  if (distance !== null && speed === null) {
+    throw new Error("Enter a passage speed as well as the distance.");
+  }
+  if (speed !== null && (isNaN(speed) || (distance !== null && isNaN(distance)))) {
+    throw new Error("Enter the passage speed and distance as numbers, or leave both blank.");
+  }
+  if (speed !== null) {
+    if (speed <= 0) throw new Error("The passage speed must be greater than zero.");
+    if (speed > LIMITS.speed) throw new Error("Keep the passage speed at or below 60 knots.");
+  }
+  if (distance !== null) {
+    if (distance <= 0) throw new Error("The passage distance must be greater than zero.");
+    if (distance > LIMITS.distance) {
+      throw new Error("Keep the passage distance at or below 50,000 nautical miles.");
+    }
+  }
+
+  var rateKgH = sfoc * power / 1000;
+  var perDayT = rateKgH * 24 / 1000;
+  var volumeLh = density === null ? null : rateKgH / density * 1000;
+  var volumeDayM3 = density === null ? null : rateKgH * 24 / density;
+  var perNmKg = speed === null ? null : rateKgH / speed;
+  var passageHours = speed === null || distance === null ? null : distance / speed;
+  var passageT = passageHours === null ? null : rateKgH * passageHours / 1000;
+
+  var res = {
+    power: power,
+    sfoc: sfoc,
+    density: density,
+    speed: speed,
+    distance: distance,
+    rateKgH: rateKgH,
+    perDayT: perDayT,
+    volumeLh: volumeLh,
+    volumeDayM3: volumeDayM3,
+    perNmKg: perNmKg,
+    passageHours: passageHours,
+    passageT: passageT,
+    headline: fmt(perDayT, 2) + " t/day",
+    subline: fmtTrim(rateKgH, 2) + " kg/h at " + fmtTrim(sfoc, 3) + " g/kWh \u00d7 " + fmtTrim(power, 2) + " kW",
+    rateText: fmt(rateKgH, 2) + " kg/h",
+    perDayText: fmt(perDayT, 2) + " t",
+    perNmText: perNmKg === null ? null : fmt(perNmKg, 2) + " kg/nm",
+    hoursText: passageHours === null ? null : fmt(passageHours, 2) + " h",
+    passageText: passageT === null ? null : fmt(passageT, 2) + " t"
+  };
+  res.volumeText = volumeLh === null ? null : fmt(volumeLh, 2) + " L/h";
+  res.volumeDayText = volumeDayM3 === null ? null : fmt(volumeDayM3, 2) + " m\u00b3";
+  return res;
+}
+
+return {calculate: calculate, parseNum: parseNum, fmt: fmt, fmtTrim: fmtTrim,
+  round: round, LIMITS: LIMITS};
+})();
+/* sfoc-core:end */
+(function(){
+"use strict";
+var core = SfocCore;
+var els = {
+  power: document.getElementById("in-power"),
+  sfoc: document.getElementById("in-sfoc"),
+  density: document.getElementById("in-density"),
+  speed: document.getElementById("in-speed"),
+  distance: document.getElementById("in-distance"),
+  err: document.getElementById("err"),
+  out: document.getElementById("out")
+};
+
+function row(key, value){
+  var wrap = document.createElement("div");
+  wrap.className = "row";
+  var k = document.createElement("span");
+  k.className = "k";
+  k.textContent = key;
+  var v = document.createElement("span");
+  v.className = "v";
+  v.textContent = value;
+  wrap.appendChild(k);
+  wrap.appendChild(v);
+  return wrap;
+}
+function clear(node){
+  while (node.firstChild) node.removeChild(node.firstChild);
+}
+function placeholder(msg){
+  clear(els.out);
+  var span = document.createElement("span");
+  span.style.color = "var(--text-dim,#9aa3b2)";
+  span.textContent = msg;
+  els.out.appendChild(span);
+}
+
+function calculate(){
+  var input = {
+    power: els.power.value,
+    sfoc: els.sfoc.value,
+    density: els.density.value,
+    speed: els.speed.value,
+    distance: els.distance.value
+  };
+  var res;
+  try {
+    res = core.calculate(input);
+  } catch (error) {
+    els.err.textContent = error.message;
+    placeholder("Check the fields above.");
+    return;
+  }
+  els.err.textContent = "";
+
+  clear(els.out);
+  var big = document.createElement("div");
+  big.className = "big";
+  big.textContent = res.headline;
+  els.out.appendChild(big);
+  var sub = document.createElement("div");
+  sub.className = "sub";
+  sub.textContent = res.subline;
+  els.out.appendChild(sub);
+
+  els.out.appendChild(row("Fuel rate", res.rateText));
+  els.out.appendChild(row("Fuel per day", res.perDayText));
+  if (res.volumeText !== null) els.out.appendChild(row("Volume rate", res.volumeText));
+  if (res.volumeDayText !== null) els.out.appendChild(row("Volume per day", res.volumeDayText));
+  if (res.perNmText !== null) els.out.appendChild(row("Fuel per nautical mile", res.perNmText));
+  if (res.hoursText !== null) els.out.appendChild(row("Passage time", res.hoursText));
+  if (res.passageText !== null) els.out.appendChild(row("Passage fuel", res.passageText));
+}
+
+document.getElementById("sfoc-form").addEventListener("submit", function(event){
+  event.preventDefault();
+  calculate();
+});
+
+[els.power, els.sfoc, els.density, els.speed, els.distance].forEach(function(input){
+  input.addEventListener("input", calculate);
+});
+
+calculate();
+})();
+</script>
+</body>
+</html>

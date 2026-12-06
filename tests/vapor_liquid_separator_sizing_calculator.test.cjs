@@ -46,11 +46,11 @@ assert.match(record.sources[0].url, /^https:\/\//, 'source has an https URL');
 assert.match(record.sources[0].title, /Souders-Brown/, 'the source names the method it documents');
 assert.match(record.sources[0].title, /0\.107/, 'the source documents the k value');
 
-assert.equal(catalog.tools.length, 2751, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2490, 'public tools');
+assert.equal(catalog.tools.length, 2752, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2491, 'public tools');
 assert.equal(
   catalog.tools.filter((tool) => tool.category === 'Oil, Gas & Marine Engineering').length,
-  66,
+  67,
   'Oil, Gas & Marine Engineering count'
 );
 
