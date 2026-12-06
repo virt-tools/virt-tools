@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<script src="/assets/theme-init.js"></script>
+<title>HLS Segment Planner — Virtual Tools</title>
+<meta name="description" content="Plan an HLS media playlist's segment grid: frame-aligned segment length, segment count, final segment, EXT-X-TARGETDURATION and live window duration.">
+<link rel="stylesheet" href="/assets/style.css">
+<style>
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,140px),1fr));gap:12px;margin:10px 0}
+.grid2.wide{grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr))}
+label.f{font-size:13px;opacity:.85;display:block;margin-bottom:4px}
+.field{background:var(--bg,#14181f);border:1px solid var(--border,#2a2f3a);border-radius:8px;padding:10px;min-width:0}
+.field:focus-within{border-color:var(--accent,#6ea8fe);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent,#6ea8fe) 18%,transparent)}
+.field input{box-sizing:border-box;width:100%;background:transparent;color:var(--text,#e6e6e6);border:none;font-size:17px;font-family:ui-monospace,monospace;padding:2px 0;outline:none;min-height:32px}
+.field .unit{font-size:11px;color:var(--text-dim,#9aa3b2);margin-top:4px;line-height:1.35}
+.out{background:var(--bg-elev,#171a21);border:1px solid var(--border,#2a2f3a);border-radius:10px;padding:16px;margin:14px 0}
+.out .big{font-size:clamp(1.6rem,6vw,2.3rem);font-weight:800;font-family:ui-monospace,monospace;text-align:center;padding:4px 0 6px;overflow-wrap:anywhere}
+.out .sub{text-align:center;color:var(--text-dim,#9aa3b2);font-size:13px;margin:0 0 12px;line-height:1.45;overflow-wrap:anywhere}
+.out .row{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:6px 0;border-bottom:1px solid var(--border,#2a2f3a);font-size:14px}
+.out .row:last-child{border-bottom:none}
+.out .row .k{color:var(--text-dim,#9aa3b2)}
+.out .row .v{font-family:ui-monospace,monospace;font-weight:700;color:var(--accent,#6ea8fe);text-align:right;overflow-wrap:anywhere}
+.verdict{text-align:left;font-size:13px;line-height:1.55;margin:12px 0 0;color:var(--text-dim,#9aa3b2)}
+.verdict strong{color:var(--text,#e6e6e6)}
+.verdict code{font-family:ui-monospace,monospace;color:var(--text,#e6e6e6);overflow-wrap:anywhere}
+.actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:14px 0 4px}
+.actions button{font:inherit;font-weight:600;padding:10px 22px;border-radius:8px;border:1px solid var(--accent,#6ea8fe);background:var(--accent,#6ea8fe);color:var(--on-accent,#fff);cursor:pointer;min-height:44px}
+.actions button:hover{filter:brightness(1.08)}
+.actions button:focus-visible{outline:3px solid var(--accent,#6ea8fe);outline-offset:2px}
+.err{color:var(--bad,#f87171);font-size:13px;margin:6px 0;min-height:1.2em;line-height:1.45}
+.note{color:var(--text-dim,#9aa3b2);font-size:.85rem;margin:10px 0 0;line-height:1.55}
+@media (max-width:360px){.out .row{display:block}.out .row .v{display:block;text-align:left;margin-top:2px}}
+</style>
+</head>
+<body>
+<div id="site-header"></div>
+<main>
+<div class="tool-header">
+<h1>HLS Segment Planner</h1>
+<p>Plan the segment grid of an HLS media playlist: how long each segment runs once it is snapped to whole keyframe intervals, how many segments a runtime needs, the final short segment, the integer target duration and the live window.</p>
+</div>
+<div class="panel">
+<form id="hls-form" novalidate>
+<div class="grid2 wide">
+<div class="field"><label class="f" for="in-runtime">Runtime</label><input type="text" id="in-runtime" autocomplete="off" value="1:00:00"><div class="unit">seconds, MM:SS or HH:MM:SS</div></div>
+<div class="field"><label class="f" for="in-fps">Frame rate</label><input type="text" id="in-fps" inputmode="decimal" autocomplete="off" list="fps-list" value="25"><div class="unit">frames per second, 1–240</div></div>
+</div>
+<div class="grid2">
+<div class="field"><label class="f" for="in-segment">Segment length</label><input type="text" id="in-segment" inputmode="decimal" autocomplete="off" value="6"><div class="unit">seconds requested per segment</div></div>
+<div class="field"><label class="f" for="in-keyframe">Keyframe interval</label><input type="text" id="in-keyframe" inputmode="decimal" autocomplete="off" value="2"><div class="unit">seconds between IDRs</div></div>
+<div class="field"><label class="f" for="in-window">Live window</label><input type="text" id="in-window" inputmode="numeric" autocomplete="off" value="6"><div class="unit">segments kept in the playlist</div></div>
+</div>
+<datalist id="fps-list">
+<option value="23.976"></option><option value="24"></option><option value="25"></option><option value="29.97"></option><option value="30"></option><option value="48"></option><option value="50"></option><option value="59.94"></option><option value="60"></option>
+</datalist>
+<div class="err" id="err" role="alert" aria-live="polite"></div>
+<div class="actions"><button type="submit">Plan the segments</button></div>
+</form>
+<div class="out" id="out" aria-live="polite" aria-atomic="true"><span style="color:var(--text-dim,#9aa3b2)">Enter a runtime, frame rate, segment length and keyframe interval.</span></div>
+<p class="note">A media segment can only start on a keyframe, so the planned length is a whole number of GOPs: the planner takes the number of GOPs nearest your segment length and, on a tie, the shorter option so the segment does not overshoot the request. Segment durations are frame-exact and shown to the millisecond, enough accuracy for the EXTINF durations to sum within one frame over a long playlist. EXT-X-TARGETDURATION is the ceiling of the longest EXTINF, an integer that satisfies the rule that every segment duration, rounded to the nearest integer, stays within it. The window is the number of segments a live playlist retains; a VOD playlist lists them all. This plans the segment grid only: it does not encode, cut or validate media, choose bitrates, or read an existing playlist.</p>
+</div>
+</main>
+<script src="/assets/app.js"></script>
+<script>
+/* hls-segment-core:start */
+var HlsSegmentCore = (function(){
+"use strict";
+
+var MAX_RUNTIME_MS = 24 * 60 * 60 * 1000;
+var MIN_SPAN_MS = 100;
+var MAX_SPAN_MS = 60 * 1000;
+var MAX_WINDOW = 100;
+
+function fail(message){
+  throw new Error(message);
+}
+
+function parseDuration(value){
+  var raw = String(value == null ? "" : value).trim();
+  if (!raw) fail("Runtime is required.");
+  var format = "Enter the runtime as seconds, MM:SS or HH:MM:SS, with at most three decimals.";
+  var match;
+  var ms;
+  if (/^\d+(?:\.\d{1,3})?$/.test(raw)){
+    ms = Math.round(Number(raw) * 1000);
+  } else if ((match = /^(\d{1,3}):([0-5]\d)(?:\.(\d{1,3}))?$/.exec(raw))){
+    ms = (Number(match[1]) * 60 + Number(match[2])) * 1000;
+    if (match[3]) ms += Math.round(Number("0." + match[3]) * 1000);
+  } else if ((match = /^(\d{1,3}):([0-5]\d):([0-5]\d)(?:\.(\d{1,3}))?$/.exec(raw))){
+    ms = ((Number(match[1]) * 60 + Number(match[2])) * 60 + Number(match[3])) * 1000;
+    if (match[4]) ms += Math.round(Number("0." + match[4]) * 1000);
+  } else {
+    fail(format);
+  }
+  if (!isFinite(ms) || ms < 1 || ms > MAX_RUNTIME_MS){
+    fail("The runtime must be from 0.001 s to 24 hours.");
+  }
+  return ms;
+}
+
+function parseRate(value){
+  var raw = String(value == null ? "" : value).trim();
+  if (!raw) fail("Frame rate is required.");
+  var message = "The frame rate must be a number from 1 to 240 fps, with at most three decimals.";
+  if (!/^\d{1,3}(?:\.\d{1,3})?$/.test(raw)) fail(message);
+  var milli = Math.round(Number(raw) * 1000);
+  if (!isFinite(milli) || milli < 1000 || milli > 240000) fail(message);
+  return milli;
+}
+
+function parseSpan(value, label){
+  var raw = String(value == null ? "" : value).trim();
+  if (!raw) fail(label.charAt(0).toUpperCase() + label.slice(1) + " is required.");
+  var message = "The " + label + " must be from 0.1 to 60 seconds, with at most three decimals.";
+  if (!/^\d{1,3}(?:\.\d{1,3})?$/.test(raw)) fail(message);
+  var ms = Math.round(Number(raw) * 1000);
+  if (!isFinite(ms) || ms < MIN_SPAN_MS || ms > MAX_SPAN_MS) fail(message);
+  return ms;
+}
+
+function parseWindow(value){
+  var raw = String(value == null ? "" : value).trim();
+  if (!raw) fail("The live window is required.");
+  var message = "The live window must be a whole number of segments from 1 to " + MAX_WINDOW + ".";
+  if (!/^\d{1,3}$/.test(raw)) fail(message);
+  var count = Number(raw);
+  if (!isFinite(count) || count < 1 || count > MAX_WINDOW) fail(message);
+  return count;
+}
+
+function roundDiv(numerator, denominator){
+  return Math.floor((numerator + Math.floor(denominator / 2)) / denominator);
+}
+
+function ceilDiv(numerator, denominator){
+  return Math.floor((numerator + denominator - 1) / denominator);
+}
+
+function calculate(input){
+  var options = input || {};
+  var runtimeMs = parseDuration(options.runtime);
+  var fpsMilli = parseRate(options.frameRate);
+  var segmentMs = parseSpan(options.segmentLength, "segment length");
+  var keyframeMs = parseSpan(options.keyframeInterval, "keyframe interval");
+  var window = parseWindow(options.window);
+
+  var totalFrames = Math.max(1, roundDiv(runtimeMs * fpsMilli, 1000000));
+  var gopFrames = Math.max(1, roundDiv(keyframeMs * fpsMilli, 1000000));
+  var requestedFrames = segmentMs * fpsMilli;
+  var denominator = 1000000 * gopFrames;
+  var gopsPerSegment = Math.max(1, Math.ceil((2 * requestedFrames - denominator) / (2 * denominator)));
+  var segmentFrames = gopsPerSegment * gopFrames;
+  var segments = ceilDiv(totalFrames, segmentFrames);
+  var lastFrames = totalFrames - (segments - 1) * segmentFrames;
+  var longestFrames = segments === 1 ? lastFrames : segmentFrames;
+  var targetDuration = Math.floor((longestFrames * 1000 + fpsMilli - 1) / fpsMilli);
+  var segmentSeconds = segmentFrames * 1000 / fpsMilli;
+  var lastSeconds = lastFrames * 1000 / fpsMilli;
+  var windowSegments = Math.min(window, segments);
+  var windowSeconds = segments === 1 ? lastSeconds : windowSegments * segmentSeconds;
+
+  return {
+    runtimeSeconds: runtimeMs / 1000,
+    frameRate: fpsMilli / 1000,
+    segmentLength: segmentMs / 1000,
+    keyframeInterval: keyframeMs / 1000,
+    window: window,
+    totalFrames: totalFrames,
+    gopFrames: gopFrames,
+    gopsPerSegment: gopsPerSegment,
+    segmentFrames: segmentFrames,
+    segmentSeconds: segmentSeconds,
+    segments: segments,
+    lastFrames: lastFrames,
+    lastSeconds: lastSeconds,
+    targetDuration: targetDuration,
+    windowSegments: windowSegments,
+    windowSeconds: windowSeconds,
+    driftMs: Math.round(segmentFrames * 1000000 / fpsMilli) - segmentMs,
+    shortRuntime: totalFrames < segmentFrames,
+    longKeyframe: gopFrames * 1000000 > requestedFrames,
+    windowCovered: segments <= window
+  };
+}
+
+return {
+  MAX_WINDOW: MAX_WINDOW,
+  calculate: calculate
+};
+})();
+/* hls-segment-core:end */
+(function(){
+"use strict";
+
+var els = {
+  runtime: document.getElementById("in-runtime"),
+  frameRate: document.getElementById("in-fps"),
+  segmentLength: document.getElementById("in-segment"),
+  keyframeInterval: document.getElementById("in-keyframe"),
+  window: document.getElementById("in-window"),
+  err: document.getElementById("err"),
+  out: document.getElementById("out")
+};
+
+function clear(node){
+  while (node.firstChild) node.removeChild(node.firstChild);
+}
+function group(value){
+  return String(value).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+}
+function fixed(value){
+  return Number(value).toFixed(3);
+}
+function clock(seconds){
+  var total = Math.round(seconds * 1000) / 1000;
+  var hours = Math.floor(total / 3600);
+  var minutes = Math.floor((total - hours * 3600) / 60);
+  var rest = total - hours * 3600 - minutes * 60;
+  var text = hours > 0 ? hours + ":" + String(minutes).padStart(2, "0") : String(minutes);
+  return text + ":" + String(Math.floor(rest)).padStart(2, "0") + (rest % 1 ? String((rest % 1).toFixed(3)).slice(1) : "");
+}
+function signedMs(value){
+  if (value === 0) return "0 ms";
+  return (value > 0 ? "+" : "−") + group(Math.abs(value)) + " ms";
+}
+function addRow(parent, label, value){
+  var row = document.createElement("div");
+  row.className = "row";
+  var key = document.createElement("span");
+  key.className = "k";
+  key.textContent = label;
+  var val = document.createElement("span");
+  val.className = "v";
+  val.textContent = value;
+  row.appendChild(key);
+  row.appendChild(val);
+  parent.appendChild(row);
+}
+function placeholder(node, message){
+  var span = document.createElement("span");
+  span.style.color = "var(--text-dim,#9aa3b2)";
+  span.textContent = message;
+  node.appendChild(span);
+}
+function render(result){
+  clear(els.out);
+
+  var big = document.createElement("div");
+  big.className = "big";
+  big.textContent = group(result.segments) + (result.segments === 1 ? " segment" : " segments");
+  var sub = document.createElement("div");
+  sub.className = "sub";
+  sub.textContent = fixed(result.segmentSeconds) + " s each · " + clock(result.runtimeSeconds) + " at " + result.frameRate + " fps";
+  els.out.appendChild(big);
+  els.out.appendChild(sub);
+
+  var gopSeconds = result.gopFrames * 1000 / (result.frameRate * 1000);
+  addRow(els.out, "GOP from the keyframe interval", group(result.gopFrames) + " frames · " + fixed(gopSeconds) + " s");
+  addRow(els.out, "GOPs per segment", result.gopsPerSegment + " × " + group(result.gopFrames) + " = " + group(result.segmentFrames) + " frames");
+  addRow(els.out, "Segment length (EXTINF)", fixed(result.segmentSeconds) + " s");
+  addRow(els.out, "Final segment", group(result.lastFrames) + " frames · " + fixed(result.lastSeconds) + " s");
+  addRow(els.out, "Target duration", result.targetDuration + " s (#EXT-X-TARGETDURATION)");
+  addRow(els.out, "Playlist window", group(result.windowSegments) + " of " + group(result.segments) + " segments · " + fixed(result.windowSeconds) + " s");
+  addRow(els.out, "Drift from the requested length", signedMs(result.driftMs));
+
+  var verdict = document.createElement("p");
+  verdict.className = "verdict";
+  if (result.shortRuntime){
+    verdict.textContent = "The runtime is shorter than one segment, so the playlist holds a single ";
+    var only = document.createElement("strong");
+    only.textContent = fixed(result.lastSeconds) + " s segment";
+    verdict.appendChild(only);
+    verdict.appendChild(document.createTextNode(", and the target duration comes from it."));
+  } else if (result.longKeyframe){
+    var longText = document.createElement("strong");
+    longText.textContent = "The keyframe interval is longer than the requested segment";
+    verdict.appendChild(longText);
+    verdict.appendChild(document.createTextNode(", so a segment can only be one GOP and runs " + fixed(result.segmentSeconds) + " s."));
+  } else {
+    verdict.appendChild(document.createTextNode("Every segment starts on an IDR. Write "));
+    var target = document.createElement("code");
+    target.textContent = "#EXT-X-TARGETDURATION:" + result.targetDuration;
+    verdict.appendChild(target);
+    verdict.appendChild(document.createTextNode(" once and "));
+    var extinf = document.createElement("code");
+    extinf.textContent = "#EXTINF:" + fixed(result.segmentSeconds) + ",";
+    verdict.appendChild(extinf);
+    verdict.appendChild(document.createTextNode(" for each full segment."));
+  }
+  els.out.appendChild(verdict);
+
+  if (result.window < 6){
+    var warn = document.createElement("p");
+    warn.className = "verdict";
+    warn.textContent = "A live playlist should keep at least six segments (Apple's HLS authoring specification); this window keeps " + result.window + ".";
+    els.out.appendChild(warn);
+  }
+}
+
+function run(){
+  var result;
+  try {
+    result = HlsSegmentCore.calculate({
+      runtime: els.runtime.value,
+      frameRate: els.frameRate.value,
+      segmentLength: els.segmentLength.value,
+      keyframeInterval: els.keyframeInterval.value,
+      window: els.window.value
+    });
+  } catch (error){
+    els.err.textContent = error.message;
+    clear(els.out);
+    placeholder(els.out, "Check the highlighted field.");
+    return;
+  }
+  els.err.textContent = "";
+  render(result);
+}
+
+var inputs = [els.runtime, els.frameRate, els.segmentLength, els.keyframeInterval, els.window];
+inputs.forEach(function(input){
+  input.addEventListener("input", run);
+});
+document.getElementById("hls-form").addEventListener("submit", function(event){
+  event.preventDefault();
+  run();
+});
+
+run();
+})();
+</script>
+</body>
+</html>
