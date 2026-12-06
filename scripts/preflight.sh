@@ -780,6 +780,7 @@ node tests/sharpening_angle_calculator.test.cjs
 node tests/contour_interval_planner.test.cjs
 node tests/horizontal_curve_calculator.test.cjs
 node tests/vogel_inflow_performance_calculator.test.cjs
+node tests/guitar_intonation_calculator.test.cjs
 
 python3 -m unittest discover -s tests -p 'test_*.py'
 
