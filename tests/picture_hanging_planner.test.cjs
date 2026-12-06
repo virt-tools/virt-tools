@@ -165,7 +165,7 @@ for (const id of ['hp-form', 'hp-err', 'hp-out', 'hp-frames', 'reset', 'submit']
 }
 
 const publicCount = catalog.tools.filter((tool) => tool.listed).length;
-assert.equal(publicCount, 2515, 'public total');
+assert.equal(publicCount, 2516, 'public total');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Home & Garden').length, 68, 'Home & Garden count');
 
 console.log('picture-hanging: ' + fixture.cases.length + ' catalog cases, the Fraction fixture, the hanging identities and page contracts passed');
