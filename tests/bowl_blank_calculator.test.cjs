@@ -157,9 +157,9 @@ assert.equal(new Set(record.aliases).size, record.aliases.length, 'aliases are i
 for (const alias of ['Bowl Blank Calculator', 'bowl blank calculator', 'woodturning blank calculator']) {
   assert.ok(record.aliases.includes(alias), 'alias present: ' + alias);
 }
-assert.equal(catalog.tools.length, 2773, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2512, 'public tools');
-assert.equal(catalog.tools.filter((tool) => tool.category === 'Crafts & Hobbies').length, 67,
+assert.equal(catalog.tools.length, 2774, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2513, 'public tools');
+assert.equal(catalog.tools.filter((tool) => tool.category === 'Crafts & Hobbies').length, 68,
   'Crafts & Hobbies count');
 
 const owners = new Map();
