@@ -200,8 +200,8 @@ assert.ok(!html.includes('http://') && !html.includes('https://'), 'no absolute 
 assert.ok(!/unsafe-eval/.test(html), 'no eval permission requested');
 assert.match(html, /min-height:44px/, 'touch targets keep a 44 px floor');
 
-assert.equal(catalog.tools.length, 2756, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2495, 'public tools');
+assert.equal(catalog.tools.length, 2757, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2496, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Health').length, 52, 'Health count');
 
 console.log('race carbohydrate fueling planner: ' + entry.testCases.length + ' catalog cases, ' + checked + ' seeded plans, refusals and page contract pass');
