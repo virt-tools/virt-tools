@@ -761,6 +761,7 @@ node tests/hls_segment_planner.test.cjs
 node tests/pond_liner_planner.test.cjs
 node tests/svg_to_png_converter.test.cjs
 node tests/water_supply_fixture_unit_calculator.test.cjs
+node tests/langelier_saturation_index_calculator.test.cjs
 
 python3 -m unittest discover -s tests -p 'test_*.py'
 

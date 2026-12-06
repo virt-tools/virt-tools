@@ -55,8 +55,8 @@ for (const source of record.sources) {
 assert.ok(record.sources.some((source) => source.url.includes('osha.gov/otm')), 'the OTM equations are cited');
 assert.ok(record.sources.some((source) => source.url.includes('cdc.gov/niosh/docs/2016-106')), 'the NIOSH criteria document is cited');
 
-assert.equal(catalog.tools.length, 2758, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2497, 'public tools');
+assert.equal(catalog.tools.length, 2759, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2498, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Health').length, 52, 'Health count');
 
 // The slug, name and aliases must not collide with another record's identity.
