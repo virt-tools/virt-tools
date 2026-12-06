@@ -756,6 +756,7 @@ node tests/vertical_curve_calculator.test.cjs
 node tests/aerial_survey_flight_planner.test.cjs
 node tests/specific_fuel_consumption_calculator.test.cjs
 node tests/negative_harmony_mapper.test.cjs
+node tests/total_ink_coverage_checker.test.cjs
 
 python3 -m unittest discover -s tests -p 'test_*.py'
 

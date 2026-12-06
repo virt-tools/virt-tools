@@ -19,8 +19,8 @@ const C = sandbox.module.exports;
 const catalog = JSON.parse(fs.readFileSync(path.join(root, 'frontend/assets/tool-catalog.json'), 'utf8'));
 const entry = catalog.tools.find((tool) => tool.slug === 'tree-watering-calculator');
 assert.ok(entry, 'catalog entry missing');
-assert.equal(catalog.tools.length, 2753, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2492, 'public tools');
+assert.equal(catalog.tools.length, 2754, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2493, 'public tools');
 assert.ok(entry.testCases.length >= 24, `expected at least 24 cases, found ${entry.testCases.length}`);
 
 const close = (actual, expected, message) => {
