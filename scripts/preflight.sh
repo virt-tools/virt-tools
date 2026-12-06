@@ -764,6 +764,7 @@ node tests/water_supply_fixture_unit_calculator.test.cjs
 node tests/langelier_saturation_index_calculator.test.cjs
 node tests/sshfp_record_builder.test.cjs
 node tests/octave_band_calculator.test.cjs
+node tests/psi_stall_decoder.test.cjs
 
 python3 -m unittest discover -s tests -p 'test_*.py'
 
