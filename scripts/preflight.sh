@@ -778,6 +778,7 @@ node tests/business_hours_due_date_calculator.test.cjs
 node tests/bson_inspector.test.cjs
 node tests/sharpening_angle_calculator.test.cjs
 node tests/contour_interval_planner.test.cjs
+node tests/horizontal_curve_calculator.test.cjs
 
 python3 -m unittest discover -s tests -p 'test_*.py'
 
