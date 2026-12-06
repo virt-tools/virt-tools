@@ -261,8 +261,8 @@ for (const tool of catalog.tools) {
 for (const key of [record.slug, record.name].concat(record.aliases)) {
   assert.deepEqual(Array.from(keyOwners.get(String(key).toLowerCase())), [slug], 'catalog key is unique: ' + key);
 }
-assert.equal(catalog.tools.length, 2760, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2499, 'public total');
+assert.equal(catalog.tools.length, 2761, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2500, 'public total');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Mechanical & Structural Engineering').length, 67,
   'Mechanical count');
 
