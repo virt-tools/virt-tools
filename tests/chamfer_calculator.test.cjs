@@ -209,9 +209,9 @@ assert.equal(run({ given: 'width', value: 9.999, diameter: 20 }).chamferDiameter
 assert.equal(run({ edge: 'internal', given: 'width', value: 10, diameter: 20 }).chamferDiameter, 40);
 
 // ---- Catalog record: counts, cases and metadata.
-assert.equal(catalog.tools.length, 2769, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2508, 'public tools');
-assert.equal(catalog.tools.filter((tool) => tool.category === 'Mechanical & Structural Engineering').length, 67,
+assert.equal(catalog.tools.length, 2770, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2509, 'public tools');
+assert.equal(catalog.tools.filter((tool) => tool.category === 'Mechanical & Structural Engineering').length, 68,
   'Mechanical & Structural Engineering count');
 assert.equal(record.category, 'Mechanical & Structural Engineering');
 assert.equal(record.subcategory, 'Estimation & calculation');
