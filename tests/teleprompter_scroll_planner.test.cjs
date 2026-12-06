@@ -228,8 +228,8 @@ assert.equal(new Set(record.tags).size, record.tags.length, 'tags are unique');
 assert.equal(new Set(record.aliases).size, record.aliases.length, 'aliases are unique');
 assert.ok(record.tags.includes('teleprompter'));
 assert.ok(record.aliases.includes('Teleprompter Speed Calculator'));
-assert.equal(catalog.tools.length, 2755, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2494, 'public tools');
+assert.equal(catalog.tools.length, 2756, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2495, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Video').length, 67, 'Video count');
 assert.equal(catalog.tools.filter((tool) => tool.slug === slug).length, 1, 'no rival record');
 for (const tool of catalog.tools) {
