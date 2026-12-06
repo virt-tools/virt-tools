@@ -135,8 +135,8 @@ assert.ok(record.sources.some((source) => source.url.includes('nikonusa.com')), 
 assert.ok(record.sources.some((source) => source.url.includes('adobe.com')), 'Adobe is cited');
 assert.ok(!/\bbearer\b/i.test(JSON.stringify(record)), 'no feedback identifiers');
 
-assert.equal(catalog.tools.length, 2762, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2501, 'public tools');
+assert.equal(catalog.tools.length, 2763, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2502, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Image').length, 68, 'Image count');
 
 // ---- Every catalog case replays through the same core the page uses.

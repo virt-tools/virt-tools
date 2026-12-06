@@ -155,8 +155,8 @@ assert.equal(new Set(record.aliases).size, record.aliases.length, 'aliases are i
 for (const alias of ['Superheat Calculator', 'Subcooling Calculator', 'Target Superheat Calculator']) {
   assert.ok(record.aliases.includes(alias), 'alias present: ' + alias);
 }
-assert.equal(catalog.tools.length, 2762, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2501, 'public tools');
+assert.equal(catalog.tools.length, 2763, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2502, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Home Systems').length, 68, 'Home Systems count');
 
 // ---- Slug, name and aliases are unique across every record.
