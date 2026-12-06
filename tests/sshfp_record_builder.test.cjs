@@ -45,8 +45,8 @@ for (const source of record.sources) {
   assert.ok(source.title.length > 40, 'the source titles describe what they support');
 }
 
-assert.equal(catalog.tools.length, 2763, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2502, 'public tools');
+assert.equal(catalog.tools.length, 2764, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2503, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Networking').length, 68, 'Networking count');
 assert.equal(catalog.tools.filter((tool) => tool.slug === slug).length, 1, 'the slug appears once');
 

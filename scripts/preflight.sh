@@ -766,6 +766,7 @@ node tests/sshfp_record_builder.test.cjs
 node tests/octave_band_calculator.test.cjs
 node tests/psi_stall_decoder.test.cjs
 node tests/tc_tbf_shaper_calculator.test.cjs
+node tests/package_exports_resolver.test.cjs
 
 python3 -m unittest discover -s tests -p 'test_*.py'
 
