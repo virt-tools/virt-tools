@@ -25,8 +25,8 @@ const C = sandbox.module.exports;
 const catalog = JSON.parse(fs.readFileSync(path.join(root, 'frontend/assets/tool-catalog.json'), 'utf8'));
 const entry = catalog.tools.find((tool) => tool.slug === slug);
 assert.ok(entry, 'catalog record missing');
-assert.equal(catalog.tools.length, 2759, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2498, 'public tools');
+assert.equal(catalog.tools.length, 2760, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2499, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Sports & Outdoors').length, 67,
   'Sports & Outdoors count');
 assert.equal(entry.category, 'Sports & Outdoors', 'category');
