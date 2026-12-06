@@ -773,6 +773,7 @@ node tests/frequency_counter_resolution_planner.test.cjs
 node tests/gas_concentration_converter.test.cjs
 node tests/sailing_vmg_calculator.test.cjs
 node tests/cam_follower_motion_calculator.test.cjs
+node tests/vbt_load_velocity_profile.test.cjs
 
 python3 -m unittest discover -s tests -p 'test_*.py'
 

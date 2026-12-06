@@ -203,8 +203,8 @@ assert.equal(record.listed, true);
 assert.equal(record.sources.length, 2);
 for (const source of record.sources) assert.match(source.url, /^https:\/\/man7\.org\//);
 assert.equal(catalog.tools.filter((tool) => tool.category === 'System').length, 68, 'System count');
-assert.equal(catalog.tools.length, 2770, 'catalog total');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2509, 'public total');
+assert.equal(catalog.tools.length, 2771, 'catalog total');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2510, 'public total');
 
 const kinds = record.testCases.reduce((acc, item) => {
   acc[item.kind] = (acc[item.kind] || 0) + 1;
