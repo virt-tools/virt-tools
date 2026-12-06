@@ -775,6 +775,7 @@ node tests/sailing_vmg_calculator.test.cjs
 node tests/cam_follower_motion_calculator.test.cjs
 node tests/vbt_load_velocity_profile.test.cjs
 node tests/business_hours_due_date_calculator.test.cjs
+node tests/bson_inspector.test.cjs
 
 python3 -m unittest discover -s tests -p 'test_*.py'
 
