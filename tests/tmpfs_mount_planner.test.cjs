@@ -24,8 +24,8 @@ vm.runInContext(core + '\nmodule.exports = TmpfsCore;', sandbox);
 const C = sandbox.module.exports;
 
 const catalog = JSON.parse(fs.readFileSync(path.join(root, 'frontend/assets/tool-catalog.json'), 'utf8'));
-assert.equal(catalog.tools.length, 2771, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2510, 'public tools');
+assert.equal(catalog.tools.length, 2772, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2511, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'System').length, 68, 'System count');
 const record = catalog.tools.find((tool) => tool.slug === slug);
 assert.ok(record, 'catalog record exists');
