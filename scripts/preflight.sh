@@ -768,6 +768,7 @@ node tests/psi_stall_decoder.test.cjs
 node tests/tc_tbf_shaper_calculator.test.cjs
 node tests/package_exports_resolver.test.cjs
 node tests/sshd_config_reviewer.test.cjs
+node tests/can_size_converter.test.cjs
 
 python3 -m unittest discover -s tests -p 'test_*.py'
 
