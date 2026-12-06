@@ -155,9 +155,9 @@ assert.equal(C.formatUtc(1795996800), '2026-11-30 00:00:00 UTC');
 assert.equal(C.formatUtc(NaN), '');
 
 /* ---- 7. Catalog metadata and page contract. ---- */
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2503, 'public tools');
-assert.equal(catalog.tools.length, 2764, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.category === 'Security').length, 67, 'Security count');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2504, 'public tools');
+assert.equal(catalog.tools.length, 2765, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.category === 'Security').length, 68, 'Security count');
 assert.equal(record.category, 'Security');
 assert.equal(record.subcategory, 'Analysis & validation');
 assert.equal(record.risk, 'low');

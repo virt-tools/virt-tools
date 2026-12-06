@@ -232,9 +232,9 @@ for (const tag of ['mta-sts', 'starttls', 'smtp-tls-policy']) {
 }
 
 // ---- Catalog totals and the category this tool joins.
-assert.equal(catalog.tools.length, 2764, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2503, 'public tools');
-assert.equal(catalog.tools.filter((tool) => tool.category === 'Security').length, 67, 'Security count');
+assert.equal(catalog.tools.length, 2765, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2504, 'public tools');
+assert.equal(catalog.tools.filter((tool) => tool.category === 'Security').length, 68, 'Security count');
 
 // ---- Page contract.
 assert.ok(/<h1>MTA-STS Policy Builder<\/h1>/.test(html), 'heading');
