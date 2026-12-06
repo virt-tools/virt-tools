@@ -50,8 +50,8 @@ assert.ok(record.sources.some((source) => source.url.includes('rfc5798.txt')), '
 assert.ok(record.sources.some((source) => source.url.includes('rfc2281.txt')), 'RFC 2281 is cited');
 assert.ok(record.sources.some((source) => source.url.includes('cisco.com')), 'the HSRP version 2 ranges are cited');
 
-assert.equal(catalog.tools.length, 2767, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2506, 'public tools');
+assert.equal(catalog.tools.length, 2768, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2507, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Networking').length, 68, 'Networking count');
 
 // The slug, name and aliases must not be shared with another record.

@@ -770,6 +770,7 @@ node tests/package_exports_resolver.test.cjs
 node tests/sshd_config_reviewer.test.cjs
 node tests/can_size_converter.test.cjs
 node tests/frequency_counter_resolution_planner.test.cjs
+node tests/gas_concentration_converter.test.cjs
 
 python3 -m unittest discover -s tests -p 'test_*.py'
 
