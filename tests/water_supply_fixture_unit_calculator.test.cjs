@@ -45,9 +45,9 @@ for (const source of record.sources) {
 }
 assert.match(record.sources[0].url, /\.pdf$/, 'the code-table source is a document');
 
-assert.equal(catalog.tools.length, 2782, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2521, 'public tools');
-assert.equal(catalog.tools.filter((tool) => tool.category === 'Home Systems').length, 68, 'Home Systems count');
+assert.equal(catalog.tools.length, 2783, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2522, 'public tools');
+assert.equal(catalog.tools.filter((tool) => tool.category === 'Home Systems').length, 69, 'Home Systems count');
 
 // The slug, name and aliases must not be shared with another record.
 for (const tool of catalog.tools) {
