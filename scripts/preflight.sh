@@ -804,6 +804,7 @@ node tests/unicode_range_builder.test.cjs
 node tests/basin_morphometry_calculator.test.cjs
 node tests/falling_head_permeability_calculator.test.cjs
 node tests/oil_in_place_calculator.test.cjs
+node tests/polymeter_alignment_calculator.test.cjs
 
 python3 -m unittest discover -s tests -p 'test_*.py'
 
