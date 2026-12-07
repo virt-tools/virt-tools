@@ -794,6 +794,7 @@ node tests/ping_output_analyzer.test.cjs
 node tests/github_actions_matrix_expander.test.cjs
 node tests/jwks_key_set_inspector.test.cjs
 node tests/grain_bill_gravity_calculator.test.cjs
+node tests/nr_arfcn_converter.test.cjs
 
 python3 -m unittest discover -s tests -p 'test_*.py'
 

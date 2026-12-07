@@ -213,9 +213,9 @@ assert.equal(goldens, 11, 'golden cases');
 assert.equal(refusals, 10, 'refusal cases');
 
 // ---- Catalog totals pinned site-wide.
-assert.equal(catalog.tools.length, 2791, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2530, 'public tools');
-assert.equal(catalog.tools.filter((tool) => tool.category === 'Communications Engineering').length, 68,
+assert.equal(catalog.tools.length, 2792, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2531, 'public tools');
+assert.equal(catalog.tools.filter((tool) => tool.category === 'Communications Engineering').length, 69,
   'Communications Engineering count');
 
 // ---- Page contract.
