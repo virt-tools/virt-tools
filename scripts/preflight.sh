@@ -799,6 +799,7 @@ node tests/grain_bill_gravity_calculator.test.cjs
 node tests/nr_arfcn_converter.test.cjs
 node tests/swg_wire_gauge_converter.test.cjs
 node tests/dst_gap_ambiguity_checker.test.cjs
+node tests/unicode_range_builder.test.cjs
 
 python3 -m unittest discover -s tests -p 'test_*.py'
 

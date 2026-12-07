@@ -104,8 +104,8 @@ assert.ok(record.sources.some((source) => source.url.includes('wartsila.com')), 
 assert.ok(record.sources.some((source) => source.url.includes('cultofsea.com')), 'Cult of Sea is cited');
 assert.ok(record.sources.some((source) => source.url.includes('wikipedia.org')), 'Wikipedia is cited');
 
-assert.equal(catalog.tools.length, 2796, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2535, 'public tools');
+assert.equal(catalog.tools.length, 2797, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2536, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Oil, Gas & Marine Engineering').length, 68,
   'Oil, Gas & Marine Engineering count');
 

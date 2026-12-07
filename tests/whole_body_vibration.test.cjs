@@ -55,8 +55,8 @@ for (const source of record.sources) {
 assert.ok(record.sources.some((source) => source.url.includes('hse.gov.uk/vibration/wbv')), 'the regulations are cited');
 assert.ok(record.sources.some((source) => source.url.includes('safeworkaustralia')), 'the dominant-axis guide is cited');
 
-assert.equal(catalog.tools.length, 2796, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2535, 'public tools');
+assert.equal(catalog.tools.length, 2797, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2536, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Health').length, 53, 'Health count');
 
 // The slug, name and aliases must not collide with another record's identity.

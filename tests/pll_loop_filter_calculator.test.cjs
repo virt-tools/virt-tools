@@ -45,8 +45,8 @@ for (const source of record.sources) {
 assert.ok(record.sources.some((source) => source.url.includes('snaa106c')), 'TI PLL book source');
 assert.ok(record.sources.some((source) => source.url.includes('Phase-locked_loop')), 'PLL topology source');
 
-assert.equal(catalog.tools.length, 2796, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2535, 'public tools');
+assert.equal(catalog.tools.length, 2797, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2536, 'public tools');
 assert.equal(
   catalog.tools.filter((tool) => tool.category === 'Communications Engineering').length,
   69,
