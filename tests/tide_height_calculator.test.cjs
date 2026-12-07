@@ -205,7 +205,7 @@ for (const tool of catalog.tools) {
   }
 }
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Geography').length, 69, 'Geography count');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2538, 'public tools');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2539, 'public tools');
 
 // ---- Replay every case stored in the record.
 for (const item of record.testCases) {
