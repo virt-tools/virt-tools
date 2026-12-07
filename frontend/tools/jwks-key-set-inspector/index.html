@@ -1,0 +1,822 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<script src="/assets/theme-init.js"></script>
+<title>JWKS Key Set Inspector &mdash; Virtual Tools</title>
+<meta name="description" content="Inspect a JSON Web Key Set locally: list each key's type, curve or modulus size, use and algorithm, compute its RFC 7638 SHA-256 thumbprint, and flag weak sizes, private material, duplicate kids and mismatched algorithms.">
+<link rel="stylesheet" href="/assets/style.css">
+<style>
+.field{display:flex;flex-direction:column;gap:6px;margin:0}
+.field label{font-size:13px;color:var(--text-dim,#9aa3b2)}
+textarea#jwks{box-sizing:border-box;width:100%;min-height:160px;padding:10px 12px;border-radius:8px;
+  border:1px solid var(--border,#2a2f3a);background:var(--bg-elev,#171a21);color:var(--text,#e6e6e6);
+  font-family:ui-monospace,monospace;font-size:12.5px;line-height:1.5;resize:vertical;outline:none;
+  overflow-wrap:anywhere;word-break:break-all}
+textarea#jwks:focus-visible{outline:2px solid var(--accent,#6ea8fe);outline-offset:1px}
+textarea#jwks::placeholder{color:var(--text-dim,#9aa3b2)}
+.actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:12px 0 0}
+.actions button{font:inherit;font-weight:600;padding:10px 22px;border-radius:8px;border:1px solid var(--accent,#6ea8fe);background:var(--accent,#6ea8fe);color:#0b1017;cursor:pointer;min-height:44px}
+.actions button:hover{filter:brightness(1.08)}
+.actions button:focus-visible{outline:3px solid var(--accent,#6ea8fe);outline-offset:2px}
+.actions button.ghost{background:transparent;color:var(--accent,#6ea8fe)}
+.err{color:var(--bad,#f87171);font-size:13px;margin:10px 0 0;min-height:1.2em}
+.out{background:var(--bg-elev,#171a21);border:1px solid var(--border,#2a2f3a);border-radius:10px;padding:16px;margin:16px 0 0}
+.out .label{text-align:center;font-size:11px;letter-spacing:.09em;text-transform:uppercase;color:var(--text-dim,#9aa3b2)}
+.out .big{font-size:clamp(1.15rem,5.4vw,1.6rem);font-weight:800;text-align:center;padding:2px 0 4px;overflow-wrap:anywhere;line-height:1.3}
+.out .sub{text-align:center;color:var(--text-dim,#9aa3b2);font-size:13px;margin:4px 0 0;line-height:1.45;overflow-wrap:anywhere}
+.sect{border-top:1px solid var(--border,#2a2f3a);margin:14px 0 0;padding:12px 0 0}
+.sect h2{font-size:12px;letter-spacing:.07em;text-transform:uppercase;color:var(--text-dim,#9aa3b2);margin:0 0 8px;font-weight:600}
+.key{border:1px solid var(--border,#2a2f3a);border-radius:8px;padding:12px;margin:0 0 10px}
+.key:last-child{margin-bottom:0}
+.key-head{display:flex;gap:8px 12px;justify-content:space-between;align-items:baseline;flex-wrap:wrap}
+.key-name{font-weight:700;font-size:14px;overflow-wrap:anywhere}
+.key-size{font-family:ui-monospace,monospace;font-size:13px;color:var(--accent,#6ea8fe);white-space:nowrap}
+.key-meta{font-size:12.5px;color:var(--text-dim,#9aa3b2);margin:3px 0 0;overflow-wrap:anywhere}
+.thumb{margin:9px 0 0;padding:8px 10px;border-radius:6px;background:rgba(127,127,127,.08)}
+.thumb-label{display:block;font-size:10.5px;letter-spacing:.07em;text-transform:uppercase;color:var(--text-dim,#9aa3b2)}
+.thumb code{display:block;font-family:ui-monospace,monospace;font-size:12px;line-height:1.45;overflow-wrap:anywhere;word-break:break-all;margin-top:2px}
+.thumb code.none{color:var(--text-dim,#9aa3b2);font-style:italic}
+.findings{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:6px}
+.findings li{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px;align-items:start;font-size:13px;line-height:1.45}
+.findings .text{overflow-wrap:anywhere}
+.badge{font:700 10.5px/1 ui-monospace,monospace;letter-spacing:.06em;text-transform:uppercase;padding:4px 6px;border-radius:5px;border:1px solid;white-space:nowrap}
+.badge.ok{color:#34d399;border-color:#34d399}
+.badge.warn{color:#fbbf24;border-color:#fbbf24}
+.badge.error{color:#f87171;border-color:#f87171}
+.badge.info{color:var(--text-dim,#9aa3b2);border-color:var(--border,#2a2f3a)}
+.note{color:var(--text-dim,#9aa3b2);font-size:.85rem;margin:14px 0 0;line-height:1.5}
+@media (max-width:420px){
+  .actions button{flex:1 1 auto}
+  .findings li{grid-template-columns:minmax(0,1fr);gap:4px}
+  .badge{justify-self:start}
+  .key-head{flex-direction:column;gap:2px}
+  .key-size{white-space:normal}
+}
+</style>
+</head>
+<body>
+<div id="site-header"></div>
+<main>
+<div class="tool-header">
+<h1>JWKS Key Set Inspector</h1>
+<p>Read a JSON Web Key Set, describe each key and compute its RFC 7638 SHA-256 thumbprint, without fetching anything or using a key.</p>
+</div>
+<div class="panel">
+<form id="inspect-form" novalidate>
+<div class="field">
+<label for="jwks">JWK Set JSON</label>
+<textarea id="jwks" rows="8" spellcheck="false" autocomplete="off" placeholder='{"keys":[{"kty":"RSA","n":"...","e":"AQAB"}]}'></textarea>
+</div>
+<div class="err" id="err" role="alert" aria-live="polite"></div>
+<div class="actions">
+<button type="submit">Inspect key set</button>
+<button type="button" class="ghost" id="example">Load example</button>
+</div>
+</form>
+<div class="out" id="out" aria-live="polite" aria-atomic="true"></div>
+<p class="note">This page reads the key set as text and never verifies a signature, fetches x5u, x5c or a JWKS URL, or touches a private key. It checks member presence and base64url shape, RSA modulus and exponent, EC and OKP coordinate sizes, the algorithm family and the public key use, and reports each finding with the rule it comes from. It does not prove that an EC point lies on its curve, does not validate certificate chains, and keeps only the last value when a JSON object repeats a member name. A key set is not trusted just because every check passes: compare the thumbprint with the one the issuer published.</p>
+</div>
+</main>
+<script src="/assets/app.js"></script>
+<script>
+/* jwks-core:start */
+var JwksCore = (function(){
+  "use strict";
+  var B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+  var IDX = {};
+  for (var i = 0; i < B64.length; i += 1) IDX[B64.charAt(i)] = i;
+  var MEMBERS = {
+    RSA: ["e", "kty", "n"],
+    EC: ["crv", "kty", "x", "y"],
+    OKP: ["crv", "kty", "x"],
+    oct: ["k", "kty"]
+  };
+  var ENCODED = {
+    RSA: ["n", "e"],
+    EC: ["x", "y"],
+    OKP: ["x"],
+    oct: ["k"]
+  };
+  var EC_CURVES = {
+    "P-256": {bytes: 32, alg: "ES256"},
+    "P-384": {bytes: 48, alg: "ES384"},
+    "P-521": {bytes: 66, alg: "ES512"}
+  };
+  var OKP_CURVES = {
+    "Ed25519": {bytes: 32, kind: "sig"},
+    "Ed448": {bytes: 57, kind: "sig"},
+    "X25519": {bytes: 32, kind: "ecdh"},
+    "X448": {bytes: 56, kind: "ecdh"}
+  };
+  var HS_BYTES = {"HS256": 32, "HS384": 48, "HS512": 64};
+  var PRIVATE = ["d", "p", "q", "dp", "dq", "qi", "oth"];
+  var USE_VALUES = ["sig", "enc"];
+  var KEY_OPS = ["sign", "verify", "encrypt", "decrypt", "wrapKey", "unwrapKey", "deriveKey", "deriveBits"];
+  var MAX_INPUT = 262144;
+  var MAX_KEYS = 200;
+
+  var K = [
+    0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+    0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+    0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+    0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+    0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+    0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+    0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+    0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2
+  ];
+
+  function rotr(value, bits){
+    return (value >>> bits) | (value << (32 - bits));
+  }
+
+  function sha256(bytes){
+    var length = bytes.length;
+    var total = Math.ceil((length + 9) / 64) * 64;
+    var buffer = new Uint8Array(total);
+    buffer.set(bytes);
+    buffer[length] = 0x80;
+    var bits = length * 8;
+    var high = Math.floor(bits / 4294967296);
+    var low = bits >>> 0;
+    buffer[total - 8] = (high >>> 24) & 255;
+    buffer[total - 7] = (high >>> 16) & 255;
+    buffer[total - 6] = (high >>> 8) & 255;
+    buffer[total - 5] = high & 255;
+    buffer[total - 4] = (low >>> 24) & 255;
+    buffer[total - 3] = (low >>> 16) & 255;
+    buffer[total - 2] = (low >>> 8) & 255;
+    buffer[total - 1] = low & 255;
+    var h = [0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19];
+    var w = new Int32Array(64);
+    var offset, index;
+    for (offset = 0; offset < total; offset += 64){
+      for (index = 0; index < 16; index += 1){
+        w[index] = (buffer[offset + index * 4] << 24) | (buffer[offset + index * 4 + 1] << 16)
+          | (buffer[offset + index * 4 + 2] << 8) | buffer[offset + index * 4 + 3];
+      }
+      for (index = 16; index < 64; index += 1){
+        var s0 = rotr(w[index - 15], 7) ^ rotr(w[index - 15], 18) ^ (w[index - 15] >>> 3);
+        var s1 = rotr(w[index - 2], 17) ^ rotr(w[index - 2], 19) ^ (w[index - 2] >>> 10);
+        w[index] = (w[index - 16] + s0 + w[index - 7] + s1) | 0;
+      }
+      var a = h[0], b = h[1], c = h[2], d = h[3], e = h[4], f = h[5], g = h[6], hh = h[7];
+      for (index = 0; index < 64; index += 1){
+        var S1 = rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25);
+        var ch = (e & f) ^ (~e & g);
+        var t1 = (hh + S1 + ch + K[index] + w[index]) | 0;
+        var S0 = rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22);
+        var maj = (a & b) ^ (a & c) ^ (b & c);
+        var t2 = (S0 + maj) | 0;
+        hh = g; g = f; f = e; e = (d + t1) | 0; d = c; c = b; b = a; a = (t1 + t2) | 0;
+      }
+      h[0] = (h[0] + a) | 0; h[1] = (h[1] + b) | 0; h[2] = (h[2] + c) | 0; h[3] = (h[3] + d) | 0;
+      h[4] = (h[4] + e) | 0; h[5] = (h[5] + f) | 0; h[6] = (h[6] + g) | 0; h[7] = (h[7] + hh) | 0;
+    }
+    var out = new Uint8Array(32);
+    for (index = 0; index < 8; index += 1){
+      out[index * 4] = (h[index] >>> 24) & 255;
+      out[index * 4 + 1] = (h[index] >>> 16) & 255;
+      out[index * 4 + 2] = (h[index] >>> 8) & 255;
+      out[index * 4 + 3] = h[index] & 255;
+    }
+    return out;
+  }
+
+  function encodeB64u(bytes){
+    var out = "";
+    var buffer = 0;
+    var bits = 0;
+    for (var index = 0; index < bytes.length; index += 1){
+      buffer = (buffer << 8) | (bytes[index] & 255);
+      bits += 8;
+      while (bits >= 6){
+        bits -= 6;
+        out += B64.charAt((buffer >> bits) & 63);
+        buffer &= (1 << bits) - 1;
+      }
+    }
+    if (bits > 0) out += B64.charAt((buffer << (6 - bits)) & 63);
+    return out;
+  }
+
+  function decode(value){
+    if (typeof value !== "string") return {error: "is not a string"};
+    if (!value) return {error: "is empty"};
+    if (!/^[A-Za-z0-9_-]+$/.test(value)){
+      return {error: "is not base64url: only A-Z, a-z, 0-9, hyphen and underscore are allowed, and padding is forbidden"};
+    }
+    if (value.length % 4 === 1) return {error: "has a base64url length that leaves one spare character"};
+    var bytes = [];
+    var buffer = 0;
+    var bits = 0;
+    for (var index = 0; index < value.length; index += 1){
+      buffer = (buffer << 6) | IDX[value.charAt(index)];
+      bits += 6;
+      if (bits >= 8){
+        bits -= 8;
+        bytes.push((buffer >> bits) & 255);
+        buffer &= (1 << bits) - 1;
+      }
+    }
+    return {bytes: bytes};
+  }
+
+  function bitLength(bytes){
+    var index = 0;
+    while (index < bytes.length && bytes[index] === 0) index += 1;
+    if (index === bytes.length) return 0;
+    var bits = (bytes.length - index - 1) * 8;
+    var value = bytes[index];
+    while (value){ bits += 1; value = value >> 1; }
+    return bits;
+  }
+
+  function toInteger(bytes){
+    if (bytes.length > 8) return null;
+    var value = 0;
+    for (var index = 0; index < bytes.length; index += 1){
+      value = value * 256 + bytes[index];
+    }
+    return value;
+  }
+
+  function utf8(text){
+    var out = [];
+    for (var index = 0; index < text.length; index += 1){
+      var code = text.charCodeAt(index);
+      if (code < 0x80){
+        out.push(code);
+      } else if (code < 0x800){
+        out.push(0xc0 | (code >> 6), 0x80 | (code & 63));
+      } else if (code >= 0xd800 && code <= 0xdbff){
+        var next = text.charCodeAt(index + 1);
+        var point = 0x10000 + ((code - 0xd800) << 10) + (next - 0xdc00);
+        out.push(0xf0 | (point >> 18), 0x80 | ((point >> 12) & 63), 0x80 | ((point >> 6) & 63), 0x80 | (point & 63));
+        index += 1;
+      } else {
+        out.push(0xe0 | (code >> 12), 0x80 | ((code >> 6) & 63), 0x80 | (code & 63));
+      }
+    }
+    return out;
+  }
+
+  function thumbprintInput(key){
+    var names = MEMBERS[key.kty];
+    if (!names) return null;
+    var sorted = names.slice().sort();
+    var parts = [];
+    for (var index = 0; index < sorted.length; index += 1){
+      var name = sorted[index];
+      if (typeof key[name] !== "string" || !key[name]) return null;
+      parts.push("\"" + name + "\":" + JSON.stringify(key[name]));
+    }
+    return "{" + parts.join(",") + "}";
+  }
+
+  function thumbprint(key){
+    var input = thumbprintInput(key);
+    if (!input) return null;
+    return encodeB64u(sha256(utf8(input)));
+  }
+
+  function algInfo(alg){
+    if (!alg) return null;
+    if (/^(RS|PS)(256|384|512)$/.test(alg)) return {family: "RSA", kind: "sig"};
+    if (/^ES(256|384|512)$/.test(alg)) return {family: "EC", kind: "sig"};
+    if (/^HS(256|384|512)$/.test(alg)) return {family: "oct", kind: "sig"};
+    if (alg === "EdDSA") return {family: "OKP", kind: "sig"};
+    if (alg === "RSA1_5" || /^RSA-OAEP/.test(alg)) return {family: "RSA", kind: "enc"};
+    if (/^ECDH-ES/.test(alg)) return {family: "EC/OKP", kind: "enc"};
+    if (alg === "dir" || /^A(128|192|256)GCMKW$/.test(alg) || /^A(128|192|256)KW$/.test(alg) || /^PBES2-/.test(alg)){
+      return {family: "oct", kind: "enc"};
+    }
+    return null;
+  }
+
+  function curveNameForAlg(alg){
+    var map = {ES256: "P-256", ES384: "P-384", ES512: "P-521"};
+    return map[alg] || "another curve";
+  }
+
+  function finding(level, text){
+    return {level: level, text: text};
+  }
+
+  function sortFindings(list){
+    var rank = {error: 0, warn: 1, info: 2, ok: 3};
+    return list.slice().sort(function(a, b){ return rank[a.level] - rank[b.level]; });
+  }
+
+  function fail(message){
+    throw new Error(message);
+  }
+
+  function readMember(key, name, findings, required, label){
+    if (!Object.prototype.hasOwnProperty.call(key, name)){
+      if (required) findings.push(finding("error", name + " is required for an " + label + " key."));
+      return null;
+    }
+    var decoded = decode(key[name]);
+    if (decoded.error){
+      findings.push(finding("error", name + " " + decoded.error + "."));
+      return null;
+    }
+    return decoded.bytes;
+  }
+
+  function inspectRsa(key, findings){
+    var n = readMember(key, "n", findings, true, "RSA");
+    var e = readMember(key, "e", findings, true, "RSA");
+    if (n && n.length){
+      var bits = bitLength(n);
+      if (n[0] === 0) findings.push(finding("warn", "n starts with a zero octet; RFC 7518 section 6.3.1.1 requires the minimum number of octets for the unsigned big-endian modulus."));
+      if (bits && bits < 2048){
+        findings.push(finding("warn", "the modulus is " + bits + " bits; NIST SP 800-57 Part 1 Rev. 5 equates a 2048-bit RSA modulus with about 112 bits of security."));
+      } else if (bits) {
+        findings.push(finding("ok", "the modulus is " + bits + " bits."));
+      } else {
+        findings.push(finding("error", "n decodes to zero, which is not a usable modulus."));
+      }
+      var size = bits ? bits + "-bit RSA" : "RSA";
+      if (e && e.length){
+        var exponent = toInteger(e);
+        if (exponent === null){
+          findings.push(finding("warn", "e is longer than 8 octets, which is unusual for an RSA public exponent."));
+        } else if (exponent < 3 || exponent % 2 === 0){
+          findings.push(finding("error", "e is " + exponent + "; an RSA public exponent must be an odd integer greater than 1."));
+        } else if (exponent === 3){
+          findings.push(finding("warn", "e is 3, which is valid but rarely used; 65537 is the usual public exponent."));
+        } else if (exponent === 65537){
+          findings.push(finding("ok", "e is 65537, the usual public exponent."));
+        } else {
+          findings.push(finding("info", "e is " + exponent + "."));
+        }
+      }
+      return {size: size, bits: bits};
+    }
+    return {size: "RSA", bits: null};
+  }
+
+  function inspectEc(key, findings){
+    var crv = typeof key.crv === "string" ? key.crv : null;
+    if (!crv){
+      findings.push(finding("error", "crv is required for an EC key (RFC 7518 section 6.2.1)."));
+    } else if (!EC_CURVES[crv]){
+      findings.push(finding("warn", "crv \"" + crv + "\" is not P-256, P-384 or P-521, so the coordinate sizes are not checked."));
+    }
+    var expected = crv && EC_CURVES[crv] ? EC_CURVES[crv].bytes : null;
+    var sizesOk = expected !== null;
+    ["x", "y"].forEach(function(name){
+      var bytes = readMember(key, name, findings, true, "EC");
+      if (bytes && expected && bytes.length !== expected){
+        findings.push(finding("error", name + " is " + bytes.length + " bytes; a " + crv + " coordinate is " + expected + " bytes (RFC 7518 section 6.2.1.2)."));
+        sizesOk = false;
+      } else if (!bytes){
+        sizesOk = false;
+      }
+    });
+    if (sizesOk){
+      findings.push(finding("ok", "the " + crv + " coordinates are " + expected + " bytes each."));
+    }
+    return {size: crv || "EC", curve: crv};
+  }
+
+  function inspectOkp(key, findings){
+    var crv = typeof key.crv === "string" ? key.crv : null;
+    if (!crv){
+      findings.push(finding("error", "crv is required for an OKP key (RFC 8037 section 2)."));
+    } else if (!OKP_CURVES[crv]){
+      findings.push(finding("warn", "crv \"" + crv + "\" is not Ed25519, Ed448, X25519 or X448, so the key length is not checked."));
+    }
+    var x = readMember(key, "x", findings, true, "OKP");
+    var expected = crv && OKP_CURVES[crv] ? OKP_CURVES[crv].bytes : null;
+    if (x && expected && x.length !== expected){
+      findings.push(finding("error", "x is " + x.length + " bytes; a " + crv + " public key is " + expected + " bytes (RFC 8037 section 2)."));
+    } else if (x && expected){
+      findings.push(finding("ok", "the " + crv + " public key is " + expected + " bytes."));
+    }
+    return {size: crv || "OKP", curve: crv};
+  }
+
+  function inspectOct(key, findings, alg){
+    var k = readMember(key, "k", findings, true, "oct");
+    if (k && k.length){
+      var need = alg && HS_BYTES[alg] ? HS_BYTES[alg] : null;
+      findings.push(finding("warn", "k is " + k.length + " bytes of symmetric key material; a published key set should contain public keys only."));
+      if (need && k.length < need){
+        findings.push(finding("warn", alg + " needs a key at least as long as its " + need + "-byte hash output (RFC 7518 section 3.2); this one is " + k.length + " bytes."));
+      }
+      return {size: (k.length * 8) + "-bit symmetric"};
+    }
+    return {size: "symmetric"};
+  }
+
+  function inspectKey(key, index){
+    var findings = [];
+    var kty = typeof key.kty === "string" ? key.kty : null;
+    var alg = typeof key.alg === "string" ? key.alg : null;
+    var use = typeof key.use === "string" ? key.use : null;
+    var kid = typeof key.kid === "string" ? key.kid : null;
+    var info = null;
+    var size = "unknown";
+
+    if (!kty){
+      findings.push(finding("error", "kty is missing; RFC 7517 section 4.1 requires it."));
+    } else if (!MEMBERS[kty]){
+      findings.push(finding("warn", "kty \"" + kty + "\" is not a registered key type, so its members are not checked and no thumbprint is computed."));
+    } else if (kty === "RSA"){
+      info = inspectRsa(key, findings);
+      size = info.size;
+    } else if (kty === "EC"){
+      info = inspectEc(key, findings);
+      size = info.size;
+    } else if (kty === "OKP"){
+      info = inspectOkp(key, findings);
+      size = info.size;
+    } else if (kty === "oct"){
+      info = inspectOct(key, findings, alg);
+      size = info.size;
+    }
+
+    if (Object.prototype.hasOwnProperty.call(key, "kid") && kid === null){
+      findings.push(finding("warn", "kid is not a string; RFC 7517 section 4.5 defines it as a case-sensitive string."));
+    }
+    if (Object.prototype.hasOwnProperty.call(key, "alg") && alg === null){
+      findings.push(finding("warn", "alg is not a string."));
+    }
+    if (Object.prototype.hasOwnProperty.call(key, "use") && use === null){
+      findings.push(finding("warn", "use is not a string."));
+    }
+
+    var family = kty ? algInfo(alg) : null;
+    if (family){
+      if (family.family === "EC/OKP"){
+        if (kty === "EC" || kty === "OKP"){
+          findings.push(finding("ok", "alg " + alg + " is a key agreement algorithm, which fits an " + kty + " key."));
+        } else {
+          findings.push(finding("warn", "alg " + alg + " is a key agreement algorithm, but this key is " + kty + "."));
+        }
+      } else if (family.family !== kty){
+        findings.push(finding("warn", "alg " + alg + " uses " + family.family + " keys, but this key is " + kty + "."));
+      } else if (kty === "EC" && info && info.curve && EC_CURVES[info.curve] && EC_CURVES[info.curve].alg !== alg){
+        findings.push(finding("warn", "alg " + alg + " is defined for " + curveNameForAlg(alg) + ", but this key uses " + info.curve + "."));
+      } else if (kty === "OKP" && alg === "EdDSA" && info && info.curve && OKP_CURVES[info.curve] && OKP_CURVES[info.curve].kind === "ecdh"){
+        findings.push(finding("warn", "EdDSA signs with Ed25519 or Ed448, but " + info.curve + " is a key agreement curve."));
+      } else {
+        findings.push(finding("ok", "alg " + alg + " matches the " + kty + " key type."));
+      }
+    } else if (alg){
+      findings.push(finding("info", "alg " + alg + " is not in the built-in family table, so it is not matched against the key type."));
+    }
+
+    if (use !== null){
+      if (USE_VALUES.indexOf(use) < 0){
+        findings.push(finding("warn", "use \"" + use + "\" is not sig or enc (RFC 7517 section 4.2)."));
+      } else if (family && ((family.kind === "sig" && use === "enc") || (family.kind === "enc" && use === "sig"))){
+        findings.push(finding("warn", "use is " + use + ", but alg " + alg + " is a " + (family.kind === "sig" ? "signature" : "key encryption or agreement") + " algorithm."));
+      } else {
+        findings.push(finding("ok", "use " + use + " matches the algorithm."));
+      }
+    }
+
+    if (Object.prototype.hasOwnProperty.call(key, "key_ops")){
+      var ops = key.key_ops;
+      if (Object.prototype.toString.call(ops) !== "[object Array]" || ops.some(function(op){ return typeof op !== "string"; })){
+        findings.push(finding("warn", "key_ops is not an array of strings (RFC 7517 section 4.3)."));
+      } else {
+        var unknown = ops.filter(function(op){ return KEY_OPS.indexOf(op) < 0; });
+        if (unknown.length){
+          findings.push(finding("warn", "key_ops names " + unknown.join(", ") + ", which " + (unknown.length === 1 ? "is" : "are") + " not registered operations."));
+        } else {
+          findings.push(finding("ok", "key_ops lists " + (ops.length ? ops.join(", ") : "nothing") + "."));
+        }
+      }
+    }
+
+    var present = PRIVATE.filter(function(name){ return Object.prototype.hasOwnProperty.call(key, name); });
+    if (present.length){
+      findings.push(finding("error", "private key material is present (" + present.join(", ") + "); a published key set should contain public keys only."));
+    }
+
+    var thumb = null;
+    if (kty && MEMBERS[kty]){
+      var usable = ENCODED[kty].every(function(name){
+        return typeof key[name] === "string" && !decode(key[name]).error;
+      });
+      if (usable) thumb = thumbprint(key);
+    }
+    if (thumb){
+      findings.push(finding("info", "the RFC 7638 thumbprint hashes " + MEMBERS[kty].join(", ") + " after sorting the member names."));
+    } else if (kty && MEMBERS[kty]){
+      findings.push(finding("warn", "no thumbprint is computed because a required member is missing or not base64url."));
+    }
+
+    return {
+      index: index,
+      kid: kid,
+      kty: kty,
+      alg: alg,
+      use: use,
+      size: size,
+      thumbprint: thumb,
+      findings: sortFindings(findings)
+    };
+  }
+
+  function inspect(text){
+    var raw = String(text == null ? "" : text);
+    if (!raw.trim()) fail("Paste a JWK Set to inspect.");
+    if (raw.length > MAX_INPUT) fail("The key set is larger than 256 KiB; this page inspects bounded input.");
+    var doc;
+    try {
+      doc = JSON.parse(raw);
+    } catch (error) {
+      fail("The key set is not valid JSON.");
+    }
+    if (Object.prototype.toString.call(doc) === "[object Array]"){
+      fail("This is a bare key array; wrap it in an object as {\"keys\": [...]} (RFC 7517 section 5).");
+    }
+    if (!doc || typeof doc !== "object"){
+      fail("A JWK Set must be a JSON object with a keys array.");
+    }
+    if (!Object.prototype.hasOwnProperty.call(doc, "keys")){
+      fail("A JWK Set needs a keys member; RFC 7517 section 5 requires it.");
+    }
+    if (Object.prototype.toString.call(doc.keys) !== "[object Array]"){
+      fail("The keys member must be an array.");
+    }
+    if (!doc.keys.length) fail("The keys array is empty.");
+    if (doc.keys.length > MAX_KEYS) fail("The key set has " + doc.keys.length + " keys; this page inspects at most " + MAX_KEYS + ".");
+    doc.keys.forEach(function(key, index){
+      if (!key || typeof key !== "object" || Object.prototype.toString.call(key) === "[object Array]"){
+        fail("Key " + (index + 1) + " is not a JSON object.");
+      }
+    });
+
+    var keys = doc.keys.map(inspectKey);
+    var counts = {keys: keys.length, errors: 0, warnings: 0, privateKeys: 0, thumbprints: 0};
+    var byKty = {};
+    keys.forEach(function(key){
+      key.findings.forEach(function(item){
+        if (item.level === "error") counts.errors += 1;
+        if (item.level === "warn") counts.warnings += 1;
+      });
+      if (key.thumbprint) counts.thumbprints += 1;
+      var label = key.kty || "unknown";
+      byKty[label] = (byKty[label] || 0) + 1;
+    });
+    keys.forEach(function(key, index){
+      var source = doc.keys[index];
+      if (PRIVATE.some(function(name){ return Object.prototype.hasOwnProperty.call(source, name); })) counts.privateKeys += 1;
+      if (key.kty === "oct") counts.privateKeys += 1;
+    });
+
+    var checks = [];
+    var kids = {};
+    keys.forEach(function(key){
+      if (key.kid){
+        if (!kids[key.kid]) kids[key.kid] = [];
+        kids[key.kid].push(key.index + 1);
+      }
+    });
+    Object.keys(kids).forEach(function(kid){
+      if (kids[kid].length > 1){
+        counts.warnings += 1;
+        checks.push(finding("warn", "kid \"" + kid + "\" appears on keys " + kids[kid].join(" and ") + "; a lookup by kid is ambiguous."));
+      }
+    });
+    var thumbs = {};
+    keys.forEach(function(key){
+      if (!key.thumbprint) return;
+      if (!thumbs[key.thumbprint]) thumbs[key.thumbprint] = [];
+      thumbs[key.thumbprint].push(key.index + 1);
+    });
+    Object.keys(thumbs).forEach(function(value){
+      if (thumbs[value].length > 1){
+        counts.warnings += 1;
+        checks.push(finding("warn", "keys " + thumbs[value].join(" and ") + " share the same RFC 7638 thumbprint."));
+      }
+    });
+    if (!checks.length) checks.push(finding("ok", "No duplicate kid and no duplicate thumbprint."));
+
+    var summary = Object.keys(byKty).map(function(name){ return byKty[name] + " " + name; }).join(", ");
+    var headline = counts.keys + (counts.keys === 1 ? " key" : " keys");
+    if (counts.errors) headline += ", " + counts.errors + (counts.errors === 1 ? " error" : " errors");
+    else if (counts.warnings) headline += ", " + counts.warnings + (counts.warnings === 1 ? " warning" : " warnings");
+    else headline += ", no findings";
+    var subline = summary
+      + " \u00b7 " + counts.thumbprints + (counts.thumbprints === 1 ? " thumbprint" : " thumbprints")
+      + " \u00b7 " + (counts.privateKeys
+        ? counts.privateKeys + " " + (counts.privateKeys === 1 ? "key" : "keys") + " with secret material"
+        : "no secret material");
+
+    return {
+      headline: headline,
+      subline: subline,
+      keys: keys,
+      checks: checks,
+      counts: counts
+    };
+  }
+
+  var EXAMPLE = {
+    "keys": [
+      {
+        "kty": "RSA",
+        "kid": "rsa-2026",
+        "use": "sig",
+        "alg": "RS256",
+        "n": "7E50khMlIi4xoc0TvhLtQmlmziT8I9fajSCXYWoGlW7CitQDE2go1FcePF3ubl7ASpERX107UT7CU6QWrW7lOJQR0Ciao0z1wDR8WcrwhJXzYRsLUGjVmAT5LrcpmVVXeZm-eMAQZocCmeV_bNI1vPuPRJ3u4jvh7MyMv_W_vsIL2_hrnOVPhbYHz0bpSksq-9Tlj0_hXBESghijKxj3ct-P1XpHW97kdDSTJlyRndmL5lRZip0PHw7UKt3g3NhekG6tHNmr6p7T2oiY2-ADwUJ-63K4TSwDd3sY5S9DOX-0LtnKagtNq2yvBhN_bVXZuVQBUvEri7blLTwyLoXzzA",
+        "e": "AQAB"
+      },
+      {
+        "kty": "EC",
+        "kid": "ec-1",
+        "use": "sig",
+        "alg": "ES256",
+        "crv": "P-256",
+        "x": "xDJU7eUyDVHdLp3fBfkKoltCknDUalMv5ya-y9bZuvM",
+        "y": "0XdQ-ijrdwzSZk1GxvYOi33PGzJhT0Fg9LnDI8CuLU8"
+      },
+      {
+        "kty": "OKP",
+        "kid": "ed-1",
+        "alg": "EdDSA",
+        "crv": "Ed25519",
+        "x": "zywifMEhomJbnixFTtM3pdZRfMTfR4VIdXn6luz_q-g"
+      }
+    ]
+  };
+
+  function example(){
+    return JSON.stringify(EXAMPLE, null, 2);
+  }
+
+  return {
+    inspect: inspect,
+    example: example,
+    sha256: sha256,
+    thumbprint: thumbprint,
+    thumbprintInput: thumbprintInput,
+    encodeB64u: encodeB64u,
+    decode: decode,
+    algInfo: algInfo
+  };
+})();
+/* jwks-core:end */
+(function(){
+  "use strict";
+  var C = JwksCore;
+  var els = {
+    form: document.getElementById("inspect-form"),
+    jwks: document.getElementById("jwks"),
+    example: document.getElementById("example"),
+    err: document.getElementById("err"),
+    out: document.getElementById("out")
+  };
+
+  function addLine(parent, className, text){
+    var node = document.createElement("div");
+    node.className = className;
+    node.textContent = text;
+    parent.appendChild(node);
+  }
+
+  function section(parent, title){
+    var wrap = document.createElement("div");
+    wrap.className = "sect";
+    var heading = document.createElement("h2");
+    heading.textContent = title;
+    wrap.appendChild(heading);
+    parent.appendChild(wrap);
+    return wrap;
+  }
+
+  function findingsList(items){
+    var list = document.createElement("ul");
+    list.className = "findings";
+    items.forEach(function(item){
+      var row = document.createElement("li");
+      var badge = document.createElement("span");
+      badge.className = "badge " + item.level;
+      badge.textContent = item.level === "ok" ? "OK" : item.level === "warn" ? "Warn" : item.level === "error" ? "Error" : "Info";
+      var text = document.createElement("span");
+      text.className = "text";
+      text.textContent = item.text;
+      row.appendChild(badge);
+      row.appendChild(text);
+      list.appendChild(row);
+    });
+    return list;
+  }
+
+  function renderKey(parent, key){
+    var card = document.createElement("div");
+    card.className = "key";
+    var head = document.createElement("div");
+    head.className = "key-head";
+    var name = document.createElement("span");
+    name.className = "key-name";
+    name.textContent = "#" + (key.index + 1) + " \u00b7 " + (key.kid || "no kid");
+    var size = document.createElement("span");
+    size.className = "key-size";
+    size.textContent = key.size;
+    head.appendChild(name);
+    head.appendChild(size);
+    card.appendChild(head);
+    var meta = [];
+    if (key.kty) meta.push("kty " + key.kty);
+    if (key.alg) meta.push("alg " + key.alg);
+    if (key.use) meta.push("use " + key.use);
+    if (meta.length){
+      var metaLine = document.createElement("div");
+      metaLine.className = "key-meta";
+      metaLine.textContent = meta.join(" \u00b7 ");
+      card.appendChild(metaLine);
+    }
+    var thumb = document.createElement("div");
+    thumb.className = "thumb";
+    var label = document.createElement("span");
+    label.className = "thumb-label";
+    label.textContent = "RFC 7638 SHA-256 thumbprint";
+    var code = document.createElement("code");
+    if (key.thumbprint){
+      code.textContent = key.thumbprint;
+    } else {
+      code.className = "none";
+      code.textContent = "not available";
+    }
+    thumb.appendChild(label);
+    thumb.appendChild(code);
+    card.appendChild(thumb);
+    card.appendChild(findingsList(key.findings));
+    parent.appendChild(card);
+  }
+
+  function render(result){
+    els.out.textContent = "";
+    addLine(els.out, "label", "Key set summary");
+    addLine(els.out, "big", result.headline);
+    addLine(els.out, "sub", result.subline);
+
+    var keys = section(els.out, "Keys");
+    result.keys.forEach(function(key){ renderKey(keys, key); });
+
+    var checks = section(els.out, "Set checks");
+    checks.appendChild(findingsList(result.checks));
+  }
+
+  function placeholder(message){
+    els.out.textContent = "";
+    var node = document.createElement("div");
+    node.className = "sub";
+    node.style.padding = "16px 0 4px";
+    node.textContent = message;
+    els.out.appendChild(node);
+  }
+
+  function calculate(announce){
+    var raw = els.jwks.value;
+    if (!String(raw).trim()){
+      els.err.textContent = announce ? "Paste a JWK Set to inspect." : "";
+      placeholder("Paste a JSON Web Key Set to see its keys and thumbprints.");
+      return;
+    }
+    var result;
+    try {
+      result = C.inspect(raw);
+    } catch (error){
+      els.err.textContent = error.message;
+      placeholder("Paste a JWK Set object with a keys array.");
+      return;
+    }
+    els.err.textContent = "";
+    render(result);
+  }
+
+  els.form.addEventListener("submit", function(event){
+    event.preventDefault();
+    calculate(true);
+  });
+  els.jwks.addEventListener("input", function(){ calculate(false); });
+  els.jwks.addEventListener("keydown", function(event){
+    if ((event.ctrlKey || event.metaKey) && event.key === "Enter"){
+      event.preventDefault();
+      calculate(true);
+    }
+  });
+  els.example.addEventListener("click", function(){
+    els.jwks.value = C.example();
+    calculate(false);
+    els.jwks.focus();
+  });
+
+  els.jwks.value = C.example();
+  calculate(false);
+})();
+</script>
+</body>
+</html>
