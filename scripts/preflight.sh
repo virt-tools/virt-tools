@@ -783,6 +783,7 @@ node tests/vogel_inflow_performance_calculator.test.cjs
 node tests/guitar_intonation_calculator.test.cjs
 node tests/mp4_container_inspector.test.cjs
 node tests/line_length_measure_calculator.test.cjs
+node tests/bulb_planting_depth_calculator.test.cjs
 
 python3 -m unittest discover -s tests -p 'test_*.py'
 
