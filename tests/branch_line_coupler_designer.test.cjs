@@ -165,8 +165,8 @@ assert.equal(C.MIN_RATIO, 0.2);
 assert.equal(C.MAX_RATIO, 1.8);
 
 // ---- Catalog record: counts, cases and metadata.
-assert.equal(catalog.tools.length, 2790, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2529, 'public tools');
+assert.equal(catalog.tools.length, 2791, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2530, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Communications Engineering').length, 68,
   'Communications Engineering count');
 assert.equal(record.category, 'Communications Engineering');
