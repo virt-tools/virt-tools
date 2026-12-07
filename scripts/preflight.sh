@@ -320,6 +320,7 @@ node tests/posix_acl_rights.test.cjs
 node tests/editorconfig_resolver.test.cjs
 node tests/spectrum_analyzer_sweep.test.cjs
 node tests/four_bar_linkage.test.cjs
+node tests/bevel_gear_geometry_calculator.test.cjs
 node tests/heat_transfer_coefficient_converter.test.cjs
 node tests/sidereal_time_calculator.test.cjs
 node tests/hop_bitterness_calculator.test.cjs
