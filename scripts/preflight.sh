@@ -787,6 +787,7 @@ node tests/bulb_planting_depth_calculator.test.cjs
 node tests/image_to_bitmap_array.test.cjs
 node tests/building_drain_size_selector.test.cjs
 node tests/plant_hardiness_zone_finder.test.cjs
+node tests/proxy_protocol_decoder.test.cjs
 
 python3 -m unittest discover -s tests -p 'test_*.py'
 
