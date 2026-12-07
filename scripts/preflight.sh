@@ -180,6 +180,7 @@ node tests/ice_cream_mix_calculator.test.cjs
 node tests/pitch_class_set_analyzer.test.cjs
 node tests/syslog_priority_decoder.test.cjs
 node tests/bookbinding_case_calculator.test.cjs
+node tests/bookbinding_signature_planner.test.cjs
 node tests/polarization_mismatch_loss_calculator.test.cjs
 node tests/wifi_access_point_capacity_planner.test.cjs
 node tests/twilight_golden_hour_planner.test.cjs

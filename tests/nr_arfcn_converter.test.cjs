@@ -140,8 +140,8 @@ assert.match(record.sources[1].url, /^https:\/\/www\.5g-tools\.com\/5g-nr-arfcn-
   'the worked example is cited');
 assert.equal(record.testCases.length, 26, 'catalog cases');
 
-assert.equal(catalog.tools.length, 2797, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2536, 'public tools');
+assert.equal(catalog.tools.length, 2798, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2537, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Communications Engineering').length, 69,
   'Communications Engineering count');
 assert.equal(catalog.tools.filter((tool) => tool.slug === slug).length, 1, 'the slug appears once');

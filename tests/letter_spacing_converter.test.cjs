@@ -156,7 +156,7 @@ for (const id of ['ls-form', 'ls-err', 'ls-out', 'reset', 'submit', 'preview-on'
 }
 
 const publicCount = catalog.tools.filter((tool) => tool.listed).length;
-assert.equal(publicCount, 2536, 'public total');
+assert.equal(publicCount, 2537, 'public total');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Design').length, 69, 'Design count');
 
 console.log('letter-spacing: ' + fixture.cases.length + ' catalog cases, the Fraction fixture, the unit identities and page contracts passed');
