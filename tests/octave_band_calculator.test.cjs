@@ -42,9 +42,9 @@ assert.equal(record.sources.length, 1, 'one standard source');
 assert.match(record.sources[0].url, /^https:\/\/webstore\.iec\.ch\/en\/publication\/5063$/, 'source URL');
 assert.ok(record.sources[0].title.length > 60, 'the source title names the clauses used');
 
-assert.equal(catalog.tools.length, 2785, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2524, 'public tools');
-assert.equal(catalog.tools.filter((tool) => tool.category === 'Audio').length, 68, 'Audio count');
+assert.equal(catalog.tools.length, 2786, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2525, 'public tools');
+assert.equal(catalog.tools.filter((tool) => tool.category === 'Audio').length, 69, 'Audio count');
 assert.equal(catalog.tools.filter((tool) => tool.slug === slug).length, 1, 'the slug appears once');
 
 // The slug, name and aliases must not be shared with another record.
