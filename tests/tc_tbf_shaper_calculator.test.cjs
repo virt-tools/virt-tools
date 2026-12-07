@@ -40,9 +40,9 @@ assert.ok(record.method.length > 700, 'method records the units, products, minim
 assert.equal(record.sources.length, 1, 'one tc-tbf manual source');
 assert.match(record.sources[0].url, /^https:\/\/man7\.org\/linux\/man-pages\/man8\/tc-tbf\.8\.html$/, 'source URL');
 
-assert.equal(catalog.tools.length, 2787, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2526, 'public tools');
-assert.equal(catalog.tools.filter((tool) => tool.category === 'IT & Networking').length, 68, 'IT & Networking count');
+assert.equal(catalog.tools.length, 2788, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2527, 'public tools');
+assert.equal(catalog.tools.filter((tool) => tool.category === 'IT & Networking').length, 69, 'IT & Networking count');
 assert.equal(catalog.tools.filter((tool) => tool.slug === slug).length, 1, 'the slug appears once');
 
 // The slug, name and aliases must not be shared with another record.
