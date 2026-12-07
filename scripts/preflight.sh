@@ -791,6 +791,7 @@ node tests/proxy_protocol_decoder.test.cjs
 node tests/audio_slew_rate_calculator.test.cjs
 node tests/systemd_calendar_next_run.test.cjs
 node tests/ping_output_analyzer.test.cjs
+node tests/github_actions_matrix_expander.test.cjs
 
 python3 -m unittest discover -s tests -p 'test_*.py'
 

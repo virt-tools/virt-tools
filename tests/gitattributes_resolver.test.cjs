@@ -171,9 +171,9 @@ assert.equal(new Set(record.tags).size, record.tags.length, 'tags are internally
 for (const tag of ['developer', 'git', 'gitattributes', 'attributes', 'pattern', 'analysis-validation']) {
   assert.ok(record.tags.includes(tag), 'new tag present: ' + tag);
 }
-assert.equal(catalog.tools.length, 2788, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2527, 'public tools');
-assert.equal(catalog.tools.filter((tool) => tool.category === 'Developer').length, 68,
+assert.equal(catalog.tools.length, 2789, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2528, 'public tools');
+assert.equal(catalog.tools.filter((tool) => tool.category === 'Developer').length, 69,
   'Developer count');
 assert.ok(!catalog.tools.some((tool) => /gitattributes/.test([tool.slug, tool.name].concat(tool.aliases || []).join(' ').toLowerCase())
   && tool.slug !== slug), 'no other gitattributes record');
