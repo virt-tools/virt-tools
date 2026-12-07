@@ -789,6 +789,7 @@ node tests/building_drain_size_selector.test.cjs
 node tests/plant_hardiness_zone_finder.test.cjs
 node tests/proxy_protocol_decoder.test.cjs
 node tests/audio_slew_rate_calculator.test.cjs
+node tests/systemd_calendar_next_run.test.cjs
 
 python3 -m unittest discover -s tests -p 'test_*.py'
 

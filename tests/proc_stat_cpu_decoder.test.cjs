@@ -329,9 +329,9 @@ assert.equal(new Set(record.tags).size, record.tags.length, 'tags are internally
 for (const tag of ['system', 'linux', 'cpu', 'procfs', 'utilization']) {
   assert.ok(record.tags.includes(tag), 'new tag present: ' + tag);
 }
-assert.equal(catalog.tools.length, 2786, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2525, 'public tools');
-assert.equal(catalog.tools.filter((tool) => tool.category === 'System').length, 68, 'System count');
+assert.equal(catalog.tools.length, 2787, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2526, 'public tools');
+assert.equal(catalog.tools.filter((tool) => tool.category === 'System').length, 69, 'System count');
 
 // ---- Page contract: shared assets, labelled controls, no storage or network.
 const markupIds = [...html.matchAll(/\sid="([^"]+)"/g)].map((match) => match[1]);

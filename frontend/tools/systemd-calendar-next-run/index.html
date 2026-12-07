@@ -1,0 +1,496 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="description" content="Turn a systemd OnCalendar expression into its next run times: when a timer fires next, the gap to each following run, and the weekdays, months, days and times it matches.">
+<script src="/assets/theme-init.js"></script>
+<title>systemd OnCalendar Next Run Calculator — virt.tools</title><link rel="stylesheet" href="/assets/style.css">
+<style>
+.cal-shell{max-width:1000px;margin:0 auto}.lead,.hint{color:var(--text-secondary,#8b949e)}[hidden]{display:none!important}
+.presets{display:flex;flex-wrap:wrap;gap:.5rem;margin:1rem 0}.presets button{font-size:.9rem}
+.panel,.result{background:var(--surface,#161b22);border:1px solid var(--border,#30363d);border-radius:10px;padding:1rem;margin:1rem 0}
+.grid{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:.9rem 1.1rem}
+.field{display:flex;flex-direction:column;gap:.35rem}.field label{font-weight:600}
+.field input,.field select{box-sizing:border-box;width:100%;max-width:none;background:var(--background,#0d1117);color:var(--text,#c9d1d9);border:1px solid var(--border,#30363d);border-radius:6px;padding:.62rem;font:inherit;min-height:44px}
+.field input[type="text"]{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:1rem}
+.hint{font-size:.85rem;margin:0}
+.actions{display:flex;flex-wrap:wrap;gap:.6rem;margin-top:1rem}
+button{border:1px solid var(--border,#30363d);border-radius:6px;background:var(--surface-raised,#21262d);color:var(--text,#c9d1d9);padding:.58rem .85rem;min-height:44px;font:inherit;font-size:1rem;cursor:pointer}
+.primary{border-color:var(--accent,#58a6ff);background:var(--accent-soft,#1e3a5f)}
+button:focus-visible,button:focus{outline:2px solid var(--accent,#58a6ff);outline-offset:2px}
+input:focus-visible,select:focus-visible{outline:2px solid var(--accent,#58a6ff);outline-offset:2px}
+.status{min-height:1.4rem;margin:.6rem 0}.error{color:#f85149}.ok{color:#3fb950}.warning{color:#d29922}
+.rows{margin:.8rem 0 0;display:grid;gap:.45rem}
+.row{display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:.8rem;align-items:baseline;border-bottom:1px solid var(--border,#30363d);padding:.35rem 0}
+.row dt{font-weight:600;min-width:11.5rem}.row dd{margin:0}
+.row .value{font:600 1rem ui-monospace,SFMono-Regular,Consolas,monospace}
+.row .meaning{display:block;font-size:.85rem;color:var(--text-secondary,#8b949e)}
+.table-title{font-weight:600;margin:1.1rem 0 .4rem}
+.runs{width:100%;border-collapse:collapse;display:table}
+.runs th,.runs td{text-align:left;padding:.45rem .5rem;border-bottom:1px solid var(--border,#30363d);vertical-align:top}
+.runs th{font-size:.85rem;color:var(--text-secondary,#8b949e);font-weight:600}
+.runs td{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:.95rem}
+.runs td.gap{color:var(--text-secondary,#8b949e);font-family:inherit}
+.matches{display:grid;grid-template-columns:auto minmax(0,1fr);gap:.35rem 1rem;margin:.6rem 0 0}
+.matches dt{font-weight:600}.matches dd{margin:0}
+ul{margin:.5rem 0 0;padding-left:1.2rem}#warnings:empty{display:none}
+.explain li{margin:.2rem 0}
+@media(max-width:640px){.grid{grid-template-columns:1fr}.actions>*{flex:1 1 10rem}.panel,.result{padding:.85rem}.row{grid-template-columns:1fr}.row dt{min-width:0}}
+@media(max-width:560px){.runs,.runs tbody,.runs tr,.runs td{display:block}.runs thead{display:none}.runs tr{border-bottom:1px solid var(--border,#30363d);padding:.4rem 0}.runs td{border:none;padding:.12rem 0;display:grid;grid-template-columns:5.6rem minmax(0,1fr);column-gap:.6rem}.runs td::before{content:attr(data-label);color:var(--text-secondary,#8b949e);font-family:inherit;font-size:.85rem}}
+</style></head>
+<body><div id="site-header"></div><main class="tool-container"><div class="cal-shell">
+<h1>systemd OnCalendar Next Run Calculator</h1>
+<p class="lead">Paste a systemd calendar expression to see when the timer fires next, how long until each of the next five runs, and exactly which weekdays, months, days and times the expression matches. Everything is computed in your browser; nothing is uploaded or sent anywhere.</p>
+
+<div class="presets" role="group" aria-label="Calendar expression presets">
+<button id="preset-hourly" type="button">Hourly</button>
+<button id="preset-weekdays" type="button">Weekdays at 09:00</button>
+<button id="preset-lastday" type="button">Last day at 03:00</button>
+<button id="preset-quarter" type="button">Every 15 minutes</button>
+</div>
+
+<form id="cal-form" novalidate>
+<section class="panel" aria-labelledby="input-title">
+<h2 id="input-title">Calendar expression</h2>
+<div class="grid">
+<div class="field"><label for="in-expression">OnCalendar expression</label><input id="in-expression" type="text" value="Mon..Fri 09:00" autocomplete="off" autocapitalize="off" spellcheck="false"><p class="hint">The value after <code>OnCalendar=</code>: weekday, date and time may each be left out, for example <code>hourly</code>, <code>Mon..Fri *-*-* 09:00:00</code> or <code>*-*~1 03:00</code>.</p></div>
+<div class="field"><label for="in-timezone">Time zone</label><select id="in-timezone"><option value="local" selected>Local (browser)</option><option value="utc">UTC</option></select><p class="hint">systemd evaluates calendars in the machine's local time; switch to UTC to compare hosts.</p></div>
+</div>
+<div class="actions"><button id="btn-calc" class="primary" type="submit">Show next runs</button><button id="btn-reset" type="button">Reset</button></div>
+</section>
+</form>
+
+<section class="result" aria-labelledby="result-title">
+<h2 id="result-title">Next runs</h2>
+<p id="status" class="status" role="status" aria-live="polite"></p>
+<p id="summary"></p>
+<dl class="rows">
+<div class="row"><dt>Next run</dt><dd><span id="out-next" class="value">not computed</span><span class="meaning">first matching wall-clock time after now</span></dd></div>
+<div class="row"><dt>Time from now</dt><dd><span id="out-wait" class="value">not computed</span><span class="meaning">until that first run</span></dd></div>
+<div class="row"><dt>Runs on a matching day</dt><dd><span id="out-perday" class="value">not computed</span><span class="meaning">times the expression matches per day that qualifies</span></dd></div>
+<div class="row"><dt>Time zone</dt><dd><span id="out-zone" class="value">not computed</span><span class="meaning">zone the wall-clock times are read in</span></dd></div>
+</dl>
+<p class="table-title" id="runs-title">The next five runs</p>
+<table class="runs" aria-labelledby="runs-title"><thead><tr><th scope="col">When</th><th scope="col">After the previous run</th><th scope="col">From now</th></tr></thead><tbody id="runs-body"></tbody></table>
+<h3>What this expression matches</h3>
+<dl class="matches" id="matches">
+<dt>Weekdays</dt><dd id="out-weekdays">not computed</dd>
+<dt>Months</dt><dd id="out-months">not computed</dd>
+<dt>Days</dt><dd id="out-days">not computed</dd>
+<dt>Hours</dt><dd id="out-hours">not computed</dd>
+<dt>Minutes</dt><dd id="out-minutes">not computed</dd>
+<dt>Seconds</dt><dd id="out-seconds">not computed</dd>
+</dl>
+<ul id="warnings"></ul>
+<h3>How this is computed</h3>
+<ul id="explanation" class="explain"><li>Show the next runs to see the calendar arithmetic.</li></ul>
+</section>
+</div></main><script src="/assets/tools.js"></script><script src="/assets/app.js"></script>
+<script>
+/* systemd-calendar-core:start */
+const SystemdCalendarCore=(()=>{'use strict';
+const WEEKDAY_NAMES=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
+const WEEKDAY_LONG={monday:0,tuesday:1,wednesday:2,thursday:3,friday:4,saturday:5,sunday:6};
+const MONTH_NAMES=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const KEYWORDS={minutely:'*-*-* *:*:00',hourly:'*-*-* *:00:00',daily:'*-*-* 00:00:00',monthly:'*-*-01 00:00:00',weekly:'Mon *-*-* 00:00:00',yearly:'*-01-01 00:00:00',annually:'*-01-01 00:00:00',quarterly:'*-01,04,07,10-01 00:00:00','semi-annually':'*-01,07-01 00:00:00'};
+const MAX_YEAR=2199,MIN_YEAR=1970;
+const SEARCH_DAYS=18250;
+const DEFAULTS={expression:'Mon..Fri 09:00',timezone:'local'};
+function ordinal(n){const s=['th','st','nd','rd'],v=n%100;return n+(s[(v-20)%10]||s[v]||s[0]);}
+function parseList(text,min,max,label){
+  const out=new Set();
+  for(const raw of String(text).split(',')){
+    const item=raw.trim();
+    if(!item)throw Error(`${label} has an empty value.`);
+    const m=item.match(/^(\*|\d+)(?:\.\.(\*|\d+))?(?:\/(\d+))?$/);
+    if(!m)throw Error(`${label} value '${raw}' is not a number, a range or a repetition.`);
+    const step=m[3]===undefined?1:Number(m[3]);
+    if(step<1)throw Error(`${label} repetition must be 1 or more.`);
+    let start,end;
+    if(m[1]==='*'){
+      if(m[2]!==undefined)throw Error(`${label} cannot use a range after '*'.`);
+      if(m[3]!==undefined)throw Error(`${label} cannot repeat '*' ; give a start value such as 0/n.`);
+      start=min;end=max;
+    }else{
+      start=Number(m[1]);
+      if(m[2]===undefined)end=m[3]===undefined?start:max;
+      else end=m[2]==='*'?max:Number(m[2]);
+      if(m[2]===undefined&&m[3]!==undefined&&start+step>max)throw Error(`${label} repetition ${step} from ${start} has no second value within ${max}.`);
+    }
+    if(start<min||start>max)throw Error(`${label} ${start} is out of range ${min} to ${max}.`);
+    if(end<min||end>max)throw Error(`${label} ${end} is out of range ${min} to ${max}.`);
+    if(end<start)throw Error(`${label} range ${start}..${end} runs backwards.`);
+    for(let v=start;v<=end;v+=step)out.add(v);
+  }
+  return Array.from(out).sort((a,b)=>a-b);
+}
+function parseEndList(text,label){
+  const out=new Set();
+  for(const raw of String(text).split(',')){
+    const item=raw.trim();
+    if(!item)throw Error(`${label} has an empty value.`);
+    const m=item.match(/^(\d+)(?:\.\.(\d+))?(?:\/(\d+))?$/);
+    if(!m)throw Error(`${label} value '${raw}' must be a number, a range or a repetition.`);
+    const step=m[3]===undefined?1:Number(m[3]);
+    if(step<1)throw Error(`${label} repetition must be 1 or more.`);
+    const start=Number(m[1]);
+    const end=m[2]===undefined?(m[3]===undefined?start:1):Number(m[2]);
+    if(m[2]===undefined&&m[3]!==undefined&&start-step<1)throw Error(`${label} repetition ${step} from ${start} has no second value above 1.`);
+    if(start<1||start>28)throw Error(`${label} ${start} is out of range 1 to 28.`);
+    if(end<1||end>28)throw Error(`${label} ${end} is out of range 1 to 28.`);
+    if(end>start)throw Error(`${label} range ${start}..${end} runs backwards; count from the end in descending order.`);
+    for(let v=start;v>=end;v-=step)out.add(v);
+  }
+  return Array.from(out).sort((a,b)=>a-b);
+}
+function weekdayIndex(name){
+  const key=String(name).trim().toLowerCase();
+  if(key.length>=3){
+    const short=key.slice(0,3);
+    for(let i=0;i<7;i++)if(WEEKDAY_NAMES[i].toLowerCase()===short)return i;
+    if(WEEKDAY_LONG[key]!==undefined)return WEEKDAY_LONG[key];
+  }
+  return -1;
+}
+function parseWeekdays(text){
+  const out=new Set();
+  for(const raw of String(text).split(',')){
+    const item=raw.trim();
+    if(!item)throw Error('Weekday has an empty value.');
+    const parts=item.split('..');
+    if(parts.length>2)throw Error(`Weekday '${raw}' has more than one range.`);
+    const a=weekdayIndex(parts[0]);
+    if(a<0)throw Error(`Unknown weekday '${raw.trim()}'.`);
+    const b=parts.length===2?weekdayIndex(parts[1]):a;
+    if(b<0)throw Error(`Unknown weekday '${raw.trim()}'.`);
+    if(b<a)throw Error(`Weekday range '${raw}' runs backwards; list it Mon..Sun.`);
+    for(let i=a;i<=b;i++)out.add(i);
+  }
+  return Array.from(out).sort((a,b)=>a-b);
+}
+function parseDate(token){
+  const parts=token.split('-');
+  if(parts.length<2||parts.length>3)throw Error(`Date '${token}' must be year-month-day.`);
+  const year=parseList(parts[0],MIN_YEAR,MAX_YEAR,'Year');
+  let monthText=parts[1],daySpec;
+  if(parts.length===2){
+    const tilde=monthText.indexOf('~');
+    if(tilde<0)throw Error(`Date '${token}' is missing the day field.`);
+    daySpec=parseEndList(monthText.slice(tilde+1),'Day counted from month end');
+    monthText=monthText.slice(0,tilde);
+    daySpec={mode:'end',values:daySpec};
+  }else{
+    if(parts[1].indexOf('~')>=0||parts[2].indexOf('~')>=0)throw Error(`Date '${token}' misplaces '~'; write it as year-month~day.`);
+    daySpec={mode:'day',values:parseList(parts[2],1,31,'Day'),wildcard:parts[2]==='*'};
+  }
+  if(!monthText)throw Error(`Date '${token}' is missing the month field.`);
+  const month=parseList(monthText,1,12,'Month');
+  return {year,month,day:daySpec};
+}
+function parseTime(token){
+  const parts=token.split(':');
+  if(parts.length<2||parts.length>3)throw Error(`Time '${token}' must be hour:minute or hour:minute:second.`);
+  if(parts.some(p=>/\d\.\d/.test(p)))throw Error('Fractional seconds are not supported here; use whole seconds.');
+  const hour=parseList(parts[0],0,23,'Hour');
+  const minute=parseList(parts[1],0,59,'Minute');
+  const second=parts.length===3?parseList(parts[2],0,59,'Second'):[0];
+  return {hour,minute,second};
+}
+function parse(spec){
+  let text=String(spec===undefined||spec===null?'':spec).trim().replace(/\s+/g,' ');
+  if(!text)throw Error('Enter a calendar expression.');
+  let tokens=text.split(' ');
+  if(tokens.length===1&&KEYWORDS[tokens[0].toLowerCase()]){
+    tokens=KEYWORDS[tokens[0].toLowerCase()].split(' ');
+  }
+  let timezone=null;
+  if(tokens.length>1&&/^utc$/i.test(tokens[tokens.length-1])){
+    timezone='utc';
+    tokens.pop();
+  }else if(tokens.length>1&&/^[A-Za-z][A-Za-z0-9_.+-]*\/[A-Za-z][A-Za-z0-9_.+-]*$/.test(tokens[tokens.length-1])){
+    throw Error(`Timezone suffix '${tokens[tokens.length-1]}' is not supported here; pick Local or UTC instead.`);
+  }
+  let weekdays=null,date=null,time=null;
+  if(tokens.length&&/[a-z]/i.test(tokens[0])){
+    weekdays=parseWeekdays(tokens.shift());
+  }
+  if(tokens.length&&tokens[0].indexOf(':')<0&&tokens[0].indexOf('-')>=0){
+    date=parseDate(tokens.shift());
+  }
+  if(tokens.length&&tokens[0].indexOf(':')>=0){
+    time=parseTime(tokens.shift());
+  }
+  if(tokens.length)throw Error(`Unexpected field '${tokens[0]}'; use weekday, year-month-day and hour:minute:second in that order.`);
+  if(!date&&!time)time=parseTime('0:00');
+  if(!time)time=parseTime('0:00');
+  if(!date)date={year:parseList('*',MIN_YEAR,MAX_YEAR,'Year'),month:parseList('*',1,12,'Month'),day:{mode:'day',values:parseList('*',1,31,'Day'),wildcard:true}};
+  return {weekdays,date,time,timezone};
+}
+function daysInMonth(year,month){return new Date(Date.UTC(year,month,0)).getUTCDate();}
+function weekdayOf(year,month,day){return (new Date(Date.UTC(year,month-1,day)).getUTCDay()+6)%7;}
+function addDays(year,month,day,offset){
+  const d=new Date(Date.UTC(year,month-1,day));
+  d.setUTCDate(d.getUTCDate()+offset);
+  return {y:d.getUTCFullYear(),m:d.getUTCMonth()+1,d:d.getUTCDate()};
+}
+function viewFor(zone){
+  if(zone==='utc'){
+    return {
+      parts(date){return {y:date.getUTCFullYear(),m:date.getUTCMonth()+1,d:date.getUTCDate(),h:date.getUTCHours(),mi:date.getUTCMinutes(),s:date.getUTCSeconds()};},
+      make(y,m,d,h,mi,s){return new Date(Date.UTC(y,m-1,d,h,mi,s,0));}
+    };
+  }
+  return {
+    parts(date){return {y:date.getFullYear(),m:date.getMonth()+1,d:date.getDate(),h:date.getHours(),mi:date.getMinutes(),s:date.getSeconds()};},
+    make(y,m,d,h,mi,s){return new Date(y,m-1,d,h,mi,s,0);}
+  };
+}
+function sameFields(date,view,y,m,d,h,mi,s){
+  const p=view.parts(date);
+  return p.y===y&&p.m===m&&p.d===d&&p.h===h&&p.mi===mi&&p.s===s;
+}
+function matchesDay(parsed,y,m,d){
+  if(parsed.date.year.indexOf(y)<0)return false;
+  if(parsed.date.month.indexOf(m)<0)return false;
+  const length=daysInMonth(y,m);
+  if(parsed.date.day.mode==='end'){
+    let ok=false;
+    for(const k of parsed.date.day.values){
+      const target=length-k+1;
+      if(target===d&&target>=1&&target<=length)ok=true;
+    }
+    if(!ok)return false;
+  }else if(parsed.date.day.values.indexOf(d)<0||d>length)return false;
+  if(parsed.weekdays&&parsed.weekdays.indexOf(weekdayOf(y,m,d))<0)return false;
+  return true;
+}
+function firstTimeAtOrAfter(hours,minutes,seconds,fromSec){
+  for(const h of hours){
+    const hBase=h*3600;
+    if(hBase+3599<fromSec)continue;
+    for(const mi of minutes){
+      const base=hBase+mi*60;
+      if(base+59<fromSec)continue;
+      for(const s of seconds)if(base+s>=fromSec)return {h,mi,s};
+    }
+  }
+  return null;
+}
+function nextElapses(parsed,start,count){
+  const zone=parsed.timezone||'utc';
+  const view=viewFor(zone);
+  const origin=start?new Date(start):new Date();
+  if(isNaN(origin.getTime()))throw Error('The reference time is not a valid date.');
+  const first=view.parts(origin);
+  const results=[];
+  const wanted=Math.max(1,Math.min(20,count||5));
+  for(let offset=0;offset<SEARCH_DAYS&&results.length<wanted;offset++){
+    const day=addDays(first.y,first.m,first.d,offset);
+    if(!matchesDay(parsed,day.y,day.m,day.d))continue;
+    let fromSec=offset===0?first.h*3600+first.mi*60+first.s+1:0;
+    while(results.length<wanted&&fromSec<86400){
+      const slot=firstTimeAtOrAfter(parsed.time.hour,parsed.time.minute,parsed.time.second,fromSec);
+      if(!slot)break;
+      const candidate=view.make(day.y,day.m,day.d,slot.h,slot.mi,slot.s);
+      if(sameFields(candidate,view,day.y,day.m,day.d,slot.h,slot.mi,slot.s)&&candidate.getTime()>origin.getTime()){
+        results.push({year:day.y,month:day.m,day:day.d,hour:slot.h,minute:slot.mi,second:slot.s,date:candidate,weekday:weekdayOf(day.y,day.m,day.d)});
+      }
+      fromSec=slot.h*3600+slot.mi*60+slot.s+1;
+    }
+  }
+  return results;
+}
+function pad(n,width){let out=String(n);while(out.length<(width||2))out='0'+out;return out;}
+function stamp(parts){
+  return `${WEEKDAY_NAMES[parts.weekday]} ${parts.year}-${pad(parts.month)}-${pad(parts.day)} ${pad(parts.hour)}:${pad(parts.minute)}:${pad(parts.second)}`;
+}
+function isoLocal(parts){
+  return `${parts.year}-${pad(parts.month)}-${pad(parts.day)}T${pad(parts.hour)}:${pad(parts.minute)}:${pad(parts.second)}`;
+}
+function plural(n,one,many){return `${n} ${n===1?one:many}`;}
+function gapText(ms){
+  if(ms<1000)return 'now';
+  let seconds=Math.round(ms/1000);
+  const days=Math.floor(seconds/86400);seconds-=days*86400;
+  const hours=Math.floor(seconds/3600);seconds-=hours*3600;
+  const minutes=Math.floor(seconds/60);seconds-=minutes*60;
+  const bits=[];
+  if(days)bits.push(plural(days,'day','days'));
+  if(hours)bits.push(plural(hours,'hour','hours'));
+  if(minutes)bits.push(plural(minutes,'minute','minutes'));
+  if(!days&&!hours&&seconds)bits.push(plural(seconds,'second','seconds'));
+  return bits.length?bits.join(' '):'less than a second';
+}
+function compactRange(values,names,width){
+  if(values.length===1)return names?names[values[0]]:(width?pad(values[0],width):String(values[0]));
+  const runs=[];
+  let start=values[0],prev=values[0];
+  for(let i=1;i<values.length;i++){
+    const v=values[i];
+    if(v===prev+1){prev=v;continue;}
+    runs.push([start,prev]);start=prev=v;
+  }
+  runs.push([start,prev]);
+  return runs.map(([a,b])=>{
+    const low=names?names[a]:(width?pad(a,width):String(a));
+    const high=names?names[b]:(width?pad(b,width):String(b));
+    return a===b?low:`${low}–${high}`;
+  }).join(', ');
+}
+function describe(parsed){
+  const date=parsed.date;
+  const days=date.day.mode==='end'
+    ? date.day.values.map(k=>`${ordinal(k)} from the end`).join(', ')
+    : (date.day.values.length===31?'any day':compactRange(date.day.values));
+  return {
+    weekdays:parsed.weekdays?compactRange(parsed.weekdays,WEEKDAY_NAMES):'any weekday',
+    months:date.month.length===12?'any month':compactRange(date.month,MONTH_NAMES),
+    days,
+    hours:parsed.time.hour.length===24?'any hour':compactRange(parsed.time.hour,null,2),
+    minutes:parsed.time.minute.length===60?'any minute':compactRange(parsed.time.minute,null,2),
+    seconds:parsed.time.second.length===60?'any second':compactRange(parsed.time.second,null,2)
+  };
+}
+function build(input){
+  const options=input||{};
+  const expression=String(options.expression===undefined?DEFAULTS.expression:options.expression);
+  const selector=options.timezone==='utc'?'utc':'local';
+  const parsed=parse(expression);
+  const zone=parsed.timezone||selector;
+  parsed.timezone=zone;
+  const start=options.start?new Date(options.start):new Date();
+  const elapses=nextElapses(parsed,start,5);
+  const perDay=parsed.time.hour.length*parsed.time.minute.length*parsed.time.second.length;
+  const matches=describe(parsed);
+  const warnings=[];
+  if(!elapses.length){
+    warnings.push('This expression never matches a real date: check the month, day and weekday combination.');
+  }else{
+    const wait=elapses[0].date.getTime()-start.getTime();
+    if(wait>300*86400000)warnings.push(`The next run is ${gapText(wait)} away, so this timer is rare by design; confirm the date fields are what you meant.`);
+    if(perDay>=86400)warnings.push('This expression matches every second of every matching day; that is a very heavy schedule for a timer.');
+    else if(perDay>=96)warnings.push(`This fires ${perDay} times on every matching day (${gapText(86400000/perDay)} apart); confirm the repetition is intended.`);
+    if(parsed.date.day.mode==='day'&&!parsed.date.day.wildcard&&Math.max.apply(null,parsed.date.day.values)>28)warnings.push('Days 29 to 31 do not exist in every month; months without that day are skipped, not shifted.');
+    if(parsed.date.day.mode==='end')warnings.push('A ~ day is counted back from the end of each month, so ~1 is the last day and ~2 the day before it.');
+  }
+  const summary=elapses.length
+    ? `Next run ${stamp(elapses[0])} (${zone==='utc'?'UTC':'local time'}), in ${gapText(elapses[0].date.getTime()-start.getTime())}; ${elapses.length>=2?`the one after is ${gapText(elapses[1].date.getTime()-elapses[0].date.getTime())} later.`:'no second run was found.'}`
+    : `No run matches this expression in ${SEARCH_DAYS} days of searching.`;
+  const rows=[];
+  for(let i=0;i<elapses.length;i++){
+    const item=elapses[i];
+    rows.push({
+      when:stamp(item),
+      iso:isoLocal(item),
+      waitText:gapText(item.date.getTime()-start.getTime()),
+      sinceText:i===0?'first run':gapText(item.date.getTime()-elapses[i-1].date.getTime())
+    });
+  }
+  const explanation=[
+    'A systemd calendar expression is [weekday] [year-month-day] [hour:minute:second]; any field may be omitted, and a missing date means every day while a missing time means 00:00:00.',
+    'Inside a field, * matches any value, a comma lists values, .. makes an inclusive range and /n repeats from a value or range start. Weekdays are Mon to Sun in that order, so a range cannot wrap from Sun back to Mon.',
+    `This expression matches ${matches.weekdays}, ${matches.months} and ${matches.days}, at ${matches.hours}, ${matches.minutes} and ${matches.seconds}.`,
+    'In the date, year-month~n counts the day back from the end of the month, so *-*~1 is the last day of every month and Mon *-05~7/1 is the last Monday in May.',
+    `${zone==='utc'?'UTC':'Local'} wall-clock times are matched directly; a local time that does not exist because the clock jumps forward is skipped rather than shifted. The page scans forward from the current moment and does not read your timer units or run systemd-analyze.`
+  ];
+  return {expression,mode:zone,matchCount:elapses.length,perDay,matches,rows,summary,warnings,explanation,elapses};
+}
+return{KEYWORDS,WEEKDAY_NAMES,MONTH_NAMES,DEFAULTS,parse,parseList,parseEndList,parseWeekdays,nextElapses,build,gapText,stamp,isoLocal,describe,daysInMonth,weekdayOf,ordinal,SEARCH_DAYS};
+})();
+/* systemd-calendar-core:end */
+(()=>{'use strict';
+const C=SystemdCalendarCore;
+const $=id=>document.getElementById(id);
+function setStatus(message,kind=''){const node=$('status');node.textContent=message;node.className='status '+kind;}
+function zoneLabel(mode){
+  if(mode==='utc')return 'UTC';
+  const offset=-new Date().getTimezoneOffset();
+  const sign=offset<0?'-':'+';
+  const abs=Math.abs(offset);
+  const hours=String(Math.floor(abs/60)).padStart(2,'0');
+  const minutes=String(abs%60).padStart(2,'0');
+  return `Local (UTC${sign}${hours}:${minutes})`;
+}
+function clearResult(){
+  for(const id of ['out-next','out-wait','out-perday','out-zone','out-weekdays','out-months','out-days','out-hours','out-minutes','out-seconds'])$(id).textContent='not computed';
+  $('summary').textContent='';
+  $('runs-body').replaceChildren();
+  $('explanation').replaceChildren();
+  $('warnings').replaceChildren();
+}
+function render(){
+  const expression=$('in-expression').value;
+  const timezone=$('in-timezone').value;
+  let result;
+  try{result=C.build({expression,timezone});}catch(error){
+    setStatus(error.message,'error');
+    clearResult();
+    const item=document.createElement('li');
+    item.textContent='Fix the expression and show the next runs again.';
+    $('explanation').append(item);
+    return false;
+  }
+  const first=result.rows[0];
+  if(!first){
+    setStatus('No run matches this expression.','warning');
+    $('summary').textContent=result.summary;
+  }else{
+    setStatus(`Next run in ${result.rows[0].waitText}.`,result.warnings.length?'warning':'ok');
+    $('summary').textContent=result.summary;
+  }
+  $('out-next').textContent=first?first.when:'never';
+  $('out-wait').textContent=first?first.waitText:'—';
+  $('out-perday').textContent=result.perDay===1?'1 run':`${result.perDay} runs`;
+  $('out-zone').textContent=zoneLabel(result.mode);
+  $('out-weekdays').textContent=result.matches.weekdays;
+  $('out-months').textContent=result.matches.months;
+  $('out-days').textContent=result.matches.days;
+  $('out-hours').textContent=result.matches.hours;
+  $('out-minutes').textContent=result.matches.minutes;
+  $('out-seconds').textContent=result.matches.seconds;
+  const body=$('runs-body');
+  body.replaceChildren();
+  for(const row of result.rows){
+    const tr=document.createElement('tr');
+    const when=document.createElement('td');
+    when.dataset.label='When';
+    when.textContent=row.when;
+    const since=document.createElement('td');
+    since.dataset.label='After previous';
+    since.className='gap';
+    since.textContent=row.sinceText==='first run'?'first run':row.sinceText;
+    const wait=document.createElement('td');
+    wait.dataset.label='From now';
+    wait.className='gap';
+    wait.textContent=row.waitText;
+    tr.append(when,since,wait);
+    body.append(tr);
+  }
+  const notes=$('warnings');
+  notes.replaceChildren();
+  for(const line of result.warnings){const item=document.createElement('li');item.className='warning';item.textContent=line;notes.append(item);}
+  const explain=$('explanation');
+  explain.replaceChildren();
+  for(const line of result.explanation){const item=document.createElement('li');item.textContent=line;explain.append(item);}
+  return true;
+}
+function apply(values){
+  $('in-expression').value=values.expression;
+  $('in-timezone').value=values.timezone;
+  render();
+}
+$('cal-form').addEventListener('submit',event=>{event.preventDefault();render();});
+$('in-timezone').addEventListener('change',render);
+$('btn-reset').addEventListener('click',()=>{
+  apply(C.DEFAULTS);
+  const field=$('in-expression');
+  field.focus();
+  field.setSelectionRange(field.value.length,field.value.length);
+});
+$('preset-hourly').addEventListener('click',()=>apply({expression:'hourly',timezone:'local'}));
+$('preset-weekdays').addEventListener('click',()=>apply({expression:'Mon..Fri 09:00',timezone:'local'}));
+$('preset-lastday').addEventListener('click',()=>apply({expression:'*-*~1 03:00',timezone:'local'}));
+$('preset-quarter').addEventListener('click',()=>apply({expression:'*:0/15',timezone:'local'}));
+render();
+})();
+</script></body></html>
