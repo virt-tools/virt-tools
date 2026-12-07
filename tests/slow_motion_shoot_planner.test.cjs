@@ -48,11 +48,11 @@ for (const source of record.sources) {
 assert.match(record.sources[0].title, /Slow motion/, 'the first source documents overcranking');
 assert.match(record.sources[1].title, /Rotary disc shutter/, 'the second source documents shutter angle');
 
-assert.equal(catalog.tools.length, 2802, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2541, 'public tools');
+assert.equal(catalog.tools.length, 2803, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2542, 'public tools');
 assert.equal(
   catalog.tools.filter((tool) => tool.category === 'Video').length,
-  68,
+  69,
   'Video count'
 );
 
