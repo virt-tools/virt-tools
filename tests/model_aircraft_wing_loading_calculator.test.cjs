@@ -174,8 +174,8 @@ assert.ok(record.method.length > 500, 'the method explains the arithmetic');
 assert.ok(record.method.includes('336 in\u00B2') && record.method.includes('13.71 oz/ft\u00B2'),
   'the method states the default figures');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Crafts & Hobbies').length, 69, 'Crafts count');
-assert.equal(catalog.tools.length, 2817, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2556, 'public tools');
+assert.equal(catalog.tools.length, 2818, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2557, 'public tools');
 
 const kinds = record.testCases.reduce((acc, item) => {
   acc[item.kind] = (acc[item.kind] || 0) + 1;
