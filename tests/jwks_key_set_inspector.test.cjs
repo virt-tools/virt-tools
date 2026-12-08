@@ -157,9 +157,9 @@ for (const other of catalog.tools) {
   assert.ok(!other.aliases.map((alias) => alias.toLowerCase()).includes(record.name.toLowerCase()), 'name is not another alias: ' + other.slug);
   assert.notEqual(other.name.toLowerCase(), record.name.toLowerCase(), 'name is unique: ' + other.slug);
 }
-assert.equal(catalog.tools.filter((tool) => tool.category === 'Security').length, 69, 'Security count');
-assert.equal(catalog.tools.length, 2813, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2552, 'public tools');
+assert.equal(catalog.tools.filter((tool) => tool.category === 'Security').length, 70, 'Security count');
+assert.equal(catalog.tools.length, 2814, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2553, 'public tools');
 assert.ok(fs.existsSync(path.join(root, 'frontend/assets/tool-meta', slug + '.json')), 'tool metadata exists');
 
 console.log('jwks-key-set-inspector: all checks passed');

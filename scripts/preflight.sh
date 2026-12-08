@@ -684,6 +684,7 @@ node tests/ethiopian_coptic_calendar_converter.test.cjs
 node tests/cricket_bowling_figures_calculator.test.cjs
 node tests/solid_angle_converter.test.cjs
 node tests/hsts_header_builder.test.cjs
+node tests/clear_site_data_header_builder.test.cjs
 node tests/cross_origin_isolation_builder.test.cjs
 node tests/content_disposition_filename_encoder.test.cjs
 node tests/earthwork_volume_calculator.test.cjs
