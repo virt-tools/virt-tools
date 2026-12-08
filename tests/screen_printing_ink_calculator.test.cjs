@@ -164,8 +164,8 @@ assert.equal(C.UM_PER_INCH, 25400);
 assert.equal(C.MAX_PRINTS, 100000);
 
 // ---- Catalog record: counts, cases and metadata.
-assert.equal(catalog.tools.length, 2826, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2565, 'public tools');
+assert.equal(catalog.tools.length, 2827, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2566, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Crafts & Hobbies').length, 70,
   'Crafts & Hobbies count');
 assert.equal(record.category, 'Crafts & Hobbies');
