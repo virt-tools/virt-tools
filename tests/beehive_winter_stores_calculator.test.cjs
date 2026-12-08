@@ -155,8 +155,8 @@ assert.ok(record.sources.some((source) => source.url.includes('nationalbeeunit.c
 assert.ok(record.sources.some((source) => source.url.includes('extension.msstate.edu')), 'Mississippi State Extension is cited');
 assert.ok(!/\bbearer\b/i.test(JSON.stringify(record)), 'no feedback identifiers');
 
-assert.equal(catalog.tools.length, 2803, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2542, 'public tools');
+assert.equal(catalog.tools.length, 2804, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2543, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Home & Garden').length, 69, 'Home & Garden count');
 
 // ---- Every catalog case replays through the same core the page uses.

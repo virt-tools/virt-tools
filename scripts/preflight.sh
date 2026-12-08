@@ -806,6 +806,7 @@ node tests/falling_head_permeability_calculator.test.cjs
 node tests/oil_in_place_calculator.test.cjs
 node tests/polymeter_alignment_calculator.test.cjs
 node tests/vfx_pull_handle_planner.test.cjs
+node tests/print_bleed_calculator.test.cjs
 
 python3 -m unittest discover -s tests -p 'test_*.py'
 
