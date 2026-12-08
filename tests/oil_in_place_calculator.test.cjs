@@ -54,7 +54,7 @@ for (const source of entry.sources) {
 assert.equal(catalog.tools.filter((tool) => tool.slug === slug).length, 1,
   'the slug may appear exactly once');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Oil, Gas & Marine Engineering').length,
-  69, 'Oil, Gas & Marine Engineering count');
+  70, 'Oil, Gas & Marine Engineering count');
 
 // --- every catalog case, replayed against the page core --------------------
 const seen = new Set();

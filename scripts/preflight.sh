@@ -829,6 +829,7 @@ node tests/transverse_mercator_projection.test.cjs
 node tests/groundwater_gradient_flow_direction.test.cjs
 node tests/instrument_range_checker.test.cjs
 node tests/bubble_babble.test.cjs
+node tests/fuel_energy_content_converter.test.cjs
 
 python3 -m unittest discover -s tests -p 'test_*.py'
 
