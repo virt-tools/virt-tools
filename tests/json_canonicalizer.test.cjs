@@ -49,11 +49,11 @@ assert.match(record.sources[0].url, /rfc8785/, 'the RFC is cited');
 assert.ok(/Appendix B/.test(record.sources[0].title), 'the number table is named');
 assert.match(record.sources[1].url, /json-canonicalization/, 'the reference test data is cited');
 
-assert.equal(catalog.tools.length, 2824, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2563, 'public tools');
+assert.equal(catalog.tools.length, 2825, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2564, 'public tools');
 assert.equal(
   catalog.tools.filter((tool) => tool.category === 'Encoding').length,
-  69,
+  70,
   'Encoding count'
 );
 

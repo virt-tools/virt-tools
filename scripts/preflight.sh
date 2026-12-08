@@ -828,6 +828,7 @@ node tests/sheet_goods_cut_planner.test.cjs
 node tests/transverse_mercator_projection.test.cjs
 node tests/groundwater_gradient_flow_direction.test.cjs
 node tests/instrument_range_checker.test.cjs
+node tests/bubble_babble.test.cjs
 
 python3 -m unittest discover -s tests -p 'test_*.py'
 
