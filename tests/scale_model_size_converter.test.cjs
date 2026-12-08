@@ -40,8 +40,8 @@ assert.equal(record.testCases.length, 21);
 assert.equal(record.testCases.filter((item) => item.kind === 'golden').length, 5);
 assert.equal(record.testCases.filter((item) => item.kind === 'boundary').length, 5);
 assert.equal(record.testCases.filter((item) => item.kind === 'validation').length, 11);
-assert.equal(catalog.tools.length, 2806, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2545, 'public tools');
+assert.equal(catalog.tools.length, 2807, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2546, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Crafts & Hobbies').length, 69,
   'Crafts & Hobbies count');
 

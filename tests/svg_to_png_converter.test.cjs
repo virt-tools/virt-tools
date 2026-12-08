@@ -43,9 +43,9 @@ for (const source of record.sources) {
 }
 assert.match(record.sources[0].url, /viewBox$/, 'the first source is the viewBox reference');
 
-assert.equal(catalog.tools.length, 2806, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2545, 'public tools');
-assert.equal(catalog.tools.filter((tool) => tool.category === 'Image').length, 69, 'Image count');
+assert.equal(catalog.tools.length, 2807, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2546, 'public tools');
+assert.equal(catalog.tools.filter((tool) => tool.category === 'Image').length, 70, 'Image count');
 
 // The slug, name and aliases must not be shared with another record.
 for (const tool of catalog.tools) {

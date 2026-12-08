@@ -46,8 +46,8 @@ assert.match(record.sources[0].url, /worms\.as\.ucsb\.edu\/vermicomposting-feedi
 assert.match(record.sources[1].url, /calumetcounty\.org\/634\/Vermicomposting$/);
 assert.match(record.sources[2].url, /uaf\.edu\/ces\/publications\/database\/gardening\/composting-with-worms\.php$/);
 
-assert.equal(catalog.tools.length, 2806, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2545, 'public tools');
+assert.equal(catalog.tools.length, 2807, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2546, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Home & Garden').length, 70, 'Home & Garden count');
 
 // The slug, name and aliases must not be shared with another record.
