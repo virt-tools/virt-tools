@@ -179,9 +179,9 @@ assert.equal(new Set(record.aliases).size, record.aliases.length, 'aliases are i
 for (const alias of ['IPTables Rule Explainer', 'iptables rule explainer', 'iptables rule checker']) {
   assert.ok(record.aliases.includes(alias), 'alias present: ' + alias);
 }
-assert.equal(catalog.tools.length, 2811, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2550, 'public tools');
-assert.equal(catalog.tools.filter((tool) => tool.category === 'IT & Networking').length, 69, 'IT & Networking count');
+assert.equal(catalog.tools.length, 2812, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2551, 'public tools');
+assert.equal(catalog.tools.filter((tool) => tool.category === 'IT & Networking').length, 70, 'IT & Networking count');
 
 const owners = new Map();
 for (const tool of catalog.tools) {

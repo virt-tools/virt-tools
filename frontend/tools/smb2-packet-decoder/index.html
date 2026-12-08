@@ -1,0 +1,419 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<script src="/assets/theme-init.js"></script>
+<title>SMB2 Packet Decoder &mdash; Virtual Tools</title>
+<meta name="description" content="Decode the hex bytes of an SMB2 or SMB3 message into its protocol id, structure size, credit charge, status or channel sequence, command, flags, credits, message id, tree and session ids and signature, following compound messages through NextCommand.">
+<link rel="stylesheet" href="/assets/style.css">
+<style>
+.smb-shell{max-width:960px;margin:0 auto}
+.lead{color:var(--text-dim,#9aa3b2);max-width:820px}
+.panel,.result{background:var(--bg-elev,#171a21);border:1px solid var(--border,#2a2f3a);border-radius:10px;padding:16px;margin:16px 0}
+.field{display:flex;flex-direction:column;gap:6px;margin:0;min-width:0}
+.field label{font-weight:700}
+.field textarea{box-sizing:border-box;width:100%;min-width:0;font:13px/1.5 ui-monospace,SFMono-Regular,Consolas,monospace;
+  padding:10px;border-radius:8px;border:1px solid var(--border,#2a2f3a);background:var(--background,#0d1117);
+  color:var(--text,#e6e6e6);resize:vertical;min-height:120px}
+.field textarea:focus-visible{outline:2px solid var(--accent,#6ea8fe);outline-offset:2px}
+.hint{color:var(--text-dim,#9aa3b2);font-size:12.5px;margin:0;line-height:1.45}
+.actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:14px 0 0}
+.actions button{font:inherit;font-weight:600;padding:10px 20px;border-radius:8px;border:1px solid var(--border,#2a2f3a);
+  background:var(--surface-raised,#21262d);color:var(--text,#e6e6e6);cursor:pointer;min-height:44px}
+.actions button.primary{border-color:var(--accent,#6ea8fe);background:var(--accent,#6ea8fe);color:var(--on-accent,#fff)}
+.actions button:focus-visible{outline:3px solid var(--accent,#6ea8fe);outline-offset:2px}
+.status{min-height:1.4em;margin:8px 0 0;font-size:13px;color:var(--text-dim,#9aa3b2)}
+.status.error{color:var(--bad,#f87171)}
+#error[hidden]{display:none}
+#summary{margin:10px 0 0;line-height:1.5}
+.message{margin:18px 0 0;padding-top:4px;border-top:1px solid var(--border,#2a2f3a)}
+.message:first-of-type{border-top:0}
+.message h3{margin:6px 0 4px;font-size:1.02rem}
+.rows{margin:6px 0 0;display:grid;gap:4px}
+.row{display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:12px;align-items:baseline;
+  border-bottom:1px solid var(--border,#2a2f3a);padding:6px 0}
+.row dt{font-weight:600;min-width:10.5rem}
+.row dd{margin:0;display:flex;flex-wrap:wrap;gap:2px 10px;align-items:baseline;min-width:0}
+.row .value{font:600 14.5px ui-monospace,SFMono-Regular,Consolas,monospace;overflow-wrap:anywhere}
+.row .meaning{font-size:12.5px;color:var(--text-dim,#9aa3b2);overflow-wrap:anywhere}
+ul.notes,ul.explain{margin:6px 0 0;padding-left:1.15rem;color:var(--text-dim,#9aa3b2);font-size:13px;line-height:1.55}
+ul.notes li,ul.explain li{margin:3px 0}
+#warnings:empty{display:none}
+h2{font-size:1.15rem;margin:0}
+@media(max-width:720px){
+  .actions>*{flex:1 1 9rem}
+  .panel,.result{padding:13px}
+  .row{grid-template-columns:1fr}
+  .row dt{min-width:0}
+}
+</style>
+</head>
+<body>
+<div id="site-header"></div>
+<main class="tool-container"><div class="smb-shell">
+<h1>SMB2 Packet Decoder</h1>
+<p class="lead">Paste the hex bytes of one SMB2 or SMB3 message and read every field of its 64-byte header: the protocol id, structure size, credit charge, status or channel sequence, command, flags, credits, compound-message offset, message, tree and session ids and signature. A whole TCP payload works too, with or without the four-byte NetBIOS session header in front of it. Everything is decoded in your browser; nothing is uploaded.</p>
+
+<form id="smb-form" novalidate>
+<section class="panel" aria-labelledby="input-title">
+<h2 id="input-title">The bytes</h2>
+<div class="field">
+<label for="in-hex">SMB2 message in hex</label>
+<textarea id="in-hex" rows="6" spellcheck="false" autocomplete="off" aria-describedby="hex-hint" placeholder="00 00 00 6c fe 53 4d 42 40 00 01 00 ..."></textarea>
+<p id="hex-hint" class="hint">Spaces, colons, dashes and commas between bytes are ignored, and 0x prefixes are dropped. The four-byte NetBIOS session header is optional. At most 65536 bytes and 16 compounded headers are read.</p>
+</div>
+<div class="actions">
+<button id="decode" class="primary" type="submit">Decode the message</button>
+<button id="reset" type="button">Reset</button>
+</div>
+</section>
+</form>
+
+<section class="result" aria-labelledby="result-title">
+<h2 id="result-title">Decoded fields</h2>
+<p id="status" class="status" role="status" aria-live="polite"></p>
+<p id="error" class="status error" role="alert" hidden></p>
+<p id="summary"></p>
+<div id="messages"></div>
+<ul id="warnings" class="notes"></ul>
+<h3>How this is read</h3>
+<ul id="explanation" class="explain"><li>Decode a message to see its fields.</li></ul>
+</section>
+</div></main>
+<script src="/assets/app.js"></script>
+<script>
+/* smb2-core:start */
+const Smb2Core=(()=>{'use strict';
+const SAMPLE='00 00 00 6c fe 53 4d 42 00 40 00 01 00 00 00 00 00 00 00 1f 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 24 00 04 00 01 00 00 00 00 00 00 00 7f 1c 4a 9e 2b 33 4d 6a 8f 0c 21 5d b4 9a 60 3e 00 00 00 00 00 00 00 00 02 02 10 02 00 03 11 03';
+const DEFAULTS={hex:SAMPLE};
+const MAX_BYTES=65536;
+const MAX_MESSAGES=16;
+const HEADER_BYTES=64;
+const COMMANDS=[
+  [0x0000,'NEGOTIATE'],[0x0001,'SESSION_SETUP'],[0x0002,'LOGOFF'],[0x0003,'TREE_CONNECT'],
+  [0x0004,'TREE_DISCONNECT'],[0x0005,'CREATE'],[0x0006,'CLOSE'],[0x0007,'FLUSH'],
+  [0x0008,'READ'],[0x0009,'WRITE'],[0x000A,'LOCK'],[0x000B,'IOCTL'],[0x000C,'CANCEL'],
+  [0x000D,'ECHO'],[0x000E,'QUERY_DIRECTORY'],[0x000F,'CHANGE_NOTIFY'],[0x0010,'QUERY_INFO'],
+  [0x0011,'SET_INFO'],[0x0012,'OPLOCK_BREAK'],[0x0013,'SERVER_TO_CLIENT_NOTIFICATION']
+];
+const FLAGS=[
+  [0x00000001,'SERVER_TO_REDIR','the message is a response from the server'],
+  [0x00000002,'ASYNC_COMMAND','the header uses the ASYNC layout with an async id'],
+  [0x00000004,'RELATED_OPERATIONS','a related operation in a compound chain'],
+  [0x00000008,'SIGNED','the packet carries a signature'],
+  [0x10000000,'DFS_OPERATIONS','a DFS operation'],
+  [0x20000000,'REPLAY_OPERATION','a replay operation in SMB 3.x']
+];
+const FLAG_KNOWN=0x00000001|0x00000002|0x00000004|0x00000008|0x00000070|0x10000000|0x20000000;
+const NBT_TYPES={0x81:'session request',0x82:'positive session response',0x83:'negative session response',0x84:'retarget session response',0x85:'session keep-alive'};
+function hex2(value){return (value<16?'0':'')+value.toString(16);}
+function hex4(value){return ('0000'+value.toString(16)).slice(-4);}
+function hex8(value){return ('00000000'+value.toString(16)).slice(-8);}
+function byteHex(bytes,start,count){
+  const out=[];
+  for(let index=0;index<count;index+=1)out.push(hex2(bytes[start+index]));
+  return out.join(' ');
+}
+function commandName(code){
+  for(const entry of COMMANDS)if(entry[0]===code)return entry[1];
+  return null;
+}
+function parseHex(text){
+  const cleaned=String(text===undefined||text===null?'':text).replace(/0x/gi,'').replace(/[\s:,\-]/g,'');
+  if(cleaned==='')throw Error('Paste the hex bytes of an SMB2 message.');
+  const bad=/[^0-9a-fA-F]/.exec(cleaned);
+  if(bad)throw Error('The input contains a character that is not a hex digit: "'+bad[0]+'".');
+  if(cleaned.length%2!==0)throw Error('The hex bytes must come in pairs; there are '+cleaned.length+' digits.');
+  const count=cleaned.length/2;
+  if(count>MAX_BYTES)throw Error('The input is '+count+' bytes; this page reads at most '+MAX_BYTES+' bytes at a time.');
+  const bytes=[];
+  for(let index=0;index<count;index+=1)bytes.push(parseInt(cleaned.slice(index*2,index*2+2),16));
+  return bytes;
+}
+function readU16(bytes,offset){return bytes[offset]*256+bytes[offset+1];}
+function readU32(bytes,offset){
+  return bytes[offset]*16777216+bytes[offset+1]*65536+bytes[offset+2]*256+bytes[offset+3];
+}
+function readU64(bytes,offset){
+  let value=0n;
+  for(let index=0;index<8;index+=1)value=(value<<8n)|BigInt(bytes[offset+index]);
+  return value;
+}
+function frame(bytes,warnings){
+  if(bytes.length>=1&&bytes[0]===0x00){
+    if(bytes.length<4)throw Error('The NetBIOS session header needs four bytes; only '+bytes.length+' are present.');
+    const flags=bytes[1];
+    const length=((flags&0x01)<<16)|(bytes[2]<<8)|bytes[3];
+    if((flags&0xfe)!==0)warnings.push('The NetBIOS session header sets bits above the 17-bit length in its flags byte; the page ignores them, but a sender should leave them zero.');
+    if(length===0)throw Error('The NetBIOS session header declares a zero-length message; there is no SMB2 header to read.');
+    const available=bytes.length-4;
+    if(length>available)warnings.push('The session message declares '+length+' bytes but only '+available+' follow the four-byte header; this looks like a truncated capture, so the page reads the bytes that are present.');
+    if(length<available)warnings.push((available-length)+' bytes follow the declared '+length+'-byte session message; they belong to the next session message and are ignored here.');
+    return {present:true,type:0,flags:flags,length:length,bodyStart:4,end:4+Math.min(length,available),truncated:length>available};
+  }
+  if(bytes.length>=4&&bytes[0]===0xfe&&bytes[1]===0x53&&bytes[2]===0x4d&&bytes[3]===0x42){
+    return {present:false,type:0,flags:0,length:0,bodyStart:0,end:bytes.length,truncated:false};
+  }
+  if(bytes.length>=1&&NBT_TYPES[bytes[0]]!==undefined){
+    throw Error('A NetBIOS '+NBT_TYPES[bytes[0]]+' packet (type 0x'+hex2(bytes[0])+') does not carry SMB2; an SMB2 message rides in a 0x00 session message.');
+  }
+  const head=bytes.length>=4?byteHex(bytes,0,4):byteHex(bytes,0,bytes.length);
+  throw Error('An SMB2 message starts with the bytes fe 53 4d 42 ("\\xfeSMB"); this input starts with '+head+'. Paste the SMB2 header or the whole TCP payload with its four-byte session header.');
+}
+function flagList(flags){
+  const names=[];
+  for(const entry of FLAGS)if((flags&entry[0])!==0)names.push(entry[1]);
+  return names;
+}
+function readMessage(bytes,offset,base,end,warnings){
+  const relative=offset-base;
+  const remaining=end-offset;
+  if(remaining<HEADER_BYTES)throw Error('The SMB2 header at offset '+relative+' needs 64 bytes; only '+remaining+' are present.');
+  if(!(bytes[offset]===0xfe&&bytes[offset+1]===0x53&&bytes[offset+2]===0x4d&&bytes[offset+3]===0x42)){
+    throw Error('The compound message at offset '+relative+' does not start with fe 53 4d 42; the previous NextCommand points at something else.');
+  }
+  const structureSize=readU16(bytes,offset+4);
+  const creditCharge=readU16(bytes,offset+6);
+  const statusRaw=readU32(bytes,offset+8);
+  const commandCode=readU16(bytes,offset+12);
+  const credits=readU16(bytes,offset+14);
+  const flags=readU32(bytes,offset+16);
+  const nextCommand=readU32(bytes,offset+20);
+  const messageId=readU64(bytes,offset+24);
+  const isResponse=(flags&0x00000001)!==0;
+  const asyncCommand=(flags&0x00000002)!==0;
+  const signed=(flags&0x00000008)!==0;
+  const processId=asyncCommand?null:readU32(bytes,offset+32);
+  const asyncId=asyncCommand?readU64(bytes,offset+32):null;
+  const treeId=asyncCommand?null:readU32(bytes,offset+36);
+  const sessionId=readU64(bytes,offset+40);
+  const signature=byteHex(bytes,offset+48,16);
+  if(structureSize!==HEADER_BYTES)warnings.push('The header at offset '+relative+' sets StructureSize to '+structureSize+'; the SMB2 header is always 64 bytes, so this capture is malformed.');
+  if(signed&&/^(00 ){15}00$/.test(signature))warnings.push('The SIGNED flag is set at offset '+relative+' but the signature is all zeroes; a signed message should carry a signature.');
+  if(!signed&&!/^(00 ){15}00$/.test(signature))warnings.push('The signature at offset '+relative+' is not zero but the SIGNED flag is clear.');
+  const unknownFlags=flags&~FLAG_KNOWN;
+  if(unknownFlags!==0)warnings.push('The flags at offset '+relative+' set bits this page does not name: 0x'+hex8(unknownFlags)+'.');
+  const name=commandName(commandCode);
+  if(name===null)warnings.push('The command code 0x'+hex4(commandCode)+' at offset '+relative+' is not one the SMB2 header defines; the page shows it as unknown.');
+  let payloadBytes;
+  let nextOffset=end;
+  if(nextCommand===0){
+    payloadBytes=end-(offset+HEADER_BYTES);
+  }else{
+    if(nextCommand<HEADER_BYTES||nextCommand%8!==0){
+      throw Error('The header at offset '+relative+' sets NextCommand to '+nextCommand+', but a compound SMB2 header must start at least 64 bytes on and on an 8-byte boundary.');
+    }
+    if(nextCommand>remaining)throw Error('NextCommand '+nextCommand+' at offset '+relative+' points past the end of the message, which has '+remaining+' bytes left.');
+    payloadBytes=nextCommand-HEADER_BYTES;
+    nextOffset=offset+nextCommand;
+  }
+  return {
+    offset:relative,structureSize,creditCharge,statusRaw,statusHex:'0x'+hex8(statusRaw),
+    commandCode,commandHex:'0x'+hex4(commandCode),
+    commandName:name===null?'unknown command 0x'+hex4(commandCode):name,
+    commandKnown:name!==null,
+    credits,creditLabel:isResponse?'credits granted':'credits requested',
+    flags,flagNames:flagList(flags),flagText:flagList(flags).length===0?'none':flagList(flags).join(', '),
+    nextCommand,messageId:String(messageId),messageIdHex:'0x'+messageId.toString(16),
+    isResponse,asyncCommand,signed,
+    processId,asyncId:asyncId===null?null:String(asyncId),
+    treeId,sessionId:String(sessionId),sessionIdHex:'0x'+sessionId.toString(16),
+    signature,payloadBytes,nextOffset
+  };
+}
+function decode(text){
+  const warnings=[];
+  const bytes=parseHex(text);
+  const frameInfo=frame(bytes,warnings);
+  const messages=[];
+  let offset=frameInfo.bodyStart;
+  if(frameInfo.bodyStart>0){
+    if(frameInfo.end-frameInfo.bodyStart<4)throw Error('The session message carries '+(frameInfo.end-frameInfo.bodyStart)+' bytes after its four-byte header; an SMB2 message needs at least a four-byte protocol id.');
+    if(!(bytes[offset]===0xfe&&bytes[offset+1]===0x53&&bytes[offset+2]===0x4d&&bytes[offset+3]===0x42)){
+      throw Error('The session message does not begin with an SMB2 header (fe 53 4d 42); it starts with '+byteHex(bytes,offset,4)+'.');
+    }
+  }
+  while(offset<frameInfo.end){
+    if(messages.length>=MAX_MESSAGES)throw Error('This page follows at most '+MAX_MESSAGES+' compounded SMB2 headers.');
+    const message=readMessage(bytes,offset,frameInfo.bodyStart,frameInfo.end,warnings);
+    messages.push(message);
+    if(message.nextCommand===0){
+      offset=frameInfo.end;
+    }else{
+      offset=message.nextOffset;
+      if(offset>=frameInfo.end&&message.nextCommand>0){
+        warnings.push('The header at offset '+message.offset+' sets NextCommand to '+message.nextCommand+', which lands exactly on the end of the message; no further header follows, so the chain should have ended with NextCommand 0.');
+        break;
+      }
+    }
+  }
+  if(messages.length===0)throw Error('No SMB2 header was found after the NetBIOS session header.');
+  return {bytes,frame:frameInfo,messages,warnings};
+}
+function joinNames(messages){
+  const names=messages.map((message)=>message.commandName);
+  if(names.length===1)return names[0];
+  return names.slice(0,-1).join(', ')+' then '+names[names.length-1];
+}
+function build(raw){
+  const state=Object.assign({},DEFAULTS,raw||{});
+  const decoded=decode(state.hex);
+  const messages=decoded.messages;
+  const frameInfo=decoded.frame;
+  const first=messages[0];
+  const warnings=decoded.warnings.slice();
+  const firstDirection=first.isResponse?'response':'request';
+  const totalPayload=messages.reduce((sum,message)=>sum+message.payloadBytes,0);
+  const bodyBytes=frameInfo.end-frameInfo.bodyStart;
+  const headline=messages.length===1
+    ?'SMB2 '+first.commandName+' '+firstDirection
+    :messages.length+' compounded SMB2 messages';
+  const subline=messages.length===1
+    ?'message ID '+first.messageId+', '+first.credits+' '+(first.isResponse?'credits granted':'credits requested')+', a '+first.payloadBytes+'-byte payload after the 64-byte header'
+    :joinNames(messages)+'; '+totalPayload+' payload bytes after '+messages.length+' headers';
+  const frameText=frameInfo.present
+    ?frameInfo.length+' bytes declared, '+(frameInfo.end-4)+' present'+(frameInfo.truncated?' (truncated)':'')
+    :'none; the input starts at the SMB2 header';
+  const explanation=[
+    frameInfo.present
+      ?'The first four bytes are the NetBIOS session-service header: a type byte of 0x00 for a session message and a length in the next three bytes, where one flags bit supplies the seventeenth length bit, so a session message carries at most 131071 bytes. Bytes after that declared length belong to the next session message.'
+      :'The input starts directly at the SMB2 header, which is the form Wireshark shows under the SMB2 protocol; a whole TCP payload would instead begin with the four-byte NetBIOS session header.',
+    'The 64-byte SMB2 header is read at fixed offsets: the protocol id fe 53 4d 42 at 0, StructureSize at 4, CreditCharge at 6, Status or ChannelSequence at 8, Command at 12, Credits at 14, Flags at 16, NextCommand at 20, MessageId at 24, then Reserved and TreeId at 32 and 36 in a synchronous header, or one 64-bit AsyncId at 32 in an asynchronous one, SessionId at 40 and the 16-byte Signature at 48.',
+    'A request carries a credit request in the Credits field and a response the credits the server grants; the SERVER_TO_REDIR flag is what tells the two apart, because the header itself has no direction field.',
+    'In a request the four bytes at offset 8 are the Status field in the 2.0.2 and 2.1 dialects, which the client must send as zero, and ChannelSequence plus Reserved in the SMB 3.x dialects. In every response they are the NTSTATUS result, and this page prints the code without translating it.',
+    'A compounded message sets NextCommand to the distance from this header to the next one, which must be 8-byte aligned and at least 64; a zero means this is the last header. The bytes between the end of the header and that next header are this command\'s payload.',
+    'Only the fixed header is decoded: command bodies, negotiate contexts and file names are counted as payload rather than parsed, the signature is shown but never checked (that needs the session key), and status codes are not translated. At most '+MAX_MESSAGES+' compounded headers and '+MAX_BYTES+' bytes are read, and nothing is stored or sent.'
+  ];
+  const summary='Decoded '+headline+' in '+decoded.bytes.length+' bytes: '+subline+'.';
+  const result={
+    byteCount:decoded.bytes.length,
+    nbssPresent:frameInfo.present,
+    nbssLength:frameInfo.present?frameInfo.length:0,
+    nbssText:frameText,
+    bodyBytes,messageCount:messages.length,totalPayloadBytes:totalPayload,
+    messages,headline,subline,summary,frameText,
+    warnings,warningCount:warnings.length,explanation,
+    direction:firstDirection,isResponse:first.isResponse,
+    commandName:first.commandName,commandCode:first.commandCode,commandHex:first.commandHex,
+    structureSize:first.structureSize,creditCharge:first.creditCharge,
+    statusText:first.isResponse
+      ?(first.statusRaw===0?'0x00000000 (STATUS_SUCCESS)':'0x'+hex8(first.statusRaw)+' (non-zero NTSTATUS)')
+      :'not a status in a request (0x'+hex8(first.statusRaw)+')',
+    credits:first.credits,creditLabel:first.creditLabel,
+    flags:first.flags,flagText:first.flagText,flagNames:first.flagNames,
+    nextCommand:first.nextCommand,
+    messageId:first.messageId,messageIdHex:first.messageIdHex,
+    processId:first.processId,asyncId:first.asyncId,
+    treeId:first.treeId,sessionId:first.sessionId,sessionIdHex:first.sessionIdHex,
+    signed:first.signed,signature:first.signature,payloadBytes:first.payloadBytes
+  };
+  return result;
+}
+return{SAMPLE,DEFAULTS,MAX_BYTES,MAX_MESSAGES,HEADER_BYTES,COMMANDS,FLAGS,NBT_TYPES,
+  hex2,hex4,hex8,byteHex,commandName,parseHex,readU16,readU32,readU64,frame,readMessage,decode,build};
+})();
+/* smb2-core:end */
+(()=>{'use strict';
+const $=(id)=>document.getElementById(id);
+function setError(message){
+  const node=$('error');
+  if(message){node.textContent=message;node.hidden=false;return;}
+  node.textContent='';node.hidden=true;
+}
+function row(list,label,value,note){
+  const item=document.createElement('div');
+  item.className='row';
+  const term=document.createElement('dt');
+  term.textContent=label;
+  const definition=document.createElement('dd');
+  const strong=document.createElement('span');
+  strong.className='value';
+  strong.textContent=value;
+  definition.appendChild(strong);
+  if(note){
+    const meaning=document.createElement('span');
+    meaning.className='meaning';
+    meaning.textContent=note;
+    definition.appendChild(meaning);
+  }
+  item.appendChild(term);
+  item.appendChild(definition);
+  list.appendChild(item);
+}
+function renderMessage(message,index,count){
+  const section=document.createElement('section');
+  section.className='message';
+  const heading=document.createElement('h3');
+  heading.textContent='Message '+(index+1)+' of '+count+' at byte '+message.offset;
+  section.appendChild(heading);
+  const list=document.createElement('dl');
+  list.className='rows';
+  row(list,'Direction',message.isResponse?'response':'request',message.isResponse?'server to client (SERVER_TO_REDIR)':'client to server');
+  row(list,'Command',message.commandName+' ('+message.commandHex+')',message.commandKnown?'SMB2 command code':'not a defined SMB2 command');
+  row(list,'Credit charge',String(message.creditCharge),message.isResponse?'a response sets this to zero':'credits this request consumes; reserved and zero in SMB 2.0.2');
+  row(list,'Status',message.isResponse?(message.statusRaw===0?'0x00000000 (STATUS_SUCCESS)':'0x'+('00000000'+message.statusRaw.toString(16)).slice(-8)):'not a status in a request',message.isResponse?'NTSTATUS result, shown but not translated':'ChannelSequence and Reserved sit here in an SMB 3.x request');
+  row(list,'Credits',String(message.credits),message.isResponse?'credits the server granted':'credits the client asked for');
+  row(list,'Flags',message.flagText,'0x'+('00000000'+message.flags.toString(16)).slice(-8));
+  row(list,'Message ID',message.messageId,message.messageIdHex);
+  if(message.asyncCommand){
+    row(list,'Async ID',message.asyncId,'the ASYNC layout has no process or tree id');
+  }else{
+    row(list,'Process ID',String(message.processId),'reserved in the synchronous header');
+    row(list,'Tree ID',String(message.treeId),'tree connect identifier, 0 before TREE_CONNECT');
+  }
+  row(list,'Session ID',message.sessionId,message.sessionIdHex);
+  row(list,'Signature',message.signature,/^(00 ){15}00$/.test(message.signature)?'all zeroes':'present','shown as pasted; never verified');
+  row(list,'Payload',String(message.payloadBytes)+' bytes','after the 64-byte header; not decoded');
+  section.appendChild(list);
+  return section;
+}
+function render(result){
+  const host=$('messages');
+  host.textContent='';
+  result.messages.forEach((message,index)=>{host.appendChild(renderMessage(message,index,result.messages.length));});
+  $('summary').textContent=result.summary;
+  const warnings=$('warnings');
+  warnings.textContent='';
+  result.warnings.forEach((text)=>{
+    const item=document.createElement('li');
+    item.textContent=text;
+    warnings.appendChild(item);
+  });
+  const explain=$('explanation');
+  explain.textContent='';
+  result.explanation.forEach((text)=>{
+    const item=document.createElement('li');
+    item.textContent=text;
+    explain.appendChild(item);
+  });
+  $('status').textContent='Decoded '+result.messageCount+(result.messageCount===1?' SMB2 header':' SMB2 headers')+'.';
+}
+function read(announce){
+  let result;
+  try{
+    result=Smb2Core.build({hex:$('in-hex').value});
+  }catch(error){
+    if(announce)setError(error.message);
+    else setError('');
+    return;
+  }
+  setError('');
+  render(result);
+}
+function reset(){
+  $('in-hex').value=Smb2Core.DEFAULTS.hex;
+  setError('');
+  read(false);
+}
+$('smb-form').addEventListener('submit',(event)=>{
+  event.preventDefault();
+  read(true);
+});
+$('in-hex').addEventListener('input',()=>{read(false);});
+$('reset').addEventListener('click',reset);
+reset();
+})();
+</script>
+</body>
+</html>
