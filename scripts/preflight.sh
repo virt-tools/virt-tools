@@ -808,6 +808,7 @@ node tests/polymeter_alignment_calculator.test.cjs
 node tests/vfx_pull_handle_planner.test.cjs
 node tests/print_bleed_calculator.test.cjs
 node tests/cover_crop_seeding_rate_calculator.test.cjs
+node tests/cloud_base_lcl_calculator.test.cjs
 
 python3 -m unittest discover -s tests -p 'test_*.py'
 

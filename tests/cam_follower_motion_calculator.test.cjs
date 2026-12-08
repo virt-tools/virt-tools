@@ -151,8 +151,8 @@ assert.equal(comma.displacement, 5.25);
 
 // ---- Catalog replay, including refusals.
 const catalog = JSON.parse(fs.readFileSync(path.join(root, 'frontend/assets/tool-catalog.json'), 'utf8'));
-assert.equal(catalog.tools.length, 2805, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2544, 'public tools');
+assert.equal(catalog.tools.length, 2806, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2545, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Mechanical & Structural Engineering').length, 69, 'Mechanical count');
 const entry = catalog.tools.find((tool) => tool.slug === slug);
 assert.ok(entry, 'catalog entry missing');
