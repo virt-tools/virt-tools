@@ -1,0 +1,693 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<script src="/assets/theme-init.js"></script>
+<title>VXLAN Frame Decoder &mdash; Virtual Tools</title>
+<meta name="description" content="Decode a VXLAN-encapsulated Ethernet frame from its hex bytes: the outer VTEP IP addresses and UDP ports, the I flag and 24-bit VNI, the inner Ethernet header with its VLAN tag and EtherType, the inner payload size and the outer checksums.">
+<link rel="stylesheet" href="/assets/style.css">
+<style>
+.field{display:flex;flex-direction:column;gap:6px;margin:0}
+.field label{font-weight:700}
+select#mode{font:inherit;padding:9px 10px;border-radius:8px;border:1px solid var(--border,#2a2f3a);
+  background:var(--bg-elev,#171a21);color:var(--text,#e6e6e6);min-height:44px;box-sizing:border-box;max-width:420px;width:100%}
+select#mode:focus-visible{outline:2px solid var(--accent,#6ea8fe);outline-offset:2px}
+textarea#hex{box-sizing:border-box;width:100%;min-height:112px;max-width:760px;padding:10px 12px;border-radius:8px;
+  border:1px solid var(--border,#2a2f3a);background:var(--bg-elev,#171a21);color:var(--text,#e6e6e6);
+  font-family:ui-monospace,monospace;font-size:15px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere;
+  resize:vertical;outline:none}
+textarea#hex:focus-visible{outline:2px solid var(--accent,#6ea8fe);outline-offset:1px}
+textarea#hex::placeholder{color:var(--text-dim,#9aa3b2)}
+.hint{color:var(--text-dim,#9aa3b2);font-size:12.5px;margin:10px 0 0;line-height:1.45;max-width:760px}
+.actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:12px 0 0}
+.actions button{font:inherit;font-weight:600;padding:10px 22px;border-radius:8px;border:1px solid var(--accent,#6ea8fe);
+  background:var(--accent,#6ea8fe);color:#0b1017;cursor:pointer;min-height:44px}
+.actions button:hover{filter:brightness(1.08)}
+.actions button:focus-visible{outline:3px solid var(--accent,#6ea8fe);outline-offset:2px}
+.err{color:var(--bad,#f87171);font-size:13px;margin:10px 0 0;min-height:1.2em}
+.out{background:var(--bg-elev,#171a21);border:1px solid var(--border,#2a2f3a);border-radius:10px;padding:16px;margin:16px 0 0}
+.out .label{text-align:center;font-size:11px;letter-spacing:.09em;text-transform:uppercase;color:var(--text-dim,#9aa3b2)}
+.out .big{font-size:clamp(1.1rem,5.2vw,1.7rem);font-weight:800;font-family:ui-monospace,monospace;text-align:center;
+  padding:2px 0 4px;overflow-wrap:anywhere;line-height:1.35}
+.out .sub{text-align:center;color:var(--text-dim,#9aa3b2);font-size:13px;margin:6px 0 0;line-height:1.45;overflow-wrap:anywhere}
+.out .notes{margin:12px 0 0;padding:0;list-style:none;display:grid;gap:6px}
+.out .notes li{font-size:12.5px;line-height:1.45;color:var(--text-dim,#9aa3b2);padding-left:14px;position:relative;overflow-wrap:anywhere}
+.out .notes li::before{content:"!";position:absolute;left:0;color:var(--warn,#fbbf24);font-weight:700}
+.wrap{overflow-x:auto;margin:18px 0 0}
+table.ref{display:table;width:100%;border-collapse:collapse;font-size:13.5px}
+table.ref caption{caption-side:top;text-align:left;color:var(--text-dim,#9aa3b2);font-size:12.5px;padding:0 0 6px}
+table.ref th,table.ref td{border-bottom:1px solid var(--border,#2a2f3a);padding:7px 8px;text-align:left;vertical-align:top}
+table.ref thead th{color:var(--text-dim,#9aa3b2);font-weight:600;font-size:12px;letter-spacing:.03em}
+table.ref tbody th{font-weight:500;width:30%}
+table.ref td{font-family:ui-monospace,monospace;overflow-wrap:anywhere}
+table.ref td.num{font-variant-numeric:tabular-nums;white-space:nowrap}
+.note{color:var(--text-dim,#9aa3b2);font-size:12.5px;line-height:1.55;margin:18px 0 0;max-width:840px}
+@media (max-width:560px){
+  .actions button{flex:1 1 auto}
+  table.ref th,table.ref td{padding:6px 5px;font-size:12.5px}
+  table.ref tbody th{width:38%}
+  .wrap{overflow-x:visible}
+  #layers-table thead{display:none}
+  #layers-table,#layers-table tbody,#layers-table tr,#layers-table td{display:block;width:100%}
+  #layers-table caption{display:block;width:100%;text-align:left;white-space:normal}
+  #layers-table tr{display:grid;grid-template-columns:auto 1fr;gap:2px 8px;padding:9px 0;
+    border-bottom:1px solid var(--border,#2a2f3a)}
+  #layers-table td{padding:0;border:0;min-width:0}
+  #layers-table td.layer-name{grid-row:1;grid-column:1 / span 2;font-weight:600}
+  #layers-table td.layer-offset{grid-row:2;grid-column:1;color:var(--text-dim,#9aa3b2);font-size:12px}
+  #layers-table td.layer-size{grid-row:2;grid-column:2;text-align:right;color:var(--text-dim,#9aa3b2);font-size:12px}
+  #layers-table td.layer-detail{grid-row:3;grid-column:1 / span 2;font-size:12px;color:var(--text-dim,#9aa3b2)}
+}
+</style>
+</head>
+<body>
+<div id="site-header"></div>
+<main>
+<div class="tool-header">
+<h1>VXLAN Frame Decoder</h1>
+<p>Paste the hex bytes of a captured VXLAN packet and read the tunnel and the tenant frame inside it: the outer IP endpoints and UDP ports, the VNI, the inner MAC addresses, VLAN tag and EtherType, and what the outer checksums say.</p>
+</div>
+<div class="panel">
+<form id="vxlan-form" novalidate>
+<div class="field">
+<label for="mode">Starting point</label>
+<select id="mode">
+<option value="frame">Outer Ethernet frame</option>
+<option value="vxlan">VXLAN header onward</option>
+</select>
+</div>
+<div class="field" style="margin-top:12px">
+<label for="hex">Bytes (hex)</label>
+<textarea id="hex" rows="6" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="00 50 56 00 00 01 00 50 56 00 00 02 08 00"></textarea>
+</div>
+<p class="hint">Outer frame mode reads the Ethernet header, any 802.1Q tags, the IPv4 or IPv6 header and the UDP header before the 8-byte VXLAN header. VXLAN header mode starts at the 8-byte VXLAN header followed by the inner frame. Spaces, colons, commas, 0x prefixes and dump offset labels are ignored.</p>
+<div class="err" id="err" role="alert" aria-live="polite"></div>
+<div class="actions">
+<button type="submit">Decode</button>
+</div>
+</form>
+<div class="out" id="out" aria-live="polite" aria-atomic="true"></div>
+<div class="wrap">
+<table class="ref" id="fields-table">
+<caption>Tunnel and tenant frame</caption>
+<tbody>
+<tr><th scope="row">VNI</th><td id="vni"></td></tr>
+<tr><th scope="row">Tunnel endpoints</th><td id="endpoints"></td></tr>
+<tr><th scope="row">Outer headers</th><td id="outer"></td></tr>
+<tr><th scope="row">Checksums</th><td id="checksums"></td></tr>
+<tr><th scope="row">Inner frame</th><td id="inner"></td></tr>
+<tr><th scope="row">Inner VLAN</th><td id="vlan"></td></tr>
+<tr><th scope="row">Inner payload</th><td id="payload"></td></tr>
+</tbody>
+</table>
+</div>
+<div class="wrap">
+<table class="ref" id="layers-table">
+<caption>Layers in wire order, with the byte offset each one starts at</caption>
+<thead><tr><th scope="col">Layer</th><th scope="col">Offset</th><th scope="col">Bytes</th><th scope="col">Detail</th></tr></thead>
+<tbody id="layers"></tbody>
+</table>
+</div>
+<p class="note" id="method">A VXLAN packet is an outer Ethernet frame, an outer IPv4 or IPv6 header, an outer UDP header and an 8-byte VXLAN header, followed by the tenant's original Ethernet frame. The VXLAN header starts with a flag byte whose I bit, 0x08, must be set for a valid VNI; the other seven flag bits and the 24-bit and 8-bit reserved fields are zero on transmission and ignored on receipt. A 24-bit VNI follows, so the overlay can carry up to 16,777,215 segments. IANA assigns UDP destination port 4789 to VXLAN and RFC 7348 recommends it as the default, though early implementations used other values, so a different port is reported rather than refused. VTEPs must not fragment a VXLAN packet, and a destination VTEP may silently discard a fragment, so an outer IPv4 header with the more-fragments flag or a non-zero fragment offset is reported. The outer IPv4 header checksum and the UDP checksum, when the sender computed one, are verified locally. The inner frame is decrypted for nothing and decoded only as far as its MAC addresses, 802.1Q tag and EtherType; the tenant payload after them is counted, not parsed. The pasted bytes are trusted and nothing is captured, resolved or sent; everything runs in your browser.</p>
+</div>
+</main>
+<script src="/assets/app.js"></script>
+<script>
+/* vxlan-core:start */
+var VXLANCore = (function(){
+  "use strict";
+  var MAX_BYTES = 4096;
+  var DEFAULT_HEX = "00 50 56 00 00 01 00 50 56 00 00 02 08 00 45 00 00 4a 1a 2b 40 00 40 11 ba 25 c6 33 64 0a cb 00 71 14 d3 6b 12 b5 00 36 90 10 08 00 00 00 00 13 88 00 00 11 22 33 44 55 66 77 88 99 aa bb 81 00 00 64 08 00 45 00 00 14 00 01 00 00 40 06 00 00 c0 00 02 01 c0 00 02 02";
+  var ETHERTYPES = {
+    0x0800:"IPv4", 0x0806:"ARP", 0x8100:"802.1Q VLAN tag", 0x86DD:"IPv6",
+    0x8847:"MPLS unicast", 0x8848:"MPLS multicast", 0x8863:"PPPoE discovery",
+    0x8864:"PPPoE session", 0x88A8:"802.1ad service VLAN tag", 0x88CC:"LLDP"
+  };
+  var VXLAN_PORT = 4789;
+
+  function fail(message){ throw new Error(message); }
+  function isHex(text){ return /^[0-9a-f]+$/i.test(text); }
+  function plural(count, one, many){ return count + " " + (count === 1 ? one : many); }
+  function byteHex(value){
+    var text = value.toString(16);
+    return text.length < 2 ? "0" + text : text;
+  }
+  function hexWord(value){
+    var text = value.toString(16);
+    while (text.length < 4) text = "0" + text;
+    return "0x" + text;
+  }
+  function hexTriple(value){
+    var text = value.toString(16);
+    while (text.length < 6) text = "0" + text;
+    return "0x" + text;
+  }
+  function hexBytes(bytes, from, limit){
+    var parts = [], upto = Math.min(from + (limit || bytes.length), bytes.length);
+    for (var at = from; at < upto; at += 1) parts.push(byteHex(bytes[at]));
+    return parts.join(" ");
+  }
+  function word(bytes, at){ return (bytes[at] << 8) | bytes[at + 1]; }
+  function macText(bytes, from){
+    var parts = [];
+    for (var index = 0; index < 6; index += 1) parts.push(byteHex(bytes[from + index]));
+    return parts.join("-");
+  }
+  function ipv4Text(bytes, from){
+    return bytes[from] + "." + bytes[from + 1] + "." + bytes[from + 2] + "." + bytes[from + 3];
+  }
+  function ipv6Text(bytes, from){
+    var groups = [], index, at;
+    for (index = 0; index < 8; index += 1) groups.push(word(bytes, from + index * 2).toString(16));
+    var bestStart = -1, bestLength = 0, runStart = -1, runLength = 0;
+    for (index = 0; index < 8; index += 1){
+      if (groups[index] === "0"){
+        if (runStart < 0){ runStart = index; runLength = 0; }
+        runLength += 1;
+        if (runLength > bestLength){ bestLength = runLength; bestStart = runStart; }
+      } else {
+        runStart = -1;
+        runLength = 0;
+      }
+    }
+    if (bestLength < 2) return groups.join(":");
+    var left = groups.slice(0, bestStart).join(":");
+    var right = groups.slice(bestStart + bestLength).join(":");
+    return left + "::" + right;
+  }
+
+  function parseBytes(input){
+    var value = input;
+    if (value && typeof value === "object" && !Array.isArray(value)) value = value.hex;
+    var raw = String(value == null ? "" : value);
+    var empty = "Paste the hex bytes of a VXLAN packet.";
+    if (!raw.trim()) fail(empty);
+    var tokens = raw.trim().split(/[\s,;|]+/);
+    var bytes = [];
+    for (var index = 0; index < tokens.length; index += 1){
+      var token = tokens[index];
+      if (!token) continue;
+      if (token.charAt(token.length - 1) === ":"){
+        var label = token.slice(0, -1).replace(/^0x/i, "");
+        if (!isHex(label)) fail("The offset label \"" + token + "\" is not hex.");
+        continue;
+      }
+      var groups = token.split(":");
+      for (var part = 0; part < groups.length; part += 1){
+        var body = groups[part].replace(/^0x/i, "");
+        if (!body || !isHex(body)) fail("\"" + groups[part] + "\" is not a hex byte.");
+        if (body.length % 2) fail("\"" + groups[part] + "\" has an odd number of hex digits.");
+        for (var at = 0; at < body.length; at += 2){
+          bytes.push(parseInt(body.slice(at, at + 2), 16));
+        }
+      }
+      if (bytes.length > MAX_BYTES) fail("Paste at most 4,096 bytes.");
+    }
+    if (!bytes.length) fail(empty);
+    return bytes;
+  }
+
+  function readEthernet(bytes, from, label){
+    var available = bytes.length - from;
+    if (available < 14){
+      if (label === "inner"){
+        fail("Only " + plural(available, "byte follows", "bytes follow") + " the VXLAN header; an inner Ethernet frame needs at least 14.");
+      }
+      fail("An Ethernet frame is at least 14 bytes; " + plural(available, "byte was", "bytes were") + " pasted.");
+    }
+    var destination = macText(bytes, from);
+    var source = macText(bytes, from + 6);
+    var at = from + 12, tags = 0, vlanIds = [], etherType = word(bytes, at);
+    while (etherType === 0x8100 || etherType === 0x88A8){
+      if (tags === 2) fail("The " + label + " frame carries more than two stacked 802.1Q tags, which this page does not model.");
+      if (at + 6 > bytes.length){
+        fail("The " + label + " 802.1Q tag at byte " + (at - from) + " is cut off by the end of the frame.");
+      }
+      vlanIds.push(word(bytes, at + 2) & 0x0fff);
+      at += 4;
+      etherType = word(bytes, at);
+      tags += 1;
+    }
+    return {
+      destination: destination,
+      source: source,
+      tags: tags,
+      vlanIds: vlanIds,
+      etherType: etherType,
+      etherTypeName: ETHERTYPES[etherType] || "unlisted EtherType",
+      headerBytes: at + 2 - from,
+      payloadAt: at + 2,
+      group: (bytes[from] & 1) === 1
+    };
+  }
+
+  function wordsSum(bytes, from, length){
+    var sum = 0, at = from, left = length;
+    while (left > 1){
+      sum += (bytes[at] << 8) | bytes[at + 1];
+      at += 2;
+      left -= 2;
+    }
+    if (left === 1) sum += bytes[at] << 8;
+    return sum;
+  }
+  function fold(sum){
+    while (sum >>> 16) sum = (sum & 0xffff) + (sum >>> 16);
+    return sum;
+  }
+
+  function readIPv4(bytes, from, available){
+    if (available < 20) fail("The outer IPv4 header needs 20 bytes; " + plural(available, "byte was", "bytes were") + " pasted.");
+    var version = bytes[from] >>> 4;
+    if (version !== 4) fail("The outer IP header starts with version " + version + "; only IPv4 and IPv6 are decoded.");
+    var headerBytes = (bytes[from] & 0x0f) * 4;
+    if (headerBytes < 20) fail("The outer IPv4 header length is " + headerBytes + " bytes, below the 20-byte minimum.");
+    if (headerBytes > available) fail("The outer IPv4 header length is " + headerBytes + " bytes but only " + plural(available, "byte was", "bytes were") + " pasted.");
+    var totalLength = word(bytes, from + 2);
+    if (totalLength < headerBytes) fail("The outer IPv4 total length is " + totalLength + " bytes, shorter than its " + headerBytes + "-byte header.");
+    if (totalLength > available) fail("The outer IPv4 header declares " + totalLength + " bytes but only " + available + " were pasted.");
+    var protocol = bytes[from + 9];
+    if (protocol !== 17) fail("The outer IPv4 protocol field is " + protocol + ", not 17 (UDP), so no VXLAN header follows.");
+    var flags = word(bytes, from + 6);
+    var checksumOk = fold(wordsSum(bytes, from, headerBytes)) === 0xffff;
+    return {
+      version: 4,
+      headerBytes: headerBytes,
+      totalLength: totalLength,
+      payloadBytes: totalLength - headerBytes,
+      srcIp: ipv4Text(bytes, from + 12),
+      dstIp: ipv4Text(bytes, from + 16),
+      ttl: bytes[from + 8],
+      protocol: protocol,
+      identification: word(bytes, from + 4),
+      df: (flags & 0x4000) !== 0,
+      mf: (flags & 0x2000) !== 0,
+      fragmentOffset: flags & 0x1fff,
+      checksumOk: checksumOk,
+      pseudoBase: wordsSum(bytes, from + 12, 8) + 17,
+      pseudoLength: totalLength - headerBytes,
+      from: from
+    };
+  }
+
+  function readIPv6(bytes, from, available){
+    if (available < 40) fail("The outer IPv6 header needs 40 bytes; " + plural(available, "byte was", "bytes were") + " pasted.");
+    var version = bytes[from] >>> 4;
+    if (version !== 6) fail("The outer IP header starts with version " + version + "; only IPv4 and IPv6 are decoded.");
+    var payloadBytes = word(bytes, from + 4);
+    var nextHeader = bytes[from + 6];
+    if (nextHeader !== 17) fail("The outer IPv6 next-header field is " + nextHeader + ", not 17 (UDP), so no VXLAN header follows.");
+    if (40 + payloadBytes > available) fail("The outer IPv6 payload length is " + payloadBytes + " bytes but only " + (available - 40) + " follow the 40-byte header.");
+    return {
+      version: 6,
+      headerBytes: 40,
+      totalLength: 40 + payloadBytes,
+      payloadBytes: payloadBytes,
+      srcIp: ipv6Text(bytes, from + 8),
+      dstIp: ipv6Text(bytes, from + 24),
+      ttl: bytes[from + 7],
+      protocol: nextHeader,
+      identification: null,
+      df: true,
+      mf: false,
+      fragmentOffset: 0,
+      checksumOk: null,
+      pseudoBase: wordsSum(bytes, from + 8, 32) + 17,
+      pseudoLength: payloadBytes,
+      from: from
+    };
+  }
+
+  function readUdp(bytes, from, ip){
+    var available = bytes.length - from;
+    if (available < 8) fail("The outer UDP header needs 8 bytes; " + plural(available, "byte was", "bytes were") + " pasted.");
+    var length = word(bytes, from + 4);
+    if (length < 8) fail("The outer UDP length is " + length + ", below the 8-byte header.");
+    if (length > available) fail("The outer UDP header declares " + length + " bytes but only " + available + " were pasted.");
+    var checksum = word(bytes, from + 6);
+    var checksumOk = null;
+    if (checksum !== 0){
+      var pseudo = fold(ip.pseudoBase + ip.pseudoLength);
+      checksumOk = fold(pseudo + wordsSum(bytes, from, length)) === 0xffff;
+    }
+    return {
+      sourcePort: word(bytes, from),
+      destinationPort: word(bytes, from + 2),
+      length: length,
+      checksum: checksum,
+      checksumOk: checksumOk,
+      payloadBytes: length - 8,
+      payloadAt: from + 8
+    };
+  }
+
+  function readVxlan(bytes, from, afterText){
+    var available = bytes.length - from;
+    if (available < 8){
+      fail("The VXLAN header needs 8 bytes; " + plural(available, "byte follows", "bytes follow") + " " + afterText + ".");
+    }
+    var flags = bytes[from];
+    if ((flags & 0x08) === 0){
+      fail("The I flag is clear; RFC 7348 requires it to be set on a VXLAN header, so this is not a plain VXLAN encapsulation.");
+    }
+    return {
+      flags: flags,
+      iBit: true,
+      reservedFlags: flags & 0xf7,
+      reservedFields: ((bytes[from + 1] << 16) | (bytes[from + 2] << 8) | bytes[from + 3]) !== 0 || bytes[from + 7] !== 0,
+      vni: (bytes[from + 4] << 16) | (bytes[from + 5] << 8) | bytes[from + 6],
+      vniHex: hexTriple((bytes[from + 4] << 16) | (bytes[from + 5] << 8) | bytes[from + 6]),
+      headerBytes: 8
+    };
+  }
+
+  function decode(input){
+    var mode = "frame", raw = input;
+    if (input && typeof input === "object" && !Array.isArray(input)){
+      raw = input.hex;
+      if (input.mode != null && String(input.mode).length) mode = String(input.mode);
+    }
+    if (mode !== "frame" && mode !== "vxlan"){
+      fail("The starting point \"" + mode + "\" is not frame or vxlan.");
+    }
+    var bytes = parseBytes(raw);
+    var notes = [], layers = [], outer = null, udp = null, vxlan = null, inner = null;
+    var at = 0;
+
+    if (mode === "frame"){
+      var link = readEthernet(bytes, 0, "outer");
+      layers.push({
+        name: "Outer Ethernet",
+        offset: 0,
+        bytes: link.headerBytes,
+        span: "0 - " + (link.headerBytes - 1),
+        detail: link.source + " > " + link.destination + ", " + hexWord(link.etherType) +
+          (link.tags ? ", " + link.tags + " VLAN tag" + (link.tags === 1 ? "" : "s") : ", no VLAN tag")
+      });
+      if (link.etherType !== 0x0800 && link.etherType !== 0x86dd){
+        fail("The outer Ethernet header's EtherType is " + hexWord(link.etherType) +
+          ", not 0x0800 or 0x86dd, so no IP header follows.");
+      }
+      var ipAt = link.payloadAt;
+      var ip = link.etherType === 0x0800
+        ? readIPv4(bytes, ipAt, bytes.length - ipAt)
+        : readIPv6(bytes, ipAt, bytes.length - ipAt);
+      layers.push({
+        name: ip.version === 4 ? "Outer IPv4" : "Outer IPv6",
+        offset: ipAt,
+        bytes: ip.headerBytes,
+        span: ipAt + " - " + (ipAt + ip.headerBytes - 1),
+        detail: ip.srcIp + " > " + ip.dstIp + ", TTL " + ip.ttl
+      });
+      var udpAt = ipAt + ip.headerBytes;
+      udp = readUdp(bytes, udpAt, ip);
+      layers.push({
+        name: "Outer UDP",
+        offset: udpAt,
+        bytes: 8,
+        span: udpAt + " - " + (udpAt + 7),
+        detail: udp.sourcePort + " > " + udp.destinationPort + ", length " + udp.length
+      });
+      outer = {
+        ethernet: link,
+        ip: ip
+      };
+      at = udp.payloadAt;
+      if (udp.destinationPort !== VXLAN_PORT){
+        notes.push("The outer UDP destination port is " + udp.destinationPort + ", not the IANA-assigned VXLAN port 4789; early implementations used other values, so confirm the VTEP configuration.");
+      }
+      if (udp.length !== ip.payloadBytes){
+        notes.push("The outer UDP length is " + udp.length + " bytes but the IP payload is " + ip.payloadBytes + " bytes; one of the two headers is inconsistent.");
+      }
+      if (ip.version === 4 && ip.checksumOk === false){
+        notes.push("The outer IPv4 header checksum does not verify; the header was corrupted in transit or was built with a bad checksum.");
+      }
+      if (ip.version === 4 && (ip.mf || ip.fragmentOffset !== 0)){
+        notes.push("The outer IPv4 header is a fragment (more-fragments set or a non-zero fragment offset); RFC 7348 forbids a VTEP fragmenting a VXLAN packet and a destination VTEP may silently discard fragments.");
+      }
+      if (udp.checksum === 0){
+        if (ip.version === 6) notes.push("The outer UDP checksum is zero, which IPv6 does not allow; the sender left the field unset.");
+      } else if (udp.checksumOk === false){
+        notes.push("The outer UDP checksum does not verify against the IP pseudo-header and the UDP datagram.");
+      }
+    }
+
+    var end = mode === "frame" ? at + udp.payloadBytes : bytes.length;
+    var body = bytes.slice(at, end);
+    vxlan = readVxlan(body, 0, mode === "frame" ? "follow the UDP header" : "were pasted");
+    layers.push({
+      name: "VXLAN",
+      offset: at,
+      bytes: 8,
+      span: at + " - " + (at + 7),
+      detail: "I flag set, VNI " + vxlan.vni
+    });
+    if (vxlan.reservedFlags !== 0){
+      notes.push("The VXLAN flag byte has reserved bits set (" + hexWord(vxlan.reservedFlags) + "); RFC 7348 requires every bit except the I flag to be zero on transmission.");
+    }
+    if (vxlan.reservedFields){
+      notes.push("A reserved VXLAN field is not zero; RFC 7348 requires the 24-bit and 8-bit reserved fields to be zero on transmission.");
+    }
+
+    var innerAt = at + 8;
+    inner = readEthernet(body, 8, "inner");
+    layers.push({
+      name: "Inner Ethernet",
+      offset: innerAt,
+      bytes: inner.headerBytes,
+      span: innerAt + " - " + (innerAt + inner.headerBytes - 1),
+      detail: inner.source + " > " + inner.destination + ", " + inner.etherTypeName
+    });
+    var innerPayloadBytes = body.length - inner.payloadAt;
+    if (innerPayloadBytes > 0){
+      layers.push({
+        name: "Inner payload",
+        offset: at + inner.payloadAt,
+        bytes: innerPayloadBytes,
+        span: (at + inner.payloadAt) + " - " + (body.length + at - 1),
+        detail: "not decoded"
+      });
+    }
+
+    var headline = "VNI " + vxlan.vni + " (" + vxlan.vniHex + ")";
+    var subline;
+    if (mode === "frame"){
+      subline = outer.ip.srcIp + ":" + udp.sourcePort + " > " + outer.ip.dstIp + ":" + udp.destinationPort +
+        "; inner " + inner.etherTypeName + ", " + plural(innerPayloadBytes, "byte", "bytes") + " of payload";
+    } else {
+      subline = "no outer IP or UDP headers; inner " + inner.etherTypeName + ", " +
+        plural(innerPayloadBytes, "byte", "bytes") + " of payload";
+    }
+
+    return {
+      mode: mode,
+      byteLength: bytes.length,
+      layers: layers,
+      outer: outer,
+      udp: udp,
+      vxlan: vxlan,
+      inner: inner,
+      vni: vxlan.vni,
+      vniHex: vxlan.vniHex,
+      sourcePort: udp ? udp.sourcePort : null,
+      destinationPort: udp ? udp.destinationPort : null,
+      outerSrcIp: outer ? outer.ip.srcIp : null,
+      outerDstIp: outer ? outer.ip.dstIp : null,
+      innerEtherType: inner.etherType,
+      innerVlanIds: inner.vlanIds,
+      innerPayloadBytes: innerPayloadBytes,
+      innerPayloadAt: at + inner.payloadAt,
+      notes: notes,
+      headline: headline,
+      subline: subline
+    };
+  }
+
+  return {
+    MAX_BYTES: MAX_BYTES,
+    DEFAULT_HEX: DEFAULT_HEX,
+    VXLAN_PORT: VXLAN_PORT,
+    ETHERTYPES: ETHERTYPES,
+    parseBytes: parseBytes,
+    ipv6Text: ipv6Text,
+    decode: decode
+  };
+})();
+/* vxlan-core:end */
+(function(){
+  "use strict";
+  var C = VXLANCore;
+  var els = {
+    form: document.getElementById("vxlan-form"),
+    mode: document.getElementById("mode"),
+    hex: document.getElementById("hex"),
+    err: document.getElementById("err"),
+    out: document.getElementById("out"),
+    vni: document.getElementById("vni"),
+    endpoints: document.getElementById("endpoints"),
+    outer: document.getElementById("outer"),
+    checksums: document.getElementById("checksums"),
+    inner: document.getElementById("inner"),
+    vlan: document.getElementById("vlan"),
+    payload: document.getElementById("payload"),
+    layers: document.getElementById("layers")
+  };
+
+  function line(text, className){
+    var node = document.createElement("div");
+    node.className = className || "sub";
+    node.textContent = text;
+    return node;
+  }
+
+  function placeholder(message){
+    els.out.textContent = "";
+    var node = line(message);
+    node.style.padding = "18px 0 6px";
+    els.out.appendChild(node);
+  }
+
+  function vlanText(result){
+    var ids = result.inner.vlanIds;
+    if (!ids.length) return "none (untagged frame)";
+    return ids.map(function(id){ return "VLAN " + id; }).join(", then ");
+  }
+
+  function checksumText(result){
+    var parts = [];
+    if (!result.outer){
+      return "not read from the VXLAN header onward";
+    }
+    if (result.outer.ip.version === 4){
+      parts.push("IPv4 header " + (result.outer.ip.checksumOk ? "valid" : "invalid"));
+    } else {
+      parts.push("IPv6 has no header checksum");
+    }
+    if (result.udp.checksum === 0){
+      parts.push("UDP checksum not computed by the sender");
+    } else {
+      parts.push("UDP checksum " + (result.udp.checksumOk ? "valid" : "invalid"));
+    }
+    return parts.join("; ");
+  }
+
+  function render(result){
+    els.out.textContent = "";
+    els.out.appendChild(line("Decoded VXLAN packet", "label"));
+    els.out.appendChild(line(result.headline, "big"));
+    els.out.appendChild(line(result.subline));
+    if (result.notes.length){
+      var list = document.createElement("ul");
+      list.className = "notes";
+      result.notes.forEach(function(note){
+        var item = document.createElement("li");
+        item.textContent = note;
+        list.appendChild(item);
+      });
+      els.out.appendChild(list);
+    }
+
+    els.vni.textContent = result.vxlan.vni + " (" + result.vxlan.vniHex + "), flag byte " + hexWord(result.vxlan.flags);
+    if (result.outer){
+      els.endpoints.textContent = result.outer.ip.srcIp + ":" + result.udp.sourcePort + " > " +
+        result.outer.ip.dstIp + ":" + result.udp.destinationPort;
+      els.outer.textContent = "Ethernet " + result.outer.ethernet.headerBytes + " bytes (" +
+        (result.outer.ethernet.tags ? result.outer.ethernet.tags + " VLAN tag" + (result.outer.ethernet.tags === 1 ? "" : "s") : "no VLAN tag") +
+        "), IPv" + result.outer.ip.version + " " + result.outer.ip.headerBytes + " bytes, TTL " + result.outer.ip.ttl +
+        (result.outer.ip.version === 4 && result.outer.ip.df ? ", DF set" : "");
+    } else {
+      els.endpoints.textContent = "not present in the pasted bytes";
+      els.outer.textContent = "none, the paste starts at the VXLAN header";
+    }
+    els.checksums.textContent = checksumText(result);
+    els.inner.textContent = result.inner.source + " > " + result.inner.destination + ", " +
+      result.inner.etherTypeName + " (" + hexWord(result.inner.etherType) + "), group bit " +
+      (result.inner.group ? "set" : "clear");
+    els.vlan.textContent = vlanText(result);
+    els.payload.textContent = result.innerPayloadBytes
+      ? plural(result.innerPayloadBytes, "byte", "bytes") + ", starting " + hexBytesAt(result.innerPayloadAt, 8) +
+        (result.innerPayloadBytes > 8 ? " ..." : "")
+      : "none";
+
+    els.layers.textContent = "";
+    result.layers.forEach(function(layer){
+      var row = document.createElement("tr");
+      var name = document.createElement("td");
+      name.className = "layer-name";
+      name.textContent = layer.name;
+      var offset = document.createElement("td");
+      offset.className = "num layer-offset";
+      offset.textContent = "offset " + layer.offset;
+      var size = document.createElement("td");
+      size.className = "num layer-size";
+      size.textContent = layer.bytes + (layer.bytes === 1 ? " byte" : " bytes");
+      var detail = document.createElement("td");
+      detail.className = "layer-detail";
+      detail.textContent = layer.detail;
+      row.appendChild(name);
+      row.appendChild(offset);
+      row.appendChild(size);
+      row.appendChild(detail);
+      els.layers.appendChild(row);
+    });
+  }
+
+  var currentBytes = [];
+  function hexBytesAt(from, limit){
+    var parts = [], upto = Math.min(from + limit, currentBytes.length);
+    for (var at = from; at < upto; at += 1){
+      var text = currentBytes[at].toString(16);
+      parts.push(text.length < 2 ? "0" + text : text);
+    }
+    return parts.join(" ");
+  }
+  function plural(count, one, many){ return count + " " + (count === 1 ? one : many); }
+  function hexWord(value){
+    var text = value.toString(16);
+    while (text.length < 4) text = "0" + text;
+    return "0x" + text;
+  }
+
+  function decode(announce){
+    var raw = els.hex.value, result;
+    if (!String(raw).trim()){
+      els.err.textContent = announce ? "Paste the hex bytes of a VXLAN packet." : "";
+      els.layers.textContent = "";
+      placeholder("Paste the hex bytes of a VXLAN packet to decode it.");
+      return;
+    }
+    try {
+      currentBytes = C.parseBytes(raw);
+      result = C.decode({hex: raw, mode: els.mode.value});
+    } catch (error){
+      els.err.textContent = error.message;
+      els.layers.textContent = "";
+      placeholder("Paste the hex bytes of a VXLAN packet to decode it.");
+      return;
+    }
+    els.err.textContent = "";
+    render(result);
+  }
+
+  function fit(){
+    els.hex.style.height = "auto";
+    els.hex.style.height = Math.min(360, Math.max(112, els.hex.scrollHeight + 2)) + "px";
+  }
+
+  els.form.addEventListener("submit", function(event){
+    event.preventDefault();
+    fit();
+    decode(true);
+  });
+  els.hex.addEventListener("input", function(){ fit(); decode(false); });
+  els.mode.addEventListener("change", function(){ decode(false); });
+  window.addEventListener("resize", fit);
+
+  els.hex.value = C.DEFAULT_HEX;
+  fit();
+  decode(false);
+})();
+</script>
+</body>
+</html>
