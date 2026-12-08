@@ -147,9 +147,9 @@ assert.equal((html.match(/<script/g) || []).length, 3, 'theme init, app shell an
 assert.equal((html.match(/\/assets\/app\.js/g) || []).length, 1, 'shared shell is loaded once');
 
 // ---- Catalog integrity and the totals every suite pins. ----
-assert.equal(catalog.tools.length, 2812, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2551, 'public tools');
-assert.equal(catalog.tools.filter((tool) => tool.category === 'Developer').length, 69, 'Developer count');
+assert.equal(catalog.tools.length, 2813, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2552, 'public tools');
+assert.equal(catalog.tools.filter((tool) => tool.category === 'Developer').length, 70, 'Developer count');
 assert.equal(catalog.tools.filter((tool) => tool.slug === slug).length, 1, 'one record');
 const pageDirs = fs.readdirSync(path.join(root, 'frontend/tools')).filter((entry) =>
   fs.statSync(path.join(root, 'frontend/tools', entry)).isDirectory()).length;

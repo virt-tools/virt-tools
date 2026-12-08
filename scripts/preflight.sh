@@ -815,6 +815,7 @@ node tests/vxlan_frame_decoder.test.cjs
 node tests/tape_replay_equalization_calculator.test.cjs
 node tests/syslog_message_parser.test.cjs
 node tests/smb2_packet_decoder.test.cjs
+node tests/sarif_report_summarizer.test.cjs
 
 python3 -m unittest discover -s tests -p 'test_*.py'
 
