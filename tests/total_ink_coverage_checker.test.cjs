@@ -46,8 +46,8 @@ assert.match(record.sources[0].url, /prepressure\.com\/design\/basics\/tic$/, 't
 assert.match(record.sources[1].url, /Rich_black$/, 'the second source states the 240% rule');
 assert.match(record.sources[2].url, /Total-Area-Coverage-TAC/, 'the third source defines TAC per profile');
 
-assert.equal(catalog.tools.length, 2816, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2555, 'public tools');
+assert.equal(catalog.tools.length, 2817, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2556, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Design').length, 70, 'Design count');
 
 // The slug, name and aliases must not be shared with another record.
