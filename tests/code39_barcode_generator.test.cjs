@@ -182,8 +182,8 @@ assert.equal(record.testCases.length, 22, 'the full catalog case set');
 assert.equal(record.testCases.filter((item) => item.kind === 'golden').length, 5);
 assert.equal(record.testCases.filter((item) => item.kind === 'boundary').length, 5);
 assert.equal(record.testCases.filter((item) => item.kind === 'validation').length, 12);
-assert.equal(catalog.tools.length, 2818, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2557, 'public tools');
+assert.equal(catalog.tools.length, 2819, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2558, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Encoding').length, 69, 'Encoding count');
 
 // No other record claims this slug, name, alias or distinctive tag.

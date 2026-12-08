@@ -822,6 +822,7 @@ node tests/dough_fermentation_time_calculator.test.cjs
 node tests/evm_mer_snr_calculator.test.cjs
 node tests/helical_gear_geometry_calculator.test.cjs
 node tests/decathlon_heptathlon_scoring_calculator.test.cjs
+node tests/equinox_solstice_calculator.test.cjs
 
 python3 -m unittest discover -s tests -p 'test_*.py'
 
