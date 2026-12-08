@@ -315,7 +315,7 @@ assert.ok(!/fetch\s*\(|XMLHttpRequest|localStorage|sessionStorage|indexedDB|send
 assert.ok(!/https?:\/\//.test(html), 'no external URLs in the page');
 assert.ok(!/<img\b|<iframe\b|@import/.test(html), 'no foreign assets');
 assert.ok(!/[^\x00-\x7F]/.test(html), 'the page source stays ASCII');
-assert.ok(html.includes('RFC 5424') && html.includes('RFC 3164'), 'the page names both formats');
+assert.ok(html.includes("' characters, pasted multiple lines"), 'the line limit is stated in characters');
 assert.ok(checked > 60, 'the catalog replays more than sixty field expectations');
 
 console.log('syslog message parser: ' + stamps + ' timestamp instants match V8, 192 priorities, '
