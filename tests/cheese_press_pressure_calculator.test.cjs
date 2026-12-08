@@ -185,8 +185,8 @@ assert.equal(record.testCases.filter((item) => item.kind === 'validation').lengt
 assert.equal(catalog.tools.filter((tool) => tool.slug === slug).length, 1, 'the slug is unique');
 assert.equal(catalog.tools.filter((tool) => tool.name === record.name).length, 1, 'the name is unique');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Food').length, 70, 'Food count');
-assert.equal(catalog.tools.length, 2820, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2559, 'public tools');
+assert.equal(catalog.tools.length, 2821, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2560, 'public tools');
 
 // ---- Replay every case stored in the record.
 for (const item of record.testCases) {
