@@ -42,8 +42,8 @@ assert.equal(record.testCases.length, 19);
 assert.equal(record.testCases.filter((item) => item.kind === 'golden').length, 5);
 assert.equal(record.testCases.filter((item) => item.kind === 'boundary').length, 6);
 assert.equal(record.testCases.filter((item) => item.kind === 'validation').length, 8);
-assert.equal(catalog.tools.length, 2809, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2548, 'public tools');
+assert.equal(catalog.tools.length, 2810, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2549, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Oil, Gas & Marine Engineering').length, 69,
   'Oil, Gas & Marine Engineering count');
 // No other record claims this slug, name, alias or distinctive tag.

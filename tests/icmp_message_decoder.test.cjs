@@ -361,8 +361,8 @@ for (const alias of record.aliases) {
 }
 
 // ---- Counts and the page contract.
-assert.equal(catalog.tools.length, 2809, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2548, 'public tools');
+assert.equal(catalog.tools.length, 2810, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2549, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Networking').length, 70, 'Networking count');
 assert.equal(new Set(catalog.tools.map((tool) => tool.slug)).size, catalog.tools.length, 'slugs are unique');
 

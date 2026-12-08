@@ -134,9 +134,9 @@ assert.ok(/^https:\/\//.test(record.sources[0].url), 'source is https');
 assert.ok(record.method && record.method.length > 700, 'method explains the equation and the limits');
 assert.ok(record.description.endsWith('Runs locally in your browser.'));
 assert.equal(record.testCases.length, 24, 'catalog has the full test case set');
-assert.equal(catalog.tools.length, 2809, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2548, 'public tools');
-assert.equal(catalog.tools.filter((tool) => tool.category === 'Audio').length, 69, 'Audio count');
+assert.equal(catalog.tools.length, 2810, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2549, 'public tools');
+assert.equal(catalog.tools.filter((tool) => tool.category === 'Audio').length, 70, 'Audio count');
 assert.equal(new Set(catalog.tools.map((tool) => tool.slug)).size, catalog.tools.length, 'slugs are unique');
 assert.equal(new Set(catalog.tools.filter((tool) => tool.listed).map((tool) => tool.slug.toLowerCase())).size,
   catalog.tools.filter((tool) => tool.listed).length, 'public slugs are unique');

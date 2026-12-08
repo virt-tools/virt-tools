@@ -812,6 +812,7 @@ node tests/cloud_base_lcl_calculator.test.cjs
 node tests/image_quality_psnr_ssim.test.cjs
 node tests/booster_pump_size_selector.test.cjs
 node tests/vxlan_frame_decoder.test.cjs
+node tests/tape_replay_equalization_calculator.test.cjs
 
 python3 -m unittest discover -s tests -p 'test_*.py'
 
