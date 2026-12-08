@@ -819,6 +819,7 @@ node tests/smb2_packet_decoder.test.cjs
 node tests/sarif_report_summarizer.test.cjs
 
 node tests/dough_fermentation_time_calculator.test.cjs
+node tests/evm_mer_snr_calculator.test.cjs
 
 python3 -m unittest discover -s tests -p 'test_*.py'
 
