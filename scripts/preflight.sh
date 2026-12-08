@@ -810,6 +810,7 @@ node tests/print_bleed_calculator.test.cjs
 node tests/cover_crop_seeding_rate_calculator.test.cjs
 node tests/cloud_base_lcl_calculator.test.cjs
 node tests/image_quality_psnr_ssim.test.cjs
+node tests/booster_pump_size_selector.test.cjs
 
 python3 -m unittest discover -s tests -p 'test_*.py'
 
