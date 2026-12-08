@@ -154,9 +154,9 @@ assert.match(record.sources[0].url, /^https:\/\/howtobrew\.com\/section-3\/chapt
 assert.match(record.sources[1].url, /^https:\/\/byo\.com\/articles\/hot-side-math/, 'Brew Your Own source');
 assert.ok(record.testCases.length >= 30, 'catalog cases');
 
-assert.equal(catalog.tools.length, 2814, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2553, 'public tools');
-assert.equal(catalog.tools.filter((tool) => tool.category === 'Food').length, 69, 'Food count');
+assert.equal(catalog.tools.length, 2815, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2554, 'public tools');
+assert.equal(catalog.tools.filter((tool) => tool.category === 'Food').length, 70, 'Food count');
 assert.equal(catalog.tools.filter((tool) => tool.slug === slug).length, 1, 'the slug appears once');
 
 for (const tool of catalog.tools) {

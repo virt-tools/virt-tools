@@ -33,7 +33,7 @@ const PUBLISHED = `
 50.0000 2.6772 -79.7751 50.0000 0.0000 -82.7485 2.0425
 50.0000 3.1571 -77.2803 50.0000 0.0000 -82.7485 2.8615
 50.0000 2.8361 -74.0200 50.0000 0.0000 -82.7485 3.4412
-50.0000 -1.3802 -84.2814 50.0000 0.0000 -82.7485 1.0000
+50.0000 -1.3802 -84.2815 50.0000 0.0000 -82.7485 1.0000
 50.0000 -1.1848 -84.8006 50.0000 0.0000 -82.7485 1.0000
 50.0000 -0.9009 -85.5211 50.0000 0.0000 -82.7485 1.0000
 50.0000 0.0000 0.0000 50.0000 -1.0000 2.0000 2.3669
@@ -173,8 +173,8 @@ assert.equal(new Set(record.aliases).size, record.aliases.length, 'aliases are i
 for (const alias of ['Delta E Calculator', 'CIEDE2000 Calculator']) {
   assert.ok(record.aliases.includes(alias), 'alias present: ' + alias);
 }
-assert.equal(catalog.tools.length, 2814, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2553, 'public tools');
+assert.equal(catalog.tools.length, 2815, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2554, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Design').length, 70, 'Design count');
 
 // ---- Slug, name and aliases are unique across every record.
