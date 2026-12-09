@@ -834,6 +834,7 @@ node tests/icon_keyline_grid_calculator.test.cjs
 node tests/crop_rotation_planner.test.cjs
 node tests/kiln_cone_temperature_converter.test.cjs
 node tests/background_blur_calculator.test.cjs
+node tests/race_taper_planner.test.cjs
 
 python3 -m unittest discover -s tests -p 'test_*.py'
 
