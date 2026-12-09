@@ -45,8 +45,8 @@ assert.equal(record.sources[2].url,
   'https://floridabuilding.org/fbc/commission/FBC_1018/Energy_TAC/BLDG-75-DRAFT-Info-Guide-w-Comment-Changes-Final.pdf');
 for (const source of record.sources) assert.match(source.url, /^https:\/\//, 'every source is an https URL');
 
-assert.equal(catalog.tools.length, 2843, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2582, 'public tools');
+assert.equal(catalog.tools.length, 2844, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2583, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Home Systems').length, 71, 'Home Systems count');
 
 // The slug, name and aliases must not be shared with another record.

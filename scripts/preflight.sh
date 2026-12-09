@@ -775,6 +775,7 @@ node tests/package_exports_resolver.test.cjs
 node tests/sshd_config_reviewer.test.cjs
 node tests/can_size_converter.test.cjs
 node tests/frequency_counter_resolution_planner.test.cjs
+node tests/crystal_load_capacitance_calculator.test.cjs
 node tests/gas_concentration_converter.test.cjs
 node tests/sailing_vmg_calculator.test.cjs
 node tests/cam_follower_motion_calculator.test.cjs
