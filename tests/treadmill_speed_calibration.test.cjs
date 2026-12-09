@@ -261,8 +261,8 @@ assert.equal(new Set(record.tags).size, record.tags.length, 'tags are internally
 for (const tag of ['health', 'fitness', 'treadmill', 'calibration']) {
   assert.ok(record.tags.includes(tag), 'tag present: ' + tag);
 }
-assert.equal(catalog.tools.length, 2850, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2589, 'public tools');
+assert.equal(catalog.tools.length, 2851, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2590, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Health').length, 57, 'Health count');
 
 // ---- Page contract: shared assets, labelled controls, no storage or network.

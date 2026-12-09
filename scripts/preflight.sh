@@ -854,6 +854,7 @@ node tests/meringue_ratio.test.cjs
 node tests/bike_saddle_height.test.cjs
 node tests/elo_rating_change.test.cjs
 node tests/process_capability_calculator.test.cjs
+node tests/decimal_time_converter.test.cjs
 
 python3 -m unittest discover -s tests -p 'test_*.py'
 

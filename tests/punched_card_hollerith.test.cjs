@@ -195,8 +195,8 @@ C.CODES.forEach((entry) => {
 });
 
 // ---- Catalog record: counts, cases and metadata.
-assert.equal(catalog.tools.length, 2850, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2589, 'public tools');
+assert.equal(catalog.tools.length, 2851, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2590, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Encoding').length, 70, 'Encoding count');
 assert.equal(record.category, 'Encoding');
 assert.equal(record.subcategory, 'Reference');
