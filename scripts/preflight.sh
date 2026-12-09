@@ -844,6 +844,7 @@ node tests/heat_exchanger_duty_planner.test.cjs
 node tests/fiber_ethernet_reach_checker.test.cjs
 node tests/container_port_mapping_decoder.test.cjs
 node tests/virtual_address_paging_decoder.test.cjs
+node tests/edid_monitor_capability_decoder.test.cjs
 
 python3 -m unittest discover -s tests -p 'test_*.py'
 

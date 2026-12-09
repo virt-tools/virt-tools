@@ -1,0 +1,877 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<script src="/assets/theme-init.js"></script>
+<title>EDID Monitor Capability Decoder &mdash; Virtual Tools</title>
+<meta name="description" content="Decode a monitor's EDID hex dump: manufacturer and product ID, serial and manufacture date, input type and bit depth, physical size, gamma, chromaticity, established and standard timings, the preferred detailed timing, and each CTA-861 extension's video, audio and HDR capabilities.">
+<link rel="stylesheet" href="/assets/style.css">
+<style>
+.field{display:flex;flex-direction:column;gap:6px;margin:0;min-width:0}
+.field label{font-size:13px;color:var(--text-dim,#9aa3b2)}
+.field textarea{box-sizing:border-box;width:100%;min-height:150px;padding:10px 12px;border-radius:8px;
+  border:1px solid var(--border,#2a2f3a);background:var(--bg-elev,#171a21);color:var(--text,#e6e6e6);
+  font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:14px;line-height:1.45;resize:vertical;
+  outline:none;overflow-wrap:anywhere;white-space:pre-wrap;tab-size:4}
+.field textarea:focus,.field textarea:focus-visible{outline:2px solid var(--accent,#6ea8fe);outline-offset:1px}
+.field textarea::placeholder{color:var(--text-dim,#9aa3b2)}
+.hint{font-size:.82rem;line-height:1.4;margin:10px 0 0;color:var(--text-dim,#9aa3b2)}
+.actions{display:flex;gap:10px;flex-wrap:wrap;margin:12px 0 0}
+.actions button{font:inherit;font-size:13.5px;font-weight:600;padding:10px 22px;border-radius:8px;
+  border:1px solid var(--accent,#6ea8fe);background:var(--accent,#6ea8fe);color:var(--on-accent,#0b1017);
+  cursor:pointer;min-height:44px}
+.actions button:hover{filter:brightness(1.08)}
+.actions button:focus,.actions button:focus-visible{outline:3px solid var(--accent,#6ea8fe);outline-offset:2px}
+.actions button.ghost{background:transparent;color:var(--accent,#6ea8fe)}
+.err{color:var(--bad,#f87171);font-size:13px;margin:10px 0 0;min-height:1.2em}
+.out{background:var(--bg-elev,#171a21);border:1px solid var(--border,#2a2f3a);border-radius:10px;padding:16px;margin:16px 0 0}
+.out .label{text-align:center;font-size:11px;letter-spacing:.09em;text-transform:uppercase;color:var(--text-dim,#9aa3b2)}
+.out .big{font-size:clamp(1.3rem,6vw,1.9rem);font-weight:800;text-align:center;padding:2px 0 4px;line-height:1.3;overflow-wrap:anywhere}
+.out .sub{text-align:center;color:var(--text-dim,#9aa3b2);font-size:13px;margin:4px 0 0;line-height:1.45;overflow-wrap:anywhere}
+.rows{margin:16px 0 0;display:flex;flex-direction:column;gap:8px}
+.rows .row{display:flex;justify-content:space-between;align-items:baseline;gap:14px;border-top:1px solid var(--border,#2a2f3a);padding:8px 0 0}
+.rows .k{font-size:13px;color:var(--text-dim,#9aa3b2);flex:0 0 auto}
+.rows .v{font-family:ui-monospace,monospace;font-size:13.5px;text-align:right;overflow-wrap:anywhere;min-width:0}
+.rows .v.wrap{font-family:inherit;font-size:13.5px}
+.warn{margin:14px 0 0;padding:0;list-style:none;display:flex;flex-direction:column;gap:6px}
+.warn li{font-size:13px;line-height:1.45;color:var(--warn,#f0b429);border-left:2px solid var(--warn,#f0b429);padding:2px 0 2px 10px;overflow-wrap:anywhere}
+.note{font-size:.88rem;line-height:1.55;color:var(--text-dim,#9aa3b2);margin:16px 0 0}
+.note code{font-family:ui-monospace,monospace;font-size:.92em}
+[hidden]{display:none !important}
+@media (max-width:560px){
+  .actions button{flex:1 1 auto}
+  .rows .row{flex-direction:column;align-items:flex-start;gap:2px}
+  .rows .v{text-align:left}
+}
+</style>
+</head>
+<body>
+<div id="site-header"></div>
+<main>
+<div class="tool-header">
+<h1>EDID Monitor Capability Decoder</h1>
+<p>Paste a monitor's EDID hex dump and read its identity, physical size, color data, timings and CTA-861 capabilities.</p>
+</div>
+<div class="panel">
+<form id="edid-form" novalidate>
+<div class="field">
+<label for="edid-text">EDID bytes</label>
+<textarea id="edid-text" name="edid" rows="7" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="00 ff ff ff ff ff ff 00 ..."></textarea>
+</div>
+<p class="hint">The bytes from <code>/sys/class/drm/*/edid</code> or a monitor asset dump. Spaces, commas and optional 0x prefixes are ignored; the base block plus any extension blocks are read. <kbd>Ctrl</kbd>+<kbd>Enter</kbd> decodes.</p>
+<div class="err" id="err" role="alert" aria-live="polite"></div>
+<div class="actions">
+<button type="submit">Decode</button>
+<button type="button" class="ghost" id="example">Load example</button>
+<button type="button" class="ghost" id="clear">Clear</button>
+</div>
+</form>
+<div class="out" id="out" aria-live="polite" aria-atomic="true"></div>
+<p class="note">An EDID is a 128-byte base block that starts with <code>00 ff ff ff ff ff ff 00</code> and ends with a checksum, followed by the extension blocks byte 126 announces. The base block names the maker in three 5-bit letters, carries a product code and serial, the week and year of manufacture, the input type (digital bit depth and interface, or the analog sync flags), the screen size in centimetres, gamma, the CIE primaries and white point, the established and standard timing bitmaps, four 18-byte descriptors &mdash; usually the preferred detailed timing, the monitor name, a serial string and the range limits &mdash; and the checksum. A CTA-861 extension adds short video descriptors (VICs), audio formats, speaker allocation, and colorimetry or HDR flags. Values come from the bytes alone: the page cannot tell which timings the panel actually locks onto, and it does not contact the display, the kernel or any network service. Everything is decoded in your browser and nothing is uploaded or stored.</p>
+</div>
+</main>
+<script src="/assets/app.js"></script>
+<script>
+/* edid-core:start */
+var EdidCore = (function(){
+  "use strict";
+  var MAX_DIGITS = 131072;
+  var HEADER = [0x00, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x00];
+  var VICS = {
+    1: "640×480 @ 60 Hz (4:3)",
+    2: "720×480 @ 60 Hz (4:3)",
+    3: "720×480 @ 60 Hz (16:9)",
+    4: "1280×720 @ 60 Hz (16:9)",
+    5: "1920×1080i @ 60 Hz (16:9)",
+    6: "720×480i @ 60 Hz (4:3)",
+    7: "720×480i @ 60 Hz (16:9)",
+    8: "720×240 @ 60 Hz (4:3)",
+    9: "720×240 @ 60 Hz (16:9)",
+    10: "2880×480i @ 60 Hz (4:3)",
+    11: "2880×480i @ 60 Hz (16:9)",
+    12: "2880×240 @ 60 Hz (4:3)",
+    13: "2880×240 @ 60 Hz (16:9)",
+    14: "1440×480 @ 60 Hz (4:3)",
+    15: "1440×480 @ 60 Hz (16:9)",
+    16: "1920×1080 @ 60 Hz (16:9)",
+    17: "720×576 @ 50 Hz (4:3)",
+    18: "720×576 @ 50 Hz (16:9)",
+    19: "1280×720 @ 50 Hz (16:9)",
+    20: "1920×1080i @ 50 Hz (16:9)",
+    21: "720×576i @ 50 Hz (4:3)",
+    22: "720×576i @ 50 Hz (16:9)",
+    23: "720×288 @ 50 Hz (4:3)",
+    24: "720×288 @ 50 Hz (16:9)",
+    25: "2880×576i @ 50 Hz (4:3)",
+    26: "2880×576i @ 50 Hz (16:9)",
+    27: "2880×288 @ 50 Hz (4:3)",
+    28: "2880×288 @ 50 Hz (16:9)",
+    29: "1440×576 @ 50 Hz (4:3)",
+    30: "1440×576 @ 50 Hz (16:9)",
+    31: "1920×1080 @ 50 Hz (16:9)",
+    32: "1920×1080 @ 24 Hz (16:9)",
+    33: "1920×1080 @ 25 Hz (16:9)",
+    34: "1920×1080 @ 30 Hz (16:9)",
+    35: "2880×480 @ 60 Hz (4:3)",
+    36: "2880×480 @ 60 Hz (16:9)",
+    37: "2880×576 @ 50 Hz (4:3)",
+    38: "2880×576 @ 50 Hz (16:9)",
+    39: "1920×1080i @ 50 Hz (16:9)",
+    40: "1920×1080i @ 100 Hz (16:9)",
+    41: "1280×720 @ 100 Hz (16:9)",
+    42: "720×576 @ 100 Hz (4:3)",
+    43: "720×576 @ 100 Hz (16:9)",
+    44: "720×576i @ 100 Hz (4:3)",
+    45: "720×576i @ 100 Hz (16:9)",
+    46: "1920×1080i @ 120 Hz (16:9)",
+    47: "1280×720 @ 120 Hz (16:9)",
+    48: "720×480 @ 120 Hz (4:3)",
+    49: "720×480 @ 120 Hz (16:9)",
+    50: "720×480i @ 120 Hz (4:3)",
+    51: "720×480i @ 120 Hz (16:9)",
+    52: "720×576 @ 200 Hz (4:3)",
+    53: "720×576 @ 200 Hz (16:9)",
+    54: "720×576i @ 200 Hz (4:3)",
+    55: "720×576i @ 200 Hz (16:9)",
+    56: "720×480 @ 240 Hz (4:3)",
+    57: "720×480 @ 240 Hz (16:9)",
+    58: "720×480i @ 240 Hz (4:3)",
+    59: "720×480i @ 240 Hz (16:9)",
+    60: "1280×720 @ 24 Hz (16:9)",
+    61: "1280×720 @ 25 Hz (16:9)",
+    62: "1280×720 @ 30 Hz (16:9)",
+    63: "1920×1080 @ 120 Hz (16:9)",
+    64: "1920×1080 @ 100 Hz (16:9)",
+    65: "1280×720 @ 24 Hz (64:27)",
+    66: "1280×720 @ 25 Hz (64:27)",
+    67: "1280×720 @ 30 Hz (64:27)",
+    68: "1280×720 @ 50 Hz (64:27)",
+    69: "1280×720 @ 60 Hz (64:27)",
+    70: "1280×720 @ 100 Hz (64:27)",
+    71: "1280×720 @ 120 Hz (64:27)",
+    72: "1920×1080 @ 24 Hz (64:27)",
+    73: "1920×1080 @ 25 Hz (64:27)",
+    74: "1920×1080 @ 30 Hz (64:27)",
+    75: "1920×1080 @ 50 Hz (64:27)",
+    76: "1920×1080 @ 60 Hz (64:27)",
+    77: "1920×1080 @ 100 Hz (64:27)",
+    78: "1920×1080 @ 120 Hz (64:27)",
+    79: "1680×720 @ 24 Hz (64:27)",
+    80: "1680×720 @ 25 Hz (64:27)",
+    81: "1680×720 @ 30 Hz (64:27)",
+    82: "1680×720 @ 50 Hz (64:27)",
+    83: "1680×720 @ 60 Hz (64:27)",
+    84: "1680×720 @ 100 Hz (64:27)",
+    85: "1680×720 @ 120 Hz (64:27)",
+    86: "2560×1080 @ 24 Hz (64:27)",
+    87: "2560×1080 @ 25 Hz (64:27)",
+    88: "2560×1080 @ 30 Hz (64:27)",
+    89: "2560×1080 @ 50 Hz (64:27)",
+    90: "2560×1080 @ 60 Hz (64:27)",
+    91: "2560×1080 @ 100 Hz (64:27)",
+    92: "2560×1080 @ 120 Hz (64:27)",
+    93: "3840×2160 @ 24 Hz (16:9)",
+    94: "3840×2160 @ 25 Hz (16:9)",
+    95: "3840×2160 @ 30 Hz (16:9)",
+    96: "3840×2160 @ 50 Hz (16:9)",
+    97: "3840×2160 @ 60 Hz (16:9)",
+    98: "4096×2160 @ 24 Hz (256:135)",
+    99: "4096×2160 @ 25 Hz (256:135)",
+    100: "4096×2160 @ 30 Hz (256:135)",
+    101: "4096×2160 @ 50 Hz (256:135)",
+    102: "4096×2160 @ 60 Hz (256:135)",
+    103: "3840×2160 @ 24 Hz (64:27)",
+    104: "3840×2160 @ 25 Hz (64:27)",
+    105: "3840×2160 @ 30 Hz (64:27)",
+    106: "3840×2160 @ 50 Hz (64:27)",
+    107: "3840×2160 @ 60 Hz (64:27)",
+    108: "1280×720 @ 48 Hz (16:9)",
+    109: "1280×720 @ 48 Hz (64:27)",
+    110: "1680×720 @ 48 Hz (64:27)",
+    111: "1920×1080 @ 48 Hz (16:9)",
+    112: "1920×1080 @ 48 Hz (64:27)",
+    113: "2560×1080 @ 48 Hz (64:27)",
+    114: "3840×2160 @ 48 Hz (16:9)",
+    115: "4096×2160 @ 48 Hz (256:135)",
+    116: "3840×2160 @ 48 Hz (64:27)",
+    117: "3840×2160 @ 100 Hz (16:9)",
+    118: "3840×2160 @ 120 Hz (16:9)",
+    119: "3840×2160 @ 100 Hz (64:27)",
+    120: "3840×2160 @ 120 Hz (64:27)",
+    121: "5120×2160 @ 24 Hz (64:27)",
+    122: "5120×2160 @ 25 Hz (64:27)",
+    123: "5120×2160 @ 30 Hz (64:27)",
+    124: "5120×2160 @ 48 Hz (64:27)",
+    125: "5120×2160 @ 50 Hz (64:27)",
+    126: "5120×2160 @ 60 Hz (64:27)",
+    127: "5120×2160 @ 100 Hz (64:27)",
+    193: "5120×2160 @ 120 Hz (64:27)",
+    194: "7680×4320 @ 24 Hz (16:9)",
+    195: "7680×4320 @ 25 Hz (16:9)",
+    196: "7680×4320 @ 30 Hz (16:9)",
+    197: "7680×4320 @ 48 Hz (16:9)",
+    198: "7680×4320 @ 50 Hz (16:9)",
+    199: "7680×4320 @ 60 Hz (16:9)",
+    200: "7680×4320 @ 100 Hz (16:9)",
+    201: "7680×4320 @ 120 Hz (16:9)",
+    202: "7680×4320 @ 24 Hz (64:27)",
+    203: "7680×4320 @ 25 Hz (64:27)",
+    204: "7680×4320 @ 30 Hz (64:27)",
+    205: "7680×4320 @ 48 Hz (64:27)",
+    206: "7680×4320 @ 50 Hz (64:27)",
+    207: "7680×4320 @ 60 Hz (64:27)",
+    208: "7680×4320 @ 100 Hz (64:27)",
+    209: "7680×4320 @ 120 Hz (64:27)",
+    210: "10240×4320 @ 24 Hz (64:27)",
+    211: "10240×4320 @ 25 Hz (64:27)",
+    212: "10240×4320 @ 30 Hz (64:27)",
+    213: "10240×4320 @ 48 Hz (64:27)",
+    214: "10240×4320 @ 50 Hz (64:27)",
+    215: "10240×4320 @ 60 Hz (64:27)",
+    216: "10240×4320 @ 100 Hz (64:27)",
+    217: "10240×4320 @ 120 Hz (64:27)",
+    218: "4096×2160 @ 100 Hz (256:135)",
+    219: "4096×2160 @ 120 Hz (256:135)"
+  };
+  var ESTABLISHED = [
+    [35, 0x80, "720×400 @ 70 Hz"], [35, 0x40, "720×400 @ 88 Hz"],
+    [35, 0x20, "640×480 @ 60 Hz"], [35, 0x10, "640×480 @ 67 Hz"],
+    [35, 0x08, "640×480 @ 72 Hz"], [35, 0x04, "640×480 @ 75 Hz"],
+    [35, 0x02, "800×600 @ 56 Hz"], [35, 0x01, "800×600 @ 60 Hz"],
+    [36, 0x80, "800×600 @ 72 Hz"], [36, 0x40, "800×600 @ 75 Hz"],
+    [36, 0x20, "832×624 @ 75 Hz"], [36, 0x10, "1024×768 @ 87 Hz interlaced"],
+    [36, 0x08, "1024×768 @ 60 Hz"], [36, 0x04, "1024×768 @ 70 Hz"],
+    [36, 0x02, "1024×768 @ 75 Hz"], [36, 0x01, "1280×1024 @ 75 Hz"],
+    [37, 0x80, "1152×870 @ 75 Hz"]
+  ];
+  var DESCRIPTOR_TAGS = {
+    0xFC: "monitor name", 0xFF: "serial string", 0xFE: "ASCII string",
+    0xFD: "range limits", 0xFB: "additional white point", 0xFA: "standard timings",
+    0xF9: "color management", 0xF8: "CVT timings", 0x10: "dummy"
+  };
+  var INTERFACES = ["undefined", "DVI", "HDMI-a", "HDMI-b", "MDDI", "DisplayPort"];
+  var DEPTHS = {0: null, 1: 6, 2: 8, 3: 10, 4: 12, 5: 14, 6: 16, 7: null};
+  var ANALOG_LEVELS = ["0.700/0.300 V", "0.714/0.286 V", "1.000/0.400 V", "0.700/0.000 V"];
+  var DISPLAY_TYPES = [
+    "monochrome or grayscale", "RGB 4:4:4 + YCrCb 4:4:4",
+    "RGB 4:4:4 + YCrCb 4:2:2", "RGB 4:4:4 + YCrCb 4:4:4 + YCrCb 4:2:2"
+  ];
+  var AUDIO_FORMATS = {
+    1: "LPCM", 2: "AC-3", 3: "MPEG-1", 4: "MP3", 5: "MPEG-2", 6: "AAC LC",
+    7: "DTS", 8: "ATRAC", 9: "DSD", 10: "E-AC-3", 11: "DTS-HD", 12: "MLP",
+    13: "DST", 14: "WMA Pro", 15: "extended"
+  };
+  var SPEAKERS = [
+    "front left/right", "LFE", "front center", "rear left/right", "rear center",
+    "front left/right of center", "rear left/right of center", "front left/right wide",
+    "front left/right high", "top center", "front center high"
+  ];
+  var COLORIMETRY = [
+    "xvYCC 601", "xvYCC 709", "sYCC 601", "AdobeYCC 601", "Adobe RGB",
+    "BT.2020 cYCC", "BT.2020 YCC", "BT.2020 RGB"
+  ];
+  var EOTFS = [
+    "traditional gamma, SDR", "traditional gamma, HDR",
+    "PQ (SMPTE ST 2084)", "HLG"
+  ];
+  var EXTENSION_NAMES = {
+    0x00: "timing extension", 0x02: "CTA-861", 0x10: "video timing block",
+    0x20: "EDID 2.0", 0x40: "display information", 0x50: "localized string",
+    0x60: "microdisplay interface", 0x70: "DisplayID", 0xA7: "transfer characteristics",
+    0xAF: "transfer characteristics", 0xBF: "transfer characteristics", 0xF0: "block map"
+  };
+
+  function fail(message){ throw new Error(message); }
+
+  function hex(value, digits){
+    var text = (value >>> 0).toString(16).toUpperCase();
+    while (text.length < digits) text = "0" + text;
+    return text;
+  }
+
+  function u16le(bytes, offset){ return bytes[offset] | (bytes[offset + 1] << 8); }
+  function u16be(bytes, offset){ return (bytes[offset] << 8) | bytes[offset + 1]; }
+
+  function bytesFromText(source){
+    var text = source === null || source === undefined ? "" : String(source);
+    if (text.length > MAX_DIGITS){
+      fail("The text is longer than 131,072 hexadecimal digits; decode a smaller EDID.");
+    }
+    var tokens = text.replace(/,/g, " ").split(/\s+/);
+    var digits = "";
+    for (var i = 0; i < tokens.length; i += 1){
+      var token = tokens[i];
+      if (!token) continue;
+      var body = token;
+      if (/^0x/i.test(body)) body = body.slice(2);
+      if (!/^[0-9A-Fa-f]+$/.test(body)){
+        fail("\"" + token + "\" is not hexadecimal. Use pairs of hexadecimal digits, with optional 0x prefixes.");
+      }
+      digits += body;
+    }
+    if (!digits){
+      fail("Paste an EDID as hexadecimal bytes, starting with 00 ff ff ff ff ff ff 00.");
+    }
+    if (digits.length % 2 !== 0){
+      fail("The hexadecimal text has " + digits.length + " digits, so the last byte is incomplete.");
+    }
+    var bytes = [];
+    for (var at = 0; at < digits.length; at += 2){
+      bytes.push(parseInt(digits.slice(at, at + 2), 16));
+    }
+    return bytes;
+  }
+
+  function checkHeader(bytes){
+    if (bytes.length < 128){
+      fail("An EDID base block is 128 bytes; this input has " + bytes.length + ".");
+    }
+    if (bytes.length % 128 !== 0){
+      fail("An EDID is a whole number of 128-byte blocks; " + bytes.length + " bytes is not.");
+    }
+    for (var i = 0; i < HEADER.length; i += 1){
+      if (bytes[i] !== HEADER[i]){
+        fail("This does not start with the EDID header 00 ff ff ff ff ff ff 00, so it is not an EDID dump.");
+      }
+    }
+  }
+
+  function checksumOk(bytes, offset){
+    var sum = 0;
+    for (var i = 0; i < 128; i += 1) sum = (sum + bytes[offset + i]) & 0xFF;
+    return sum === 0;
+  }
+
+  function manufacturerText(value){
+    var letters = [(value >> 10) & 0x1F, (value >> 5) & 0x1F, value & 0x1F];
+    var text = "";
+    for (var i = 0; i < 3; i += 1){
+      if (letters[i] < 1 || letters[i] > 26) return null;
+      text += String.fromCharCode(64 + letters[i]);
+    }
+    return text;
+  }
+
+  function aspectLabel(ratio){
+    var known = [[4 / 3, "4:3"], [5 / 4, "5:4"], [16 / 10, "16:10"], [16 / 9, "16:9"],
+                 [21 / 9, "21:9"], [32 / 9, "32:9"], [256 / 135, "256:135"], [64 / 27, "64:27"]];
+    for (var i = 0; i < known.length; i += 1){
+      if (Math.abs(ratio - known[i][0]) / known[i][0] < 0.02) return known[i][1];
+    }
+    return ratio.toFixed(2) + ":1";
+  }
+
+  function decodeBase(bytes, warnings){
+    var mfgValue = u16be(bytes, 8);
+    var manufacturer = manufacturerText(mfgValue);
+    if (manufacturer === null) warnings.push("The manufacturer ID at bytes 8–9 does not decode to three letters.");
+    var week = bytes[16];
+    var year = bytes[17] + 1990;
+    var modelYear = week === 0xFF;
+    var manufactured;
+    if (modelYear) manufactured = year + " (model year)";
+    else if (week === 0) manufactured = year + " (week unspecified)";
+    else manufactured = year + ", week " + week;
+
+    var input = bytes[20];
+    var inputType = (input & 0x80) ? "digital" : "analog";
+    var bitDepth = null;
+    var iface = null;
+    var inputText;
+    var flags = {};
+    if (inputType === "digital"){
+      bitDepth = DEPTHS[(input >> 4) & 0x07];
+      iface = INTERFACES[input & 0x0F] || "reserved";
+      inputText = "Digital, " + (bitDepth === null ? "bit depth undefined" : bitDepth + " bits per color") +
+        ", " + iface;
+    } else {
+      flags.level = ANALOG_LEVELS[(input >> 5) & 0x03];
+      flags.pedestal = !!(input & 0x10);
+      flags.separateSync = !!(input & 0x08);
+      flags.compositeSync = !!(input & 0x04);
+      flags.syncOnGreen = !!(input & 0x02);
+      flags.serration = !!(input & 0x01);
+      inputText = "Analog, " + flags.level + (flags.separateSync ? ", separate sync" : "") +
+        (flags.compositeSync ? ", composite sync" : "") + (flags.syncOnGreen ? ", sync on green" : "") +
+        (flags.pedestal ? ", pedestal" : "");
+    }
+
+    var hcm = bytes[21];
+    var vcm = bytes[22];
+    var sizeText;
+    var diagonal = null;
+    var aspect = null;
+    if (hcm > 0 && vcm > 0){
+      sizeText = hcm + " × " + vcm + " cm";
+      diagonal = Math.sqrt(hcm * hcm + vcm * vcm) / 2.54;
+      aspect = aspectLabel(hcm / vcm);
+    } else if (hcm > 0){
+      aspect = aspectLabel((hcm + 99) / 100);
+      sizeText = "aspect ratio only, " + aspect;
+    } else if (vcm > 0){
+      aspect = aspectLabel(100 / (vcm + 99));
+      sizeText = "aspect ratio only, " + aspect;
+    } else {
+      sizeText = "undefined";
+    }
+
+    var gamma = bytes[23] === 0xFF ? null : (bytes[23] + 100) / 100;
+
+    var featureByte = bytes[24];
+    var features = {
+      standby: !!(featureByte & 0x80),
+      suspend: !!(featureByte & 0x40),
+      activeOff: !!(featureByte & 0x20),
+      displayType: DISPLAY_TYPES[(featureByte >> 3) & 0x03],
+      srgb: !!(featureByte & 0x04),
+      preferredTiming: !!(featureByte & 0x02),
+      continuousFrequency: !!(featureByte & 0x01)
+    };
+
+    function chromaPair(high, lowBits){
+      return ((bytes[high] << 2) | lowBits) / 1024;
+    }
+    var chromaticity = {
+      red: "(" + chromaPair(27, (bytes[25] >> 6) & 0x03).toFixed(4) + ", " + chromaPair(28, (bytes[25] >> 4) & 0x03).toFixed(4) + ")",
+      green: "(" + chromaPair(29, (bytes[25] >> 2) & 0x03).toFixed(4) + ", " + chromaPair(30, bytes[25] & 0x03).toFixed(4) + ")",
+      blue: "(" + chromaPair(31, (bytes[26] >> 6) & 0x03).toFixed(4) + ", " + chromaPair(32, (bytes[26] >> 4) & 0x03).toFixed(4) + ")",
+      white: "(" + chromaPair(33, (bytes[26] >> 2) & 0x03).toFixed(4) + ", " + chromaPair(34, bytes[26] & 0x03).toFixed(4) + ")"
+    };
+
+    var established = [];
+    for (var e = 0; e < ESTABLISHED.length; e += 1){
+      if (bytes[ESTABLISHED[e][0]] & ESTABLISHED[e][1]) established.push(ESTABLISHED[e][2]);
+    }
+
+    var standard = [];
+    for (var s = 0; s < 8; s += 1){
+      var b1 = bytes[38 + 2 * s];
+      var b2 = bytes[39 + 2 * s];
+      if (b1 === 0x01 && b2 === 0x01) continue;
+      if (b1 === 0x00 && b2 === 0x00) continue;
+      var width = (b1 + 31) * 8;
+      var ratios = [16 / 10, 4 / 3, 5 / 4, 16 / 9];
+      var height = Math.round(width / ratios[(b2 >> 6) & 0x03]);
+      standard.push(width + "×" + height + " @ " + ((b2 & 0x3F) + 60) + " Hz");
+    }
+
+    var descriptors = [];
+    var preferred = null;
+    var name = null;
+    var serialText = null;
+    var range = null;
+    for (var d = 0; d < 4; d += 1){
+      var o = 54 + 18 * d;
+      var clock = u16le(bytes, o);
+      if (clock !== 0){
+        var hactive = bytes[o + 2] | ((bytes[o + 4] & 0xF0) << 4);
+        var hblank = bytes[o + 3] | ((bytes[o + 4] & 0x0F) << 8);
+        var vactive = bytes[o + 5] | ((bytes[o + 7] & 0xF0) << 4);
+        var vblank = bytes[o + 6] | ((bytes[o + 7] & 0x0F) << 8);
+        var htotal = hactive + hblank;
+        var vtotal = vactive + vblank;
+        var interlaced = !!(bytes[o + 17] & 0x80);
+        var hz = clock * 10000 / (htotal * vtotal);
+        var timing = {
+          width: hactive,
+          height: vactive,
+          refreshHz: Math.round(hz * 100) / 100,
+          fieldHz: interlaced ? Math.round(hz * 200) / 100 : null,
+          clockMhz: clock / 100,
+          interlaced: interlaced,
+          label: hactive + "×" + vactive + (interlaced ? "i" : "") + " @ " + (Math.round(hz * 100) / 100) + " Hz"
+        };
+        descriptors.push({tag: "detailed timing", text: timing.label});
+        if (preferred === null) preferred = timing;
+        continue;
+      }
+      var tag = bytes[o + 3];
+      var text = "";
+      for (var c = 5; c < 18; c += 1){
+        var code = bytes[o + c];
+        if (code === 0x0A || code === 0x00) break;
+        text += String.fromCharCode(code);
+      }
+      text = text.replace(/\s+$/, "");
+      if (tag === 0xFC){
+        if (text) name = text;
+        descriptors.push({tag: "monitor name", text: text});
+      } else if (tag === 0xFF){
+        if (text) serialText = text;
+        descriptors.push({tag: "serial string", text: text});
+      } else if (tag === 0xFE){
+        descriptors.push({tag: "ASCII string", text: text});
+      } else if (tag === 0xFD){
+        var hOffset = (bytes[o + 4] >> 2) & 0x03;
+        var vOffset = bytes[o + 4] & 0x03;
+        var minV = bytes[o + 5] + (vOffset === 0x03 ? 255 : 0);
+        var maxV = bytes[o + 6] + (vOffset >= 0x02 ? 255 : 0);
+        var minH = bytes[o + 7] + (hOffset === 0x03 ? 255 : 0);
+        var maxH = bytes[o + 8] + (hOffset >= 0x02 ? 255 : 0);
+        range = {
+          vertical: minV + "–" + maxV + " Hz",
+          horizontal: minH + "–" + maxH + " kHz",
+          maxClockMhz: bytes[o + 9] * 10
+        };
+        descriptors.push({tag: "range limits", text: range.vertical + ", " + range.horizontal +
+          ", " + range.maxClockMhz + " MHz"});
+      } else if (tag === 0x00){
+        descriptors.push({tag: "empty", text: ""});
+      } else {
+        var tagName = DESCRIPTOR_TAGS[tag] || ("tag 0x" + hex(tag, 2));
+        descriptors.push({tag: tagName, text: text});
+        if (!DESCRIPTOR_TAGS[tag]) warnings.push("Descriptor " + (d + 1) + " carries unknown tag 0x" + hex(tag, 2) + ".");
+      }
+    }
+
+    var baseChecksum = checksumOk(bytes, 0);
+    if (!baseChecksum) warnings.push("The base block checksum does not match: its bytes do not sum to a multiple of 0x100.");
+
+    return {
+      manufacturer: manufacturer || "—",
+      manufacturerId: "0x" + hex(mfgValue, 4),
+      productCode: "0x" + hex(u16le(bytes, 10), 4),
+      serialNumber: (bytes[12] | (bytes[13] << 8) | (bytes[14] << 16) | (bytes[15] << 24)) >>> 0,
+      week: modelYear ? null : week,
+      year: year,
+      modelYear: modelYear,
+      manufactured: manufactured,
+      version: bytes[18] + "." + bytes[19],
+      inputType: inputType,
+      input: inputText,
+      bitDepth: bitDepth,
+      interface: iface,
+      analogFlags: flags,
+      screenSize: sizeText,
+      diagonalInches: diagonal === null ? null : Math.round(diagonal * 10) / 10,
+      aspect: aspect,
+      gamma: gamma,
+      features: features,
+      chromaticity: chromaticity,
+      established: established,
+      standard: standard,
+      preferred: preferred,
+      descriptors: descriptors,
+      name: name,
+      serialText: serialText,
+      range: range,
+      checksumOk: baseChecksum
+    };
+  }
+
+  function decodeCta(bytes, offset, warnings){
+    var revision = bytes[offset + 1];
+    var dtdOffset = bytes[offset + 2];
+    var flagsByte = bytes[offset + 3];
+    var block = {
+      tag: "CTA-861",
+      revision: revision,
+      underscan: !!(flagsByte & 0x80),
+      basicAudio: !!(flagsByte & 0x40),
+      ycbcr444: !!(flagsByte & 0x20),
+      ycbcr422: !!(flagsByte & 0x10),
+      nativeDtds: flagsByte & 0x0F,
+      video: [],
+      audio: [],
+      speakers: [],
+      colorimetry: [],
+      hdr: []
+    };
+    var end = dtdOffset && dtdOffset >= 4 && dtdOffset < 128 ? dtdOffset : 128;
+    var at = 4;
+    while (at < end){
+      var header = bytes[offset + at];
+      var tag = header >> 5;
+      var length = header & 0x1F;
+      if (length === 0 || at + 1 + length > end){
+        if (length !== 0) warnings.push("A CTA-861 data block at byte " + at + " runs past the block collection.");
+        break;
+      }
+      var start = offset + at + 1;
+      var i;
+      if (tag === 1){
+        for (i = 0; i + 3 <= length; i += 3){
+          var format = (bytes[start + i] >> 3) & 0x0F;
+          var channels = (bytes[start + i] & 0x07) + 1;
+          var rates = bytes[start + i + 1];
+          var rateList = [];
+          var rateBits = [[0x40, "192"], [0x20, "176.4"], [0x10, "96"], [0x08, "88.2"],
+                          [0x04, "48"], [0x02, "44.1"], [0x01, "32"]];
+          for (var r = 0; r < rateBits.length; r += 1){
+            if (rates & rateBits[r][0]) rateList.push(rateBits[r][1]);
+          }
+          var detail = channels + " ch " + (AUDIO_FORMATS[format] || ("format " + format));
+          if (rateList.length) detail += ", " + rateList.join("/") + " kHz";
+          if (format === 1){
+            var depthBits = bytes[start + i + 2] & 0x07;
+            var depths = [];
+            if (depthBits & 0x01) depths.push("16");
+            if (depthBits & 0x02) depths.push("20");
+            if (depthBits & 0x04) depths.push("24");
+            if (depths.length) detail += ", " + depths.join("/") + "-bit";
+          }
+          block.audio.push(detail);
+        }
+      } else if (tag === 2){
+        for (i = 0; i < length; i += 1){
+          var svd = bytes[start + i];
+          var vic = svd & 0x7F;
+          if (vic === 0) continue;
+          block.video.push({vic: vic, native: !!(svd & 0x80), name: VICS[vic] || ("VIC " + vic + " (name not tabulated)")});
+        }
+      } else if (tag === 4){
+        for (i = 0; i < length * 8 && i < SPEAKERS.length; i += 1){
+          if (bytes[start + (i >> 3)] & (1 << (i & 7))) block.speakers.push(SPEAKERS[i]);
+        }
+      } else if (tag === 7){
+        var extTag = bytes[start];
+        var payloadAt = start + 1;
+        if (extTag === 5 && length >= 2){
+          for (i = 0; i < 8; i += 1){
+            if (bytes[payloadAt] & (1 << i)) block.colorimetry.push(COLORIMETRY[i]);
+          }
+        } else if (extTag === 6 && length >= 2){
+          for (i = 0; i < 4; i += 1){
+            if (bytes[payloadAt] & (1 << i)) block.hdr.push(EOTFS[i]);
+          }
+        }
+      } else if (tag === 3){
+        if (length >= 3){
+          var oui = bytes[start] | (bytes[start + 1] << 8) | (bytes[start + 2] << 16);
+          block.vendor = oui === 0x000C03 ? "HDMI" : ("OUI 0x" + hex(oui, 6));
+        }
+      }
+      at += length + 1;
+    }
+    return block;
+  }
+
+  function decodeExtensions(bytes, warnings){
+    var count = bytes[126];
+    var available = Math.max(0, bytes.length / 128 - 1);
+    if (available !== count){
+      warnings.push("The base block announces " + count + " extension block" + (count === 1 ? "" : "s") +
+        " but the dump carries " + available + ".");
+    }
+    var list = [];
+    var blocks = available;
+    for (var index = 1; index <= blocks; index += 1){
+      var offset = index * 128;
+      var tag = bytes[offset];
+      var entry = {
+        tag: EXTENSION_NAMES[tag] || ("tag 0x" + hex(tag, 2)),
+        revision: bytes[offset + 1],
+        checksumOk: checksumOk(bytes, offset)
+      };
+      if (!entry.checksumOk) warnings.push("Extension block " + index + " has a bad checksum.");
+      if (tag === 0x02){
+        var cta = decodeCta(bytes, offset, warnings);
+        for (var key in cta) if (Object.prototype.hasOwnProperty.call(cta, key)) entry[key] = cta[key];
+      }
+      list.push(entry);
+    }
+    return {count: count, blocks: list};
+  }
+
+  function decode(source){
+    var bytes = bytesFromText(source);
+    checkHeader(bytes);
+    var warnings = [];
+    var base = decodeBase(bytes, warnings);
+    var extensions = decodeExtensions(bytes, warnings);
+    return {
+      bytes: bytes.length,
+      blockCount: bytes.length / 128,
+      base: base,
+      extensions: extensions.blocks,
+      extensionCount: extensions.count,
+      warnings: warnings
+    };
+  }
+
+  return {
+    VICS: VICS,
+    ESTABLISHED: ESTABLISHED,
+    decode: decode,
+    bytesFromText: bytesFromText
+  };
+})();
+/* edid-core:end */
+(function(){
+"use strict";
+var C = EdidCore;
+var EXAMPLE = "00ffffffffffff005a54341215cd5b070c220104a53c22780eee91a3544c99260f5054210800d1c00101010101010101010101010101023a801871382d40582c45000f282100001e000000fc0056542d3237205548440a202020000000ff00534e3132333435363738390a20000000fd00304b1e551e010a20202020202001ca02030060449061605f2309070783070000e20580e6060503968a1e000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000004a";
+var els = {
+  form: document.getElementById("edid-form"),
+  text: document.getElementById("edid-text"),
+  example: document.getElementById("example"),
+  clear: document.getElementById("clear"),
+  err: document.getElementById("err"),
+  out: document.getElementById("out")
+};
+
+function row(key, value, wrap){
+  var line = document.createElement("div");
+  line.className = "row";
+  var name = document.createElement("span");
+  name.className = "k";
+  name.textContent = key;
+  var figure = document.createElement("span");
+  figure.className = "v" + (wrap ? " wrap" : "");
+  figure.textContent = value;
+  line.appendChild(name);
+  line.appendChild(figure);
+  return line;
+}
+
+function placeholder(message){
+  els.out.textContent = "";
+  var span = document.createElement("div");
+  span.className = "sub";
+  span.style.padding = "18px 0 6px";
+  span.textContent = message;
+  els.out.appendChild(span);
+}
+
+function render(result){
+  els.out.textContent = "";
+  var base = result.base;
+  var label = document.createElement("div");
+  label.className = "label";
+  label.textContent = "Display";
+  var big = document.createElement("div");
+  big.className = "big";
+  big.textContent = base.name || "EDID v" + base.version;
+  var sub = document.createElement("div");
+  sub.className = "sub";
+  sub.textContent = base.manufacturer + " " + base.productCode + " · " + base.manufactured +
+    " · EDID " + base.version + " · " + result.blockCount + (result.blockCount === 1 ? " block" : " blocks");
+  els.out.appendChild(label);
+  els.out.appendChild(big);
+  els.out.appendChild(sub);
+
+  var rows = document.createElement("div");
+  rows.className = "rows";
+  rows.appendChild(row("Manufacturer", base.manufacturer + " (" + base.manufacturerId + ")"));
+  rows.appendChild(row("Product code", base.productCode));
+  rows.appendChild(row("Serial number", base.serialNumber ? String(base.serialNumber) : "not set"));
+  if (base.serialText) rows.appendChild(row("Serial string", base.serialText));
+  rows.appendChild(row("Manufactured", base.manufactured));
+  rows.appendChild(row("EDID version", base.version));
+  rows.appendChild(row("Input", base.input, true));
+  rows.appendChild(row("Screen size", base.screenSize +
+    (base.diagonalInches === null ? "" : " · " + base.diagonalInches + " in diagonal") +
+    (base.aspect ? " · " + base.aspect : ""), true));
+  rows.appendChild(row("Gamma", base.gamma === null ? "defined in a DI-EXT block" : base.gamma.toFixed(2)));
+  var power = [];
+  if (base.features.standby) power.push("standby");
+  if (base.features.suspend) power.push("suspend");
+  if (base.features.activeOff) power.push("active-off");
+  rows.appendChild(row("Power management", power.length ? power.join(", ") : "none advertised"));
+  var featureBits = [base.features.displayType];
+  if (base.features.srgb) featureBits.push("sRGB default");
+  if (base.features.preferredTiming) featureBits.push("preferred timing is native");
+  if (base.features.continuousFrequency) featureBits.push("continuous frequency");
+  rows.appendChild(row("Display features", featureBits.join(" · "), true));
+  rows.appendChild(row("White point", base.chromaticity.white + " CIE 1931 xy"));
+  rows.appendChild(row("Color primaries", "R " + base.chromaticity.red + " · G " + base.chromaticity.green +
+    " · B " + base.chromaticity.blue, true));
+  rows.appendChild(row("Established timings", base.established.length ? base.established.join(", ") : "none", true));
+  rows.appendChild(row("Standard timings", base.standard.length ? base.standard.join(", ") : "none", true));
+  rows.appendChild(row("Preferred timing", base.preferred
+    ? base.preferred.label + " · " + base.preferred.clockMhz.toFixed(2) + " MHz" +
+      (base.preferred.interlaced ? " · " + base.preferred.fieldHz.toFixed(2) + " Hz fields" : "")
+    : "no detailed timing in the base block", true));
+  if (base.range){
+    rows.appendChild(row("Range limits", base.range.vertical + " · " + base.range.horizontal +
+      " · " + base.range.maxClockMhz + " MHz max pixel clock"));
+  }
+  for (var d = 0; d < base.descriptors.length; d += 1){
+    var desc = base.descriptors[d];
+    if (desc.tag === "detailed timing" || desc.tag === "monitor name" || desc.tag === "serial string" ||
+        desc.tag === "range limits") continue;
+    rows.appendChild(row("Descriptor " + (d + 1) + " (" + desc.tag + ")", desc.text || "empty", true));
+  }
+  rows.appendChild(row("Base block checksum", base.checksumOk ? "valid" : "does not add up"));
+
+  for (var e = 0; e < result.extensions.length; e += 1){
+    var ext = result.extensions[e];
+    var summary = "revision " + ext.revision;
+    if (ext.nativeDtds !== undefined && ext.nativeDtds) summary += " · " + ext.nativeDtds + " native DTD" + (ext.nativeDtds === 1 ? "" : "s");
+    rows.appendChild(row("Block " + (e + 1) + " (" + ext.tag + ")", summary + (ext.checksumOk ? "" : " · bad checksum")));
+    if (ext.video && ext.video.length){
+      rows.appendChild(row("Video formats", ext.video.map(function(v){
+        return (v.native ? "native " : "") + v.name;
+      }).join(", "), true));
+    }
+    if (ext.audio && ext.audio.length){
+      rows.appendChild(row("Audio", ext.audio.join(" · "), true));
+    }
+    if (ext.speakers && ext.speakers.length){
+      rows.appendChild(row("Speakers", ext.speakers.join(", "), true));
+    }
+    if (ext.colorimetry && ext.colorimetry.length){
+      rows.appendChild(row("Colorimetry", ext.colorimetry.join(", "), true));
+    }
+    if (ext.hdr && ext.hdr.length){
+      rows.appendChild(row("HDR", ext.hdr.join(", "), true));
+    }
+    if (ext.vendor){
+      rows.appendChild(row("Vendor block", ext.vendor));
+    }
+  }
+  els.out.appendChild(rows);
+
+  if (result.warnings.length){
+    var list = document.createElement("ul");
+    list.className = "warn";
+    for (var w = 0; w < result.warnings.length; w += 1){
+      var item = document.createElement("li");
+      item.textContent = result.warnings[w];
+      list.appendChild(item);
+    }
+    els.out.appendChild(list);
+  }
+}
+
+function run(){
+  var result;
+  try {
+    result = C.decode(els.text.value);
+  } catch (error){
+    els.err.textContent = error.message;
+    placeholder("Paste an EDID to decode it.");
+    return;
+  }
+  els.err.textContent = "";
+  render(result);
+}
+
+els.text.addEventListener("keydown", function(event){
+  if (event.key === "Enter" && (event.ctrlKey || event.metaKey)){
+    event.preventDefault();
+    run();
+  }
+});
+els.form.addEventListener("submit", function(event){
+  event.preventDefault();
+  run();
+});
+els.example.addEventListener("click", function(){
+  els.text.value = EXAMPLE;
+  els.err.textContent = "";
+  run();
+  els.text.focus();
+});
+els.clear.addEventListener("click", function(){
+  els.text.value = "";
+  els.err.textContent = "";
+  placeholder("Paste an EDID to decode it.");
+  els.text.focus();
+});
+placeholder("Paste an EDID to decode it.");
+})();
+</script>
+</body>
+</html>
