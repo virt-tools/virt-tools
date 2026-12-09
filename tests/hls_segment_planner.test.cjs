@@ -45,8 +45,8 @@ for (const source of record.sources) {
 assert.match(record.sources[0].url, /rfc8216\.txt$/, 'the first source is RFC 8216');
 assert.match(record.sources[1].url, /hls-authoring-specification/, 'the second source is the Apple authoring spec');
 
-assert.equal(catalog.tools.length, 2836, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2575, 'public tools');
+assert.equal(catalog.tools.length, 2837, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2576, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Video').length, 69, 'Video count');
 
 // The slug, name and aliases must not be shared with another record.
