@@ -851,6 +851,7 @@ node tests/hand_papermaking_pulp_calculator.test.cjs
 node tests/http_structured_field_parser.test.cjs
 node tests/niosh_lifting_equation.test.cjs
 node tests/meringue_ratio.test.cjs
+node tests/bike_saddle_height.test.cjs
 
 python3 -m unittest discover -s tests -p 'test_*.py'
 
