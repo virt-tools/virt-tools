@@ -1,0 +1,379 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<script src="/assets/theme-init.js"></script>
+<title>TLS Record Framing Planner &mdash; Virtual Tools</title>
+<meta name="description" content="Turn a payload size into TLS records: how many records the record layer produces, the header, inner content type, explicit nonce and AEAD tag each one adds, the total wire size, and how the records fall into TCP segments at a given MSS.">
+<link rel="stylesheet" href="/assets/style.css">
+<style>
+.field{display:flex;flex-direction:column;gap:6px;margin:0}
+.field label{font-weight:700}
+.field input,.field select{font:inherit;padding:9px 10px;border-radius:8px;border:1px solid var(--border,#2a2f3a);
+  background:var(--bg-elev,#171a21);color:var(--text,#e6e6e6);min-height:44px;box-sizing:border-box;
+  width:100%;max-width:100%}
+.field input:focus-visible,.field select:focus-visible{outline:2px solid var(--accent,#6ea8fe);outline-offset:2px}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.hint{color:var(--text-dim,#9aa3b2);font-size:12.5px;margin:10px 0 0;line-height:1.45;max-width:760px}
+.actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:14px 0 0}
+.actions button{font:inherit;font-weight:600;padding:10px 22px;border-radius:8px;border:1px solid var(--accent,#6ea8fe);
+  background:var(--accent,#6ea8fe);color:var(--on-accent,#fff);cursor:pointer;min-height:44px}
+.actions button.ghost{background:transparent;color:var(--text,#e6e6e6);border-color:var(--border,#2a2f3a)}
+.actions button:hover{filter:brightness(1.08)}
+.actions button:focus-visible{outline:3px solid var(--accent,#6ea8fe);outline-offset:2px}
+.err{color:var(--bad,#f87171);font-size:13px;margin:10px 0 0;min-height:1.2em}
+.out{background:var(--bg-elev,#171a21);border:1px solid var(--border,#2a2f3a);border-radius:10px;padding:16px;margin:16px 0 0}
+.out .label{text-align:center;font-size:11px;letter-spacing:.09em;text-transform:uppercase;color:var(--text-dim,#9aa3b2)}
+.out .big{font-size:clamp(1.1rem,5.2vw,1.7rem);font-weight:800;font-family:ui-monospace,monospace;text-align:center;
+  padding:2px 0 4px;overflow-wrap:anywhere;line-height:1.35}
+.out .sub{text-align:center;color:var(--text-dim,#9aa3b2);font-size:13px;margin:6px 0 0;line-height:1.45;overflow-wrap:anywhere}
+.out .notes{margin:12px 0 0;padding:0;list-style:none;display:grid;gap:6px}
+.out .notes li{font-size:12.5px;line-height:1.45;color:var(--text-dim,#9aa3b2);padding-left:14px;position:relative;overflow-wrap:anywhere}
+.out .notes li::before{content:"!";position:absolute;left:0;color:var(--warn,#fbbf24);font-weight:700}
+.wrap{overflow-x:auto;margin:18px 0 0}
+table.ref{display:table;width:100%;border-collapse:collapse;font-size:13.5px}
+table.ref caption{caption-side:top;text-align:left;color:var(--text-dim,#9aa3b2);font-size:12.5px;padding:0 0 6px}
+table.ref th,table.ref td{border-bottom:1px solid var(--border,#2a2f3a);padding:7px 8px;text-align:left;vertical-align:top}
+table.ref thead th{color:var(--text-dim,#9aa3b2);font-weight:600;font-size:12px;letter-spacing:.03em}
+table.ref tbody th{font-weight:500;width:46%}
+table.ref td{font-family:ui-monospace,monospace;overflow-wrap:anywhere}
+.note{color:var(--text-dim,#9aa3b2);font-size:12.5px;line-height:1.55;margin:18px 0 0;max-width:840px}
+[hidden]{display:none!important}
+@media (max-width:560px){
+  .grid{grid-template-columns:minmax(0,1fr)}
+  .actions button{flex:1 1 auto}
+  table.ref th,table.ref td{padding:6px 5px;font-size:12.5px}
+  .wrap{overflow-x:visible}
+  table.ref,table.ref tbody,table.ref tr,table.ref th,table.ref td{display:block;width:auto}
+  table.ref caption{display:block;width:100%;white-space:normal;text-align:left}
+  table.ref tr{padding:9px 0;border-bottom:1px solid var(--border,#2a2f3a)}
+  table.ref tbody th{width:auto;color:var(--text-dim,#9aa3b2);font-size:12px;padding:0 5px 2px}
+  table.ref td{border-bottom:0;padding:0 5px}
+}
+</style>
+</head>
+<body>
+<div id="site-header"></div>
+<main>
+<div class="tool-header">
+<h1>TLS Record Framing Planner</h1>
+<p>Turn a payload size into the TLS records that carry it: how many records the record layer produces, the bytes each one adds, the total wire size and how the records fall into TCP segments.</p>
+</div>
+<div class="panel">
+<form id="tls-form" novalidate>
+<div class="grid">
+<div class="field">
+<label for="payload">Payload (bytes)</label>
+<input id="payload" type="text" inputmode="numeric" autocomplete="off" spellcheck="false" value="1048576">
+</div>
+<div class="field">
+<label for="mode">Record protection</label>
+<select id="mode">
+<option value="tls13">TLS 1.3 AEAD</option>
+<option value="tls12-gcm">TLS 1.2 AES-GCM</option>
+<option value="tls12-chacha">TLS 1.2 ChaCha20-Poly1305</option>
+<option value="tls12-ccm8">TLS 1.2 AES-CCM-8</option>
+</select>
+</div>
+<div class="field">
+<label for="maxrecord">Max plaintext per record (bytes)</label>
+<input id="maxrecord" type="text" inputmode="numeric" autocomplete="off" spellcheck="false" value="16384">
+</div>
+<div class="field">
+<label for="mss">TCP MSS (bytes)</label>
+<input id="mss" type="text" inputmode="numeric" autocomplete="off" spellcheck="false" value="1460">
+</div>
+</div>
+<p class="hint">Whole bytes, digits only. The record layer splits a payload into records of at most 2^14 bytes; enter a smaller maximum to model a negotiated record size limit. The MSS is used only to show how the records fall into TCP segments.</p>
+<div class="err" id="err" role="alert" aria-live="polite"></div>
+<div class="actions">
+<button type="submit">Plan records</button>
+<button type="reset" class="ghost" id="reset">Reset</button>
+</div>
+</form>
+<div class="out" id="out" aria-live="polite" aria-atomic="true"></div>
+<div class="wrap">
+<table class="ref" id="facts-table">
+<caption>Record layer and wire sizes</caption>
+<tbody>
+<tr><th scope="row">Payload</th><td id="f-payload"></td></tr>
+<tr><th scope="row">Records</th><td id="f-records"></td></tr>
+<tr><th scope="row">Framing per record</th><td id="f-framing"></td></tr>
+<tr><th scope="row">Framing total</th><td id="f-framingtotal"></td></tr>
+<tr><th scope="row">Wire bytes</th><td id="f-wire"></td></tr>
+<tr><th scope="row">Expansion</th><td id="f-expansion"></td></tr>
+<tr><th scope="row">Last record plaintext</th><td id="f-last"></td></tr>
+<tr><th scope="row">Largest record on the wire</th><td id="f-largest"></td></tr>
+<tr><th scope="row">TCP segments</th><td id="f-segments"></td></tr>
+<tr><th scope="row">Records per segment</th><td id="f-persegment"></td></tr>
+</tbody>
+</table>
+</div>
+<p class="note" id="method">The TLS record layer carries application data in records of at most 2^14, or 16,384, plaintext bytes (RFC 8446 section 5.1). Every record starts with a five-byte header (content type, legacy version, length). TLS 1.3 appends the real content type as one byte inside the encrypted plaintext and a 16-byte AEAD tag (AES-GCM and ChaCha20-Poly1305 both use 16-byte tags), so each record adds 22 bytes. TLS 1.2 AES-GCM (RFC 5288) and AES-CCM (RFC 6655) send an explicit eight-byte nonce per record on top of the 16-byte tag, adding 29 bytes, while ChaCha20-Poly1305 (RFC 7905) derives the nonce and needs no explicit one, adding 21 bytes; AES-CCM-8 halves the tag and also adds 21. The page multiplies the framing by the number of records and adds the payload, so a 1 MiB payload in 16 KiB records is 64 records and 1,408 bytes of framing. The TCP MSS only groups the result: it shows how many whole records fit in one segment, or how many segments a full record spans, and never changes the record count. Records are an independent boundary from segments, so a record can end in the middle of a segment. Header compression, TLS 1.3 padding, CBC suites (whose padding varies per record), handshake and alert records, and TCP/IP headers are not counted. Everything runs in your browser with no storage, uploads or network access.</p>
+</div>
+</main>
+<script src="/assets/app.js"></script>
+<script>
+/* tls-core:start */
+var TLSCore = (function(){
+  "use strict";
+  var HEADER_BYTES = 5;
+  var MAX_PLAINTEXT = 16384;
+  var MAX_PAYLOAD = 1073741824;
+  var MAX_MSS = 65495;
+  var MIN_MSS = 64;
+  var MODES = {
+    "tls13": {tag:16, innerType:1, explicitNonce:0},
+    "tls12-gcm": {tag:16, innerType:0, explicitNonce:8},
+    "tls12-chacha": {tag:16, innerType:0, explicitNonce:0},
+    "tls12-ccm8": {tag:8, innerType:0, explicitNonce:8}
+  };
+  var DEFAULTS = {payload:"1048576", maxrecord:"16384", mss:"1460", mode:"tls13"};
+
+  function fail(message){ throw new Error(message); }
+  function group(value){
+    var text = String(value), out = "", count = 0, at;
+    for (at = text.length - 1; at >= 0; at -= 1){
+      out = text.charAt(at) + out;
+      count += 1;
+      if (count % 3 === 0 && at > 0) out = "," + out;
+    }
+    return out;
+  }
+  function round6(value){ return Number(value.toFixed(6)); }
+  function plural(count, one, many){ return count + " " + (count === 1 ? one : many); }
+
+  function countOf(value, label, low, high, lowMessage, highMessage){
+    var text = String(value == null ? "" : value).trim();
+    if (!text) fail("Enter the " + label + ".");
+    if (!/^\d+$/.test(text)) fail("The " + label + " must be a whole number of bytes.");
+    var number = Number(text);
+    if (!isFinite(number) || number < low) fail(lowMessage);
+    if (number > high) fail(highMessage);
+    return number;
+  }
+
+  function framingBytes(mode){
+    var spec = MODES[mode];
+    if (!spec){
+      fail("The record protection \"" + mode + "\" is not one of the four modelled modes.");
+    }
+    return HEADER_BYTES + spec.explicitNonce + spec.innerType + spec.tag;
+  }
+
+  function plan(input){
+    var data = input && typeof input === "object" && !Array.isArray(input) ? input : {payload: input};
+    var mode = String(data.mode == null ? DEFAULTS.mode : data.mode);
+    if (!MODES[mode]){
+      fail("The record protection \"" + mode + "\" is not one of the four modelled modes.");
+    }
+    var payload = countOf(data.payload, "payload size",
+      1, MAX_PAYLOAD,
+      "The payload must be at least 1 byte.",
+      "The payload must be at most " + group(MAX_PAYLOAD) + " bytes.");
+    var maxRecord = countOf(data.maxrecord, "maximum plaintext per record",
+      1, MAX_PLAINTEXT,
+      "The maximum plaintext per record must be between 1 and 16,384 bytes.",
+      "The maximum plaintext per record must be between 1 and 16,384 bytes.");
+    var mss = countOf(data.mss, "TCP MSS",
+      MIN_MSS, MAX_MSS,
+      "The TCP MSS must be between " + group(MIN_MSS) + " and " + group(MAX_MSS) + " bytes.",
+      "The TCP MSS must be between " + group(MIN_MSS) + " and " + group(MAX_MSS) + " bytes.");
+
+    var records = Math.ceil(payload / maxRecord);
+    var framingPerRecord = framingBytes(mode);
+    var framingTotal = records * framingPerRecord;
+    var wireBytes = payload + framingTotal;
+    var lastRecordBytes = payload - (records - 1) * maxRecord;
+    var fullRecordWire = maxRecord + framingPerRecord;
+    var lastRecordWire = lastRecordBytes + framingPerRecord;
+    var segments = Math.ceil(wireBytes / mss);
+    var recordsPerSegment = Math.floor(mss / fullRecordWire);
+    var segmentsPerRecord = Math.ceil(fullRecordWire / mss);
+    var expansionPercent = round6(framingTotal * 100 / payload);
+
+    var notes = [];
+    if (records > 1 && lastRecordBytes < maxRecord){
+      notes.push("The last record carries " + group(lastRecordBytes) + " bytes, so it is smaller than the " +
+        group(maxRecord) + "-byte maximum.");
+    }
+    if (recordsPerSegment === 0){
+      notes.push("A maximum-size record is " + group(fullRecordWire) + " bytes on the wire, so it does not fit in one " +
+        group(mss) + "-byte segment; each record spans " + plural(segmentsPerRecord, "segment", "segments") +
+        " and segment boundaries fall inside records.");
+    } else {
+      notes.push(plural(recordsPerSegment, "maximum-size record fits", "maximum-size records fit") + " in one " +
+        group(mss) + "-byte TCP segment at this MSS.");
+    }
+    if (payload === maxRecord){
+      notes.push("The payload is exactly one record.");
+    }
+
+    return {
+      mode: mode,
+      payload: payload,
+      maxRecord: maxRecord,
+      mss: mss,
+      records: records,
+      framingPerRecord: framingPerRecord,
+      framingTotal: framingTotal,
+      wireBytes: wireBytes,
+      lastRecordBytes: lastRecordBytes,
+      fullRecordWire: fullRecordWire,
+      lastRecordWire: lastRecordWire,
+      segments: segments,
+      recordsPerSegment: recordsPerSegment,
+      segmentsPerRecord: segmentsPerRecord,
+      expansionPercent: expansionPercent,
+      headline: group(wireBytes) + " bytes on the wire",
+      subline: plural(records, "record", "records") + " \u00b7 " + group(framingTotal) + " bytes of framing (" +
+        expansionPercent + "%)",
+      notes: notes
+    };
+  }
+
+  return {
+    HEADER_BYTES: HEADER_BYTES,
+    MAX_PLAINTEXT: MAX_PLAINTEXT,
+    MAX_PAYLOAD: MAX_PAYLOAD,
+    MIN_MSS: MIN_MSS,
+    MAX_MSS: MAX_MSS,
+    MODES: MODES,
+    DEFAULTS: DEFAULTS,
+    group: group,
+    framingBytes: framingBytes,
+    plan: plan
+  };
+})();
+/* tls-core:end */
+(function(){
+  "use strict";
+  var C = TLSCore;
+  var els = {
+    form: document.getElementById("tls-form"),
+    payload: document.getElementById("payload"),
+    maxrecord: document.getElementById("maxrecord"),
+    mss: document.getElementById("mss"),
+    mode: document.getElementById("mode"),
+    err: document.getElementById("err"),
+    out: document.getElementById("out"),
+    reset: document.getElementById("reset"),
+    facts: {
+      payload: "f-payload",
+      records: "f-records",
+      framing: "f-framing",
+      framingtotal: "f-framingtotal",
+      wire: "f-wire",
+      expansion: "f-expansion",
+      last: "f-last",
+      largest: "f-largest",
+      segments: "f-segments",
+      persegment: "f-persegment"
+    }
+  };
+  var cells = {};
+  Object.keys(els.facts).forEach(function(key){ cells[key] = document.getElementById(els.facts[key]); });
+
+  function line(text, className){
+    var node = document.createElement("div");
+    node.className = className || "sub";
+    node.textContent = text;
+    return node;
+  }
+
+  function placeholder(message){
+    els.out.textContent = "";
+    var node = line(message);
+    node.style.padding = "18px 0 6px";
+    els.out.appendChild(node);
+  }
+
+  function clearFacts(){
+    Object.keys(cells).forEach(function(key){ cells[key].textContent = ""; });
+  }
+
+  function render(result){
+    els.out.textContent = "";
+    els.out.appendChild(line("Planned wire size", "label"));
+    els.out.appendChild(line(result.headline, "big"));
+    els.out.appendChild(line(result.subline));
+    if (result.notes.length){
+      var list = document.createElement("ul");
+      list.className = "notes";
+      result.notes.forEach(function(note){
+        var item = document.createElement("li");
+        item.textContent = note;
+        list.appendChild(item);
+      });
+      els.out.appendChild(list);
+    }
+    cells.payload.textContent = C.group(result.payload) + " bytes, in " +
+      C.group(result.records) + (result.records === 1 ? " record" : " records") + " of at most " +
+      C.group(result.maxRecord) + " bytes";
+    cells.records.textContent = C.group(result.records);
+    var parts = ["5-byte header"];
+    if (C.MODES[result.mode].explicitNonce) parts.push(C.MODES[result.mode].explicitNonce + "-byte explicit nonce");
+    if (C.MODES[result.mode].innerType) parts.push(C.MODES[result.mode].innerType + "-byte inner content type");
+    parts.push(C.MODES[result.mode].tag + "-byte tag");
+    cells.framing.textContent = C.group(result.framingPerRecord) + " bytes each (" + parts.join(", ") + ")";
+    cells.framingtotal.textContent = C.group(result.framingTotal) + " bytes";
+    cells.wire.textContent = C.group(result.wireBytes) + " bytes";
+    cells.expansion.textContent = "+" + result.expansionPercent + "%";
+    cells.last.textContent = C.group(result.lastRecordBytes) + " bytes, so " + C.group(result.lastRecordWire) +
+      " bytes with framing";
+    cells.largest.textContent = C.group(result.fullRecordWire) + " bytes";
+    cells.segments.textContent = C.group(result.segments) + " segments at an MSS of " + C.group(result.mss) + " bytes";
+    cells.persegment.textContent = result.recordsPerSegment
+      ? C.group(result.recordsPerSegment) + " whole records, " + result.segmentsPerRecord + " for the last one"
+      : "none; each full record spans " + result.segmentsPerRecord + " segments";
+  }
+
+  function plan(announce){
+    var values = {
+      payload: els.payload.value,
+      maxrecord: els.maxrecord.value,
+      mss: els.mss.value,
+      mode: els.mode.value
+    };
+    if (!String(values.payload).trim() || !String(values.maxrecord).trim() || !String(values.mss).trim()){
+      if (announce) els.err.textContent = "Enter the payload, the maximum plaintext per record and the TCP MSS.";
+      placeholder("Enter a payload size to plan the records that carry it.");
+      clearFacts();
+      return;
+    }
+    var result;
+    try {
+      result = C.plan(values);
+    } catch (error){
+      if (announce) els.err.textContent = error.message;
+      placeholder("Enter a payload size to plan the records that carry it.");
+      clearFacts();
+      return;
+    }
+    els.err.textContent = "";
+    render(result);
+  }
+
+  els.form.addEventListener("submit", function(event){
+    event.preventDefault();
+    plan(true);
+  });
+  ["payload", "maxrecord", "mss"].forEach(function(id){
+    els[id].addEventListener("input", function(){ plan(false); });
+  });
+  els.mode.addEventListener("change", function(){ plan(false); });
+  els.reset.addEventListener("click", function(){
+    els.payload.value = C.DEFAULTS.payload;
+    els.maxrecord.value = C.DEFAULTS.maxrecord;
+    els.mss.value = C.DEFAULTS.mss;
+    els.mode.value = C.DEFAULTS.mode;
+    els.err.textContent = "";
+    plan(false);
+  });
+
+  plan(false);
+})();
+</script>
+</body>
+</html>
