@@ -849,6 +849,7 @@ node tests/edid_monitor_capability_decoder.test.cjs
 node tests/treadmill_speed_calibration.test.cjs
 node tests/hand_papermaking_pulp_calculator.test.cjs
 node tests/http_structured_field_parser.test.cjs
+node tests/niosh_lifting_equation.test.cjs
 
 python3 -m unittest discover -s tests -p 'test_*.py'
 
