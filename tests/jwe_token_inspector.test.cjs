@@ -229,9 +229,9 @@ assert.equal(record.category, 'Security', 'Security category');
 assert.equal(record.risk, 'low', 'risk stays low: the page decodes, it never decrypts');
 assert.equal(record.maturity, 'draft', 'maturity is draft like the other new decoders');
 assert.ok(record.sources.length >= 2, 'the RFC sources are cited');
-assert.equal(catalog.tools.length, 2842, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2581, 'public tools');
-assert.equal(catalog.tools.filter((tool) => tool.category === 'Security').length, 70, 'Security count');
+assert.equal(catalog.tools.length, 2843, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2582, 'public tools');
+assert.equal(catalog.tools.filter((tool) => tool.category === 'Security').length, 71, 'Security count');
 
 // ---- Page contract: shared assets, labelled controls, no storage or network.
 const markupIds = [...html.matchAll(/\sid="([^"]+)"/g)].map((match) => match[1]);
