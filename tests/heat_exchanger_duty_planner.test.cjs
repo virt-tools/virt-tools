@@ -197,11 +197,11 @@ assert.ok(record.sources.some((source) => source.url.includes('Logarithmic_mean_
   'the LMTD source');
 assert.ok(record.sources.some((source) => source.url.includes('NTU_method')), 'the NTU source');
 
-assert.equal(catalog.tools.length, 2849, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2588, 'public tools');
+assert.equal(catalog.tools.length, 2850, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2589, 'public tools');
 assert.equal(
   catalog.tools.filter((tool) => tool.category === 'Mechanical & Structural Engineering').length,
-  71,
+  72,
   'Mechanical & Structural Engineering count'
 );
 

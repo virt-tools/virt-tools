@@ -242,8 +242,8 @@ for (let index = 0; index < 20; index += 1) {
 }
 
 // ---- Catalog and page contract.
-assert.equal(catalog.tools.length, 2849, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2588, 'public tools');
+assert.equal(catalog.tools.length, 2850, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2589, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Health').length, 57, 'Health count');
 assert.equal(catalog.tools.filter((tool) => tool.slug === slug).length, 1, 'the slug is unique');
 assert.equal(entry.category, 'Health');
