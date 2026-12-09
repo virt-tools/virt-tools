@@ -229,7 +229,7 @@ assert.ok(record.sources.every((source) => /^https:\/\//.test(source.url)));
 assert.ok(record.sources.some((source) => source.url.includes('oasis-open.org')));
 assert.ok(record.sources.some((source) => source.url.includes('github.com')));
 assert.ok(record.sources.some((source) => source.url.includes('schemastore.org')));
-assert.equal(catalog.tools.filter((tool) => tool.category === 'Developer').length, 70, 'Developer count');
+assert.equal(catalog.tools.filter((tool) => tool.category === 'Developer').length, 71, 'Developer count');
 assert.equal(catalog.tools.filter((tool) => tool.slug === slug).length, 1, 'one record');
 assert.equal(catalog.tools.filter((tool) => tool.name === record.name).length, 1, 'one name');
 assert.equal(catalog.tools.filter((tool) => (tool.tags || []).includes('sarif')).length, 1, 'one sarif tool');

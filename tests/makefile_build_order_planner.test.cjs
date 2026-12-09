@@ -33,8 +33,8 @@ const pageDirs = fs.readdirSync(path.join(root, 'frontend', 'tools'), { withFile
   .filter((folder) => folder.isDirectory()).length;
 assert.equal(catalog.tools.filter((tool) => tool.listed !== false).length, pageDirs,
   'every listed tool record has a page');
-assert.equal(catalog.tools.filter((tool) => tool.category === 'Developer').length, 70, 'Developer count');
-assert.equal(catalog.tools.length, 2838, 'catalog total');
+assert.equal(catalog.tools.filter((tool) => tool.category === 'Developer').length, 71, 'Developer count');
+assert.equal(catalog.tools.length, 2839, 'catalog total');
 
 const slugs = new Set(catalog.tools.map((tool) => tool.slug));
 assert.equal(slugs.size, catalog.tools.length, 'slugs unique');
