@@ -837,6 +837,7 @@ node tests/background_blur_calculator.test.cjs
 node tests/race_taper_planner.test.cjs
 node tests/sleep_efficiency_calculator.test.cjs
 node tests/chill_unit_accumulator.test.cjs
+node tests/blower_door_air_leakage_calculator.test.cjs
 
 python3 -m unittest discover -s tests -p 'test_*.py'
 
