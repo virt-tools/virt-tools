@@ -243,8 +243,8 @@ for (const key of [record.slug, record.name].concat(record.aliases)) {
 for (const tag of ['java', 'jvm', 'class-file', 'cafebabe', 'runtime-diagnostics']) {
   assert.deepEqual(tagOwners.get(tag), [slug], 'the tag belongs to this tool alone: ' + tag);
 }
-assert.equal(catalog.tools.length, 2829, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2568, 'public total');
+assert.equal(catalog.tools.length, 2830, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2569, 'public total');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Developer').length, 70, 'Developer count');
 
 // ---- Replay every catalogue case.
