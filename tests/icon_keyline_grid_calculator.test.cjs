@@ -161,7 +161,7 @@ assert.ok(html.includes('viewBox'), 'preview SVG missing');
 assert.ok(html.includes('Download SVG template'), 'download control missing');
 
 const publicCount = catalog.tools.filter((tool) => tool.listed).length;
-assert.equal(publicCount, 2587, 'public total');
+assert.equal(publicCount, 2588, 'public total');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Design').length, 71, 'Design count');
 
 console.log('icon-keyline: ' + fixture.cases.length + ' catalog cases, the Decimal fixture, the 24 dp published layout, scale and keyline identities and page contracts passed');
