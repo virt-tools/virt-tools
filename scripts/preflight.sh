@@ -841,6 +841,7 @@ node tests/blower_door_air_leakage_calculator.test.cjs
 node tests/tls_record_framing_planner.test.cjs
 node tests/amplifier_damping_planner.test.cjs
 node tests/heat_exchanger_duty_planner.test.cjs
+node tests/fiber_ethernet_reach_checker.test.cjs
 
 python3 -m unittest discover -s tests -p 'test_*.py'
 
