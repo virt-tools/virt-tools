@@ -40,9 +40,9 @@ assert.equal(record.testCases.length, 21);
 assert.equal(record.testCases.filter((item) => item.kind === 'golden').length, 5);
 assert.equal(record.testCases.filter((item) => item.kind === 'boundary').length, 5);
 assert.equal(record.testCases.filter((item) => item.kind === 'validation').length, 11);
-assert.equal(catalog.tools.length, 2841, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2580, 'public tools');
-assert.equal(catalog.tools.filter((tool) => tool.category === 'Crafts & Hobbies').length, 71,
+assert.equal(catalog.tools.length, 2842, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2581, 'public tools');
+assert.equal(catalog.tools.filter((tool) => tool.category === 'Crafts & Hobbies').length, 72,
   'Crafts & Hobbies count');
 
 // No other record claims this slug, name, alias or distinctive tag.

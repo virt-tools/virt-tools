@@ -251,9 +251,9 @@ for (const value of [record.name, ...record.aliases]) {
 }
 
 // ---- Catalog totals and the category this tool joins.
-assert.equal(catalog.tools.length, 2841, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2580, 'public tools');
-assert.equal(catalog.tools.filter((tool) => tool.category === 'Crafts & Hobbies').length, 71, 'Crafts & Hobbies count');
+assert.equal(catalog.tools.length, 2842, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2581, 'public tools');
+assert.equal(catalog.tools.filter((tool) => tool.category === 'Crafts & Hobbies').length, 72, 'Crafts & Hobbies count');
 
 // ---- Page contract.
 assert.ok(/<h1>Model Railway Helix Planner<\/h1>/.test(html), 'heading');
