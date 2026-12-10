@@ -150,8 +150,8 @@ assert.match(record.sources[0].url, /^https:\/\/www\.nrc\.gov\/docs\/ML1421\/ML1
 assert.match(record.sources[0].title, /TR-55/);
 assert.ok(!/\bbearer\b/i.test(JSON.stringify(record)), 'no feedback identifiers');
 
-assert.equal(catalog.tools.length, 2859, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2598, 'public tools');
+assert.equal(catalog.tools.length, 2860, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2599, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Environment').length, 71, 'Environment count');
 
 // ---- Every catalog case replays through the same core the page uses.
