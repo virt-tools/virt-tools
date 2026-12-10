@@ -866,6 +866,7 @@ node tests/standard_gas_flow_converter.test.cjs
 node tests/natural_gas_composition_calculator.test.cjs
 node tests/hdr_static_metadata_planner.test.cjs
 node tests/responsive_image_size_planner.test.cjs
+node tests/plane_of_array_irradiance_calculator.test.cjs
 
 python3 -m unittest discover -s tests -p 'test_*.py'
 
