@@ -45,9 +45,9 @@ for (const source of record.sources) {
 assert.match(record.sources[0].url, /Equirectangular_projection/, 'the first source documents the projection');
 assert.match(record.sources[1].url, /360-degree_video/, 'the second source documents the format');
 
-assert.equal(catalog.tools.length, 2858, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2597, 'public tools');
-assert.equal(catalog.tools.filter((tool) => tool.category === 'Video').length, 70, 'Video count');
+assert.equal(catalog.tools.length, 2859, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2598, 'public tools');
+assert.equal(catalog.tools.filter((tool) => tool.category === 'Video').length, 71, 'Video count');
 
 // The slug, name and aliases must not be shared with another record.
 for (const tool of catalog.tools) {

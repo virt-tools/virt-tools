@@ -47,8 +47,8 @@ assert.ok(record.sources.some((source) => source.url === 'https://khkgears.net/n
 assert.ok(record.sources.some((source) => source.url === 'https://khkgears.net/wp-content/uploads/2015/10/gear_guide.pdf'),
   'KHK gear guide source');
 
-assert.equal(catalog.tools.length, 2858, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2597, 'public tools');
+assert.equal(catalog.tools.length, 2859, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2598, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Mechanical & Structural Engineering').length, 72,
   'Mechanical & Structural Engineering count');
 
