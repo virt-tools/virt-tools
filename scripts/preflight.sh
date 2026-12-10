@@ -870,6 +870,8 @@ node tests/plane_of_array_irradiance_calculator.test.cjs
 node tests/wingate_anaerobic_test_calculator.test.cjs
 node tests/sudoers_rule_explainer.test.cjs
 
+node tests/igmp_message_decoder.test.cjs
+
 python3 -m unittest discover -s tests -p 'test_*.py'
 
 echo "preflight: all checks passed"
