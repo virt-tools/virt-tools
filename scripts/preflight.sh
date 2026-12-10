@@ -868,6 +868,7 @@ node tests/hdr_static_metadata_planner.test.cjs
 node tests/responsive_image_size_planner.test.cjs
 node tests/plane_of_array_irradiance_calculator.test.cjs
 node tests/wingate_anaerobic_test_calculator.test.cjs
+node tests/sudoers_rule_explainer.test.cjs
 
 python3 -m unittest discover -s tests -p 'test_*.py'
 

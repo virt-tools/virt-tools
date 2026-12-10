@@ -1,0 +1,779 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<script src="/assets/theme-init.js"></script>
+<title>Sudoers Rule Explainer &mdash; Virtual Tools</title>
+<meta name="description" content="Paste sudoers lines and read them back in plain English: who may run what, on which hosts, as which user, with which tags, aliases and Defaults. Runs in your browser.">
+<link rel="stylesheet" href="/assets/style.css">
+<style>
+.sudo-shell{max-width:960px;margin:0 auto}
+.lead,.hint{color:var(--text-dim,#9aa3b2)}
+.panel,.result{background:var(--bg-elev,#171a21);border:1px solid var(--border,#2a2f3a);border-radius:10px;padding:16px;margin:16px 0}
+h2{font-size:1.02rem;margin:0 0 6px}
+.field{display:flex;flex-direction:column;gap:5px;margin-top:10px;min-width:0}
+.field label{font-size:12px;letter-spacing:.05em;text-transform:uppercase;color:var(--text-dim,#9aa3b2)}
+textarea{box-sizing:border-box;width:100%;min-height:9rem;background:var(--bg,#0d1117);color:var(--text,#e6e6e6);
+  border:1px solid var(--border,#2a2f3a);border-radius:8px;padding:9px 10px;font:inherit;
+  font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:.88rem;line-height:1.55;resize:vertical}
+textarea:focus-visible,button:focus-visible{outline:2px solid var(--accent,#6ea8fe);outline-offset:1px}
+button:focus-visible{outline-width:3px;outline-offset:2px}
+.hint{font-size:12px;margin:0;line-height:1.5}
+.actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}
+button{font:inherit;font-weight:600;padding:10px 18px;border-radius:8px;border:1px solid var(--accent,#6ea8fe);
+  background:var(--accent,#6ea8fe);color:#0b1017;cursor:pointer;min-height:44px}
+button.ghost{background:transparent;color:var(--accent,#6ea8fe)}
+button:hover{filter:brightness(1.08)}
+.status{min-height:1.3rem;margin:10px 0 0;font-size:14px}
+.error{color:var(--bad,#f87171);font-size:13px;line-height:1.5;margin:10px 0 0}
+#error[hidden]{display:none}
+.verdict{font-size:1.12rem;font-weight:700;margin:2px 0 6px;overflow-wrap:anywhere;line-height:1.45}
+.rule{border:1px solid var(--border,#2a2f3a);border-radius:9px;padding:12px;margin:12px 0;background:var(--bg,#0d1117)}
+.rule h3{font-size:.95rem;margin:0 0 4px;overflow-wrap:anywhere}
+.rule .meta{margin:0 0 8px;font-size:12px;color:var(--text-dim,#9aa3b2)}
+.rule h4{font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--text-dim,#9aa3b2);margin:10px 0 4px}
+ul.cmds{list-style:none;margin:0;padding:0}
+ul.cmds li{padding:6px 0;border-top:1px solid var(--border,#2a2f3a)}
+ul.cmds li:first-child{border-top:0}
+ul.cmds code{display:block;font-size:.86rem;overflow-wrap:anywhere;line-height:1.45}
+ul.cmds .cmdmeta{display:block;font-size:12px;color:var(--text-dim,#9aa3b2);margin-top:3px;overflow-wrap:anywhere}
+ul{margin:.5rem 0 0;padding-left:1.15rem}
+li{margin:.25rem 0;line-height:1.5}
+#warnings:empty,#notes:empty,#other:empty{display:none}
+#warnings li{color:var(--warn,#fbbf24)}
+.other h3{font-size:.95rem;margin:12px 0 4px}
+@media(max-width:720px){
+  .actions>*{flex:1 1 10rem}
+  .panel,.result{padding:12px}
+  textarea{min-height:8rem}
+}
+</style></head>
+<body>
+<div id="site-header"></div>
+<main class="tool-container"><div class="sudo-shell">
+<h1>Sudoers Rule Explainer</h1>
+<p class="lead">Paste lines from a sudoers file and the page reads each one back: who the rule covers, on which hosts, which commands they may run and as which user, plus the tags, aliases and Defaults that change the answer. Everything runs in your browser.</p>
+
+<form id="sudo-form" novalidate>
+<section class="panel" aria-labelledby="input-title">
+<h2 id="input-title">Policy lines</h2>
+<div class="field">
+<label for="policy">sudoers lines</label>
+<textarea id="policy" spellcheck="false" autocomplete="off" autocapitalize="off" aria-describedby="policy-hint"></textarea>
+<p class="hint" id="policy-hint">User specifications (<code>user host = (runas) TAG: command</code>), <code>Defaults</code> lines, alias definitions and <code>@include</code> lines are read. Tags and run-as lists set on one command carry to the commands after it, as sudo applies them.</p>
+</div>
+<div class="actions">
+<button type="submit" id="explain">Explain lines</button>
+<button type="button" class="ghost" id="example">Load example</button>
+<button type="button" class="ghost" id="clear">Clear</button>
+</div>
+<p id="status" class="status" role="status" aria-live="polite">&nbsp;</p>
+<p id="error" class="error" role="alert" hidden></p>
+</section>
+</form>
+
+<section class="result" aria-labelledby="result-title">
+<h2 id="result-title">What the lines allow</h2>
+<p id="verdict" class="verdict">&nbsp;</p>
+<p id="summary" class="hint" style="margin:0">&nbsp;</p>
+<ul id="warnings"></ul>
+<div id="rules"></div>
+<div id="other" class="other"></div>
+<ul id="notes"></ul>
+<h3>How a line is read</h3>
+<ul>
+<li>The shape is "who where = (as whom) tags: what". The user list comes first, then the host list, then everything after the equals sign.</li>
+<li>A run-as list in parentheses sets the user and optional group that later commands in that list run as; a later parentheses overrides it again. Without one, commands run as root.</li>
+<li>Tags apply from where they appear to the commands after them, until the opposite tag replaces them: <code>NOPASSWD</code> and <code>PASSWD</code>, <code>EXEC</code> and <code>NOEXEC</code>, <code>SETENV</code> and <code>NOSETENV</code>, and the logging pairs.</li>
+<li>No arguments written after a command means any arguments are allowed; <code>""</code> means no arguments at all; arguments with wildcards match as patterns; arguments starting with <code>^</code> and ending with <code>$</code> are a regular expression.</li>
+<li>A command path ending in <code>/</code> is a directory: every file directly inside it, not its subdirectories. <code>ALL</code> is every command. An uppercase name is a <code>Cmnd_Alias</code>, and <code>sudoedit</code> and <code>list</code> are built in.</li>
+<li>An odd number of <code>!</code> marks negates an item inside its own list. <code>%group</code>, <code>#uid</code>, <code>%#gid</code>, <code>+netgroup</code> and quoted names are read as the manual defines them.</li>
+</ul>
+<h3>What this does not do</h3>
+<ul>
+<li>It explains the text you paste. It does not read included files, check file ownership or mode, or tell you whether the resulting policy is safe.</li>
+<li>It does not resolve user names, group membership, host names or the digest of a file: those depend on the machine sudo runs on.</li>
+<li>It does not simulate a <code>sudo</code> command. Where several lines match the same user, sudo applies the last match; this page explains each line on its own.</li>
+<li>Nothing is uploaded, stored or sent anywhere, and no account is needed.</li>
+</ul>
+</section>
+</div></main>
+<script src="/assets/app.js"></script>
+<script>
+/* sudoers-core:start */
+const SudoersCore=(()=>{'use strict';
+const MAX_TEXT=20000;
+const TAGS=['EXEC','NOEXEC','FOLLOW','NOFOLLOW','LOG_INPUT','NOLOG_INPUT','LOG_OUTPUT','NOLOG_OUTPUT',
+  'MAIL','NOMAIL','INTERCEPT','NOINTERCEPT','PASSWD','NOPASSWD','SETENV','NOSETENV'];
+const TAG_FAMILY={EXEC:'exec',NOEXEC:'exec',FOLLOW:'follow',NOFOLLOW:'follow',LOG_INPUT:'login',
+  NOLOG_INPUT:'login',LOG_OUTPUT:'logout',NOLOG_OUTPUT:'logout',MAIL:'mail',NOMAIL:'mail',
+  INTERCEPT:'intercept',NOINTERCEPT:'intercept',PASSWD:'passwd',NOPASSWD:'passwd',
+  SETENV:'setenv',NOSETENV:'setenv'};
+const OPTION_NAMES=['CWD','CHROOT','ROLE','TYPE','NOTBEFORE','NOTAFTER','TIMEOUT','PRIVS','LIMITPRIVS'];
+const ALIAS_TYPES={User_Alias:'user',Runas_Alias:'runas',Host_Alias:'host',Cmnd_Alias:'command',Cmd_Alias:'command'};
+const ALIAS_LABEL={user:'user alias',runas:'run-as alias',host:'host alias',command:'command alias'};
+const DEFAULTS_SCOPES={'@':'host','!':'command','>':'run-as user',':':'user','':'global'};
+
+function fail(message){throw new Error(message);}
+
+function stripComment(text){
+  let quote=false;
+  for(let i=0;i<text.length;i+=1){
+    const ch=text[i];
+    if(ch==='\\'){i+=1;continue;}
+    if(ch==='"'){quote=!quote;continue;}
+    if(ch==='#'&&!quote){
+      if(/\d/.test(text.charAt(i+1)||''))continue;
+      return text.slice(0,i);
+    }
+  }
+  return text;
+}
+
+function splitList(text){
+  const out=[];let cur='';let depth=0;let quote=false;
+  for(let i=0;i<text.length;i+=1){
+    const ch=text[i];
+    if(ch==='\\'){cur+=ch;if(i+1<text.length){cur+=text[i+1];i+=1;}continue;}
+    if(ch==='"'){quote=!quote;cur+=ch;continue;}
+    if(!quote){
+      if(ch==='(')depth+=1;
+      else if(ch===')')depth=Math.max(0,depth-1);
+      else if(ch===','&&depth===0){out.push(cur);cur='';continue;}
+    }
+    cur+=ch;
+  }
+  out.push(cur);
+  return out.map((item)=>item.trim()).filter((item)=>item.length>0);
+}
+
+function splitSection(text){
+  const out=[];let cur='';let depth=0;let quote=false;let word='';
+  const push=()=>{out.push(cur.trim());cur='';word='';};
+  for(let i=0;i<text.length;i+=1){
+    const ch=text[i];
+    if(ch==='\\'){cur+=ch;if(i+1<text.length){cur+=text[i+1];i+=1;}word='';continue;}
+    if(ch==='"'){quote=!quote;cur+=ch;word='';continue;}
+    if(!quote){
+      if(ch==='(')depth+=1;
+      else if(ch===')')depth=Math.max(0,depth-1);
+      if(ch===':'&&depth===0){
+        const isTag=word.length>=3&&TAGS.indexOf(word.toUpperCase())>-1;
+        const isDigest=/^sha(224|256|384|512)$/i.test(word);
+        const afterPercent=cur.length>0&&cur[cur.length-1]==='%';
+        if(!isTag&&!isDigest&&!afterPercent){push();continue;}
+      }
+      if(/[A-Za-z0-9_]/.test(ch))word+=ch;else word='';
+    }else{word='';}
+    cur+=ch;
+  }
+  push();
+  return out.filter((item)=>item.length>0);
+}
+
+function topLevelIndex(text,target){
+  let depth=0;let quote=false;
+  for(let i=0;i<text.length;i+=1){
+    const ch=text[i];
+    if(ch==='\\'){i+=1;continue;}
+    if(ch==='"'){quote=!quote;continue;}
+    if(quote)continue;
+    if(ch==='(')depth+=1;
+    else if(ch===')')depth=Math.max(0,depth-1);
+    else if(ch===target&&depth===0)return i;
+  }
+  return -1;
+}
+
+function splitHead(text,line){
+  const tokens=[];let cur='';let depth=0;let quote=false;
+  for(let i=0;i<text.length;i+=1){
+    const ch=text[i];
+    if(ch==='\\'){cur+=ch;if(i+1<text.length){cur+=text[i+1];i+=1;}continue;}
+    if(ch==='"'){quote=!quote;cur+=ch;continue;}
+    if(!quote){
+      if(ch==='(')depth+=1;
+      else if(ch===')')depth=Math.max(0,depth-1);
+      else if(/\s/.test(ch)&&depth===0){if(cur.length){tokens.push(cur);cur='';}continue;}
+    }
+    cur+=ch;
+  }
+  if(cur.length)tokens.push(cur);
+  if(tokens.length<2)fail('Line '+line+': the user specification needs a user list, a host list and an "=" before the commands.');
+  let end=1;
+  while(end<tokens.length-1&&/,$/.test(tokens[end-1]))end+=1;
+  return [tokens.slice(0,end).join(' '),tokens.slice(end).join(' ')];
+}
+
+function parseItem(raw,kind,line,aliases){
+  let text=raw.trim();
+  let negated=false;
+  while(text.charAt(0)==='!'){
+    negated=!negated;
+    text=text.slice(1).trim();
+  }
+  if(!text.length)fail('Line '+line+': "'+raw+'" is an empty item in the '+kind+' list.');
+  const item={raw:text,negated:negated,kind:null,text:''};
+  const upper=text.toUpperCase();
+  if(upper==='ALL'){item.kind='all';item.text=kind==='host'?'all hosts':kind==='group'?'all groups':'all '+(kind==='command'?'commands':'users');return item;}
+  if(kind==='user'||kind==='runas'){
+    if(/^%:#\d+$/.test(text)){item.kind='nonunix-gid';item.text='non-Unix group ID '+text.slice(3);return item;}
+    if(/^%:/.test(text)){item.kind='nonunix-group';item.text='non-Unix group '+text.slice(2);return item;}
+    if(/^%#\d+$/.test(text)){item.kind='gid';item.text='group ID '+text.slice(2);return item;}
+    if(/^%/.test(text)){item.kind='group';item.text='group '+text.slice(1);return item;}
+    if(/^#\d+$/.test(text)){item.kind='uid';item.text='user ID '+text.slice(1);return item;}
+    if(/^\+/.test(text)){item.kind='netgroup';item.text='netgroup '+text.slice(1);return item;}
+    if(/^[A-Z][A-Z0-9_]*$/.test(text)&&aliases.user[text]){
+      item.kind='alias';item.text=ALIAS_LABEL.user+' '+text;item.aliasName=text;return item;
+    }
+    if(/^[A-Z][A-Z0-9_]*$/.test(text)){item.kind='alias-missing';item.text='alias '+text+' (not defined in this text)';item.aliasName=text;return item;}
+    item.kind='name';item.text='user '+text.replace(/^"|"$/g,'');
+    return item;
+  }
+  if(kind==='group'){
+    if(/^%#\d+$/.test(text)){item.kind='gid';item.text='group ID '+text.slice(2);return item;}
+    if(/^%/.test(text)){item.kind='group';item.text='group '+text.slice(1);return item;}
+    if(/^#\d+$/.test(text)){item.kind='gid';item.text='group ID '+text.slice(1);return item;}
+    item.kind='group';item.text='group '+text.replace(/^"|"$/g,'');
+    return item;
+  }
+  if(kind==='host'){
+    if(/^\+/.test(text)){item.kind='netgroup';item.text='netgroup '+text.slice(1);return item;}
+    if(/^\d{1,3}(\.\d{1,3}){3}(\/\d{1,2}|(\/\d{1,3}(\.\d{1,3}){3}))?$/.test(text)){
+      item.kind='address';item.text='address '+text;return item;
+    }
+    if(/^[A-Z][A-Z0-9_]*$/.test(text)&&aliases.host[text]){
+      item.kind='alias';item.text='host alias '+text;item.aliasName=text;return item;
+    }
+    if(/^[A-Z][A-Z0-9_]*$/.test(text)){item.kind='alias-missing';item.text='host alias '+text+' (not defined in this text)';item.aliasName=text;return item;}
+    item.kind='name';item.text='host '+text;
+    return item;
+  }
+  return item;
+}
+
+function parseDefaults(line,text){
+  const rest=text.slice('Defaults'.length);
+  let scope='';let body=rest;
+  if(/^[@:!>]/.test(rest)){
+    let depth=0;let quote=false;let end=-1;
+    for(let i=1;i<rest.length;i+=1){
+      const ch=rest[i];
+      if(ch==='"'){quote=!quote;continue;}
+      if(quote)continue;
+      if(ch==='(')depth+=1;
+      else if(ch===')')depth=Math.max(0,depth-1);
+      else if(/\s/.test(ch)&&depth===0){end=i;break;}
+    }
+    if(end<0)end=rest.length;
+    scope=rest.slice(0,end).trim();
+    body=rest.slice(end).trim();
+  }else{
+    body=rest.trim();
+  }
+  if(!body.length)fail('Line '+line+': the Defaults line has no parameters.');
+  const parts=splitList(body);
+  const params=parts.map((part)=>{
+    let text=part;
+    let negated=false;
+    if(text.charAt(0)==='!'){negated=true;text=text.slice(1);}
+    let append=null;
+    let name=text;let value=null;
+    const eq=text.indexOf('=');
+    if(eq>-1){
+      const left=text.slice(0,eq).replace(/[+-]$/,'');
+      const op=text.slice(0,eq).slice(-1)==='+'?'+=':text.slice(0,eq).slice(-1)==='-'?'-=':'=';
+      append=op;
+      name=left.trim();
+      value=text.slice(eq+1).trim().replace(/^"|"$/g,'');
+    }
+    if(!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name))fail('Line '+line+': "'+part+'" is not a Defaults parameter name.');
+    return {text:part,negated:negated,name:name,value:value,op:append};
+  });
+  const marker=scope.charAt(0);
+  const scopeText=/^[@:!>]/.test(scope)?scope.slice(1).trim():'';
+  return {line:line,kind:'defaults',scope:scope,scopeKind:DEFAULTS_SCOPES[marker]||'global',
+    scopeText:scopeText,params:params};
+}
+
+function parseAlias(line,text){
+  const match=/^(User_Alias|Runas_Alias|Host_Alias|Cmnd_Alias|Cmd_Alias)\s+(.*)$/.exec(text);
+  if(!match)fail('Line '+line+': an alias line needs an alias type followed by NAME = members.');
+  const type=ALIAS_TYPES[match[1]];
+  const groups=splitSection(match[2]);
+  const definitions=groups.map((group)=>{
+    const eq=topLevelIndex(group,'=');
+    if(eq<0)fail('Line '+line+': the '+match[1]+' line has no "=" after the alias name.');
+    const name=group.slice(0,eq).trim();
+    const body=group.slice(eq+1).trim();
+    if(!/^[A-Z][A-Z0-9_]*$/.test(name))fail('Line '+line+': the alias name "'+name+'" must start with an uppercase letter and use only A-Z, 0-9 and _.');
+    if(!body.length)fail('Line '+line+': the alias '+name+' has no members.');
+    return {name:name,members:splitList(body)};
+  });
+  return {line:line,kind:'alias',aliasType:type,label:ALIAS_LABEL[type],definitions:definitions};
+}
+
+function parseCommandSpec(raw,line,aliases,state){
+  let text=raw.trim();
+  if(!text.length)fail('Line '+line+': an empty command in the list.');
+  const spec={digests:[],negated:false,runas:state.runas,tags:state.tags.slice(),options:[]};
+  const inlineDigest=/^(sha(?:224|256|384|512):[A-Za-z0-9+/=]+)\s+/;
+  let digestGuard=0;
+  while(digestGuard<8){
+    const inline=inlineDigest.exec(text);
+    if(!inline)break;
+    spec.digests.push(inline[1]);
+    text=text.slice(inline[0].length);
+    digestGuard+=1;
+  }
+  const head=text.trim();
+  if(head.charAt(0)==='('){
+    let depth=0;let close=-1;let quote=false;
+    for(let i=0;i<head.length;i+=1){
+      const ch=head[i];
+      if(ch==='"'){quote=!quote;continue;}
+      if(quote)continue;
+      if(ch==='(')depth+=1;
+      else if(ch===')'){depth-=1;if(depth===0){close=i;break;}}
+    }
+    if(close<0)fail('Line '+line+': an opening parenthesis in the run-as list never closes.');
+    const inner=head.slice(1,close).trim();
+    const colon=topLevelIndex(inner,':');
+    const userPart=colon>-1?inner.slice(0,colon).trim():inner;
+    const groupPart=colon>-1?inner.slice(colon+1).trim():'';
+    spec.runas={
+      users:userPart?splitList(userPart).map((item)=>parseItem(item,'runas',line,aliases)):[],
+      groups:groupPart?splitList(groupPart).map((item)=>parseItem(item,'group',line,aliases)):[],
+      explicit:true
+    };
+    text=head.slice(close+1).trim();
+  }else{
+    spec.runas=state.runas;
+  }
+  const tagSet={};
+  state.tags.forEach((tag)=>{tagSet[TAG_FAMILY[tag]]=tag;});
+  let guard=0;
+  let working=text;
+  while(guard<40){
+    guard+=1;
+    const tagMatch=/^([A-Za-z_]+)\s*:\s*/.exec(working);
+    if(tagMatch&&TAGS.indexOf(tagMatch[1].toUpperCase())>-1){
+      const tag=tagMatch[1].toUpperCase();
+      tagSet[TAG_FAMILY[tag]]=tag;
+      working=working.slice(tagMatch[0].length);
+      continue;
+    }
+    const optionMatch=/^([A-Z_]+)\s*=\s*(?:"[^"]*"|\S+)\s+/.exec(working);
+    if(optionMatch&&OPTION_NAMES.indexOf(optionMatch[1])>-1){
+      spec.options.push(optionMatch[0].trim());
+      working=working.slice(optionMatch[0].length);
+      continue;
+    }
+    break;
+  }
+  const tags=Object.keys(TAG_FAMILY).filter((tag)=>tagSet[TAG_FAMILY[tag]]===tag);
+  spec.tags=tags;
+  state.tags=tags;
+  state.runas=spec.runas;
+  working=working.trim();
+  if(!working.length)fail('Line '+line+': the tag or option list is not followed by a command.');
+  if(working.charAt(0)==='('){
+    fail('Line '+line+': the run-as list must come before the tags, as in (root) NOPASSWD: /bin/ls.');
+  }
+  while(working.charAt(0)==='!'){spec.negated=!spec.negated;working=working.slice(1).trim();}
+  if(!working.length)fail('Line '+line+': a negated command must still name a command.');
+  const tokens=working.match(/"(?:[^"\\]|\\.)*"|\S+/g)||[];
+  if(!tokens.length)fail('Line '+line+': the command list is empty.');
+  const path=tokens[0];
+  const args=tokens.slice(1);
+  const command={path:path,argsText:args.join(' '),argsMode:'any',type:'path',negated:spec.negated,
+    digests:spec.digests,options:spec.options,tags:spec.tags,runas:spec.runas};
+  if(/^ALL$/i.test(path)){command.type='all';command.argsMode='any';command.argsText='';}
+  else if(path.charAt(0)==='^'||(path.charAt(0)==='\\'&&path.charAt(1)==='^')){
+    command.type='regex';
+    command.argsMode=args.length?'exact':'any';
+  }
+  else if(path.slice(-1)==='/'){
+    command.type='directory';
+  }
+  else if(path==='sudoedit'||path==='list'){
+    command.type='builtin';
+  }
+  else if(/^[A-Z][A-Z0-9_]*$/.test(path)){
+    command.type=aliases.command[path]?'alias':'alias-missing';
+    command.aliasName=path;
+  }
+  else if(path.charAt(0)!=='/'){
+    fail('Line '+line+': "'+path+'" is not an absolute path, ALL, sudoedit, list or a command alias name.');
+  }
+  if(args.length===1&&args[0]==='""'){command.argsMode='none';command.argsText='';}
+  else if(args.length&&command.argsMode!=='exact'){
+    const joined=args.join(' ');
+    if(joined.charAt(0)==='^'&&joined.slice(-1)==='$')command.argsMode='regex';
+    else if(/[*?[]/.test(joined))command.argsMode='wildcard';
+    else command.argsMode='exact';
+  }
+  return command;
+}
+
+function parseCommandList(text,line,aliases,state){
+  const pieces=splitList(text);
+  const commands=[];
+  let pendingDigests=[];
+  for(const piece of pieces){
+    const trimmed=piece.trim();
+    if(/^(sha224|sha256|sha384|sha512):[A-Za-z0-9+/=]+$/.test(trimmed)){
+      pendingDigests.push(trimmed);
+      continue;
+    }
+    if(pendingDigests.length){
+      const spec=parseCommandSpec(piece,line,aliases,state);
+      spec.digests=pendingDigests.concat(spec.digests);
+      commands.push(spec);
+      pendingDigests=[];
+      continue;
+    }
+    commands.push(parseCommandSpec(piece,line,aliases,state));
+  }
+  if(pendingDigests.length)fail('Line '+line+': a digest is not followed by a command.');
+  if(!commands.length)fail('Line '+line+': the command list is empty.');
+  return commands;
+}
+
+function parseUserSpec(line,text,aliases){
+  const eq=topLevelIndex(text,'=');
+  if(eq<0)fail('Line '+line+': the user specification has no "=" between the host list and the commands.');
+  const left=text.slice(0,eq).trim();
+  const right=text.slice(eq+1);
+  const head=splitHead(left,line);
+  const userItems=splitList(head[0]).map((item)=>parseItem(item,'user',line,aliases));
+  const hostItems=splitList(head[1]).map((item)=>parseItem(item,'host',line,aliases));
+  const sections=splitSection(right);
+  if(!sections.length)fail('Line '+line+': the command list is empty.');
+  const parsed=[];
+  const state={runas:null,tags:[]};
+  sections.forEach((section,index)=>{
+    if(index===0){
+      parsed.push({hosts:hostItems,commands:parseCommandList(section,line,aliases,state)});
+      return;
+    }
+    const inner=topLevelIndex(section,'=');
+    if(inner<0)fail('Line '+line+': a second host section needs its own host list and "=".');
+    const hosts=splitList(section.slice(0,inner)).map((item)=>parseItem(item,'host',line,aliases));
+    parsed.push({hosts:hosts,commands:parseCommandList(section.slice(inner+1),line,aliases,state)});
+  });
+  return {line:line,kind:'rule',users:userItems,sections:parsed};
+}
+
+function joinText(items){
+  return items.map((item)=>(item.negated?'not ':'')+item.text).join(', ');
+}
+
+function explain(text){
+  if(typeof text!=='string')fail('Paste at least one sudoers line to explain.');
+  if(!text.trim())fail('Paste at least one sudoers line to explain.');
+  if(text.length>MAX_TEXT)fail('The policy is longer than '+MAX_TEXT+' characters; explain a smaller part of the file.');
+  const rawLines=text.replace(/\r\n?/g,'\n').split('\n');
+  const logical=[];
+  let buffer='';
+  let start=0;
+  rawLines.forEach((raw,index)=>{
+    const lineNo=index+1;
+    if(!buffer.length)start=lineNo;
+    const trailing=(raw.match(/\\+$/)||[''])[0];
+    if(trailing.length%2===1){
+      buffer+=raw.slice(0,-1)+' ';
+      return;
+    }
+    buffer+=raw;
+    logical.push({line:start,text:buffer});
+    buffer='';
+  });
+  if(buffer.trim())logical.push({line:start,text:buffer});
+  const aliases={user:{},runas:{},host:{},command:{}};
+  const defaults=[];
+  const aliasLines=[];
+  const rules=[];
+  const warnings=[];
+  const notes=[];
+  const includes=[];
+  const seenLines=[];
+  for(const entry of logical){
+    const line=entry.line;
+    let body=entry.text;
+    const trimmed=body.trim();
+    if(!trimmed)continue;
+    const directive=/^(#include|#includedir|@include|@includedir)\s+(.+)$/.exec(trimmed);
+    if(directive){
+      includes.push({line:line,kind:'include',directive:directive[1],path:directive[2].trim()});
+      continue;
+    }
+    body=stripComment(body);
+    const clean=body.trim();
+    if(!clean)continue;
+    seenLines.push(line);
+    if(/^Defaults(?:[@:!>]|\s|$)/.test(clean)){
+      defaults.push(parseDefaults(line,clean));
+      continue;
+    }
+    if(/^(User_Alias|Runas_Alias|Host_Alias|Cmnd_Alias|Cmd_Alias)\s/.test(clean)){
+      const alias=parseAlias(line,clean);
+      aliasLines.push(alias);
+      alias.definitions.forEach((definition)=>{
+        aliases[alias.aliasType][definition.name]={members:definition.members};
+      });
+      continue;
+    }
+    if(/^[A-Za-z_]+_Alias\s/.test(clean)){
+      fail('Line '+line+': that alias type is not one of User_Alias, Runas_Alias, Host_Alias, Cmnd_Alias or Cmd_Alias.');
+    }
+    if(topLevelIndex(clean,'=')<0){
+      fail('Line '+line+' is neither a user specification (user host = commands), a Defaults line nor an alias definition.');
+    }
+    rules.push(parseUserSpec(line,clean,aliases));
+  }
+  if(!rules.length&&!defaults.length&&!aliasLines.length&&!includes.length){
+    fail('No sudoers line was found: paste a user specification, a Defaults line or an alias definition.');
+  }
+  let commandCount=0;
+  let noPasswd=0;
+  let allCommands=0;
+  let wildcards=0;
+  rules.forEach((rule)=>{
+    rule.sections.forEach((section)=>{
+      section.commands.forEach((command)=>{
+        commandCount+=1;
+        command.asText=command.runas
+          ? (command.runas.users.length?joinText(command.runas.users):'the invoking user')
+            +(command.runas.groups.length?' with '+joinText(command.runas.groups):'')
+          : 'root (runas_default)';
+        if(command.tags.indexOf('NOPASSWD')>-1)noPasswd+=1;
+        if(command.type==='all')allCommands+=1;
+        const barePath=command.path.replace(/\\[*?[]/g,'');
+        const wild=/[*?[]/.test(barePath)||command.argsMode==='wildcard';
+        if(wild)wildcards+=1;
+        command.wildcard=wild;
+        if(wild){
+          warnings.push('Line '+rule.line+': "'+command.path+'" uses a wildcard; the manual notes that a slash is not matched in the file name but is matched in the arguments.');
+        }
+        if(command.type==='directory'){
+          warnings.push('Line '+rule.line+': '+command.path+' grants every file directly in that directory, but not its subdirectories.');
+        }
+        if(command.type==='alias-missing'){
+          warnings.push('Line '+rule.line+': the command alias '+command.aliasName+' is not defined in this text.');
+        }
+        if(command.tags.indexOf('SETENV')>-1){
+          warnings.push('Line '+rule.line+': SETENV lets the caller set environment variables for this command.');
+        }
+      });
+      section.commands.forEach((command)=>{
+        if(command.negated)warnings.push('Line '+rule.line+': a negated command is an exception inside this list, not a revocation of an earlier line.');
+      });
+      section.hosts.forEach((host)=>{if(host.kind==='alias-missing')warnings.push('Line '+rule.line+': the host alias '+host.aliasName+' is not defined in this text.');});
+    });
+    rule.users.forEach((user)=>{if(user.kind==='alias-missing')warnings.push('Line '+rule.line+': the user alias '+user.aliasName+' is not defined in this text.');});
+    if(rule.users.some((user)=>user.negated))warnings.push('Line '+rule.line+': a negated user is an exception inside this list.');
+    const every=rule.sections.reduce((all,section)=>all.concat(section.commands),[]);
+    if(every.some((command)=>command.type==='all'))warnings.push('Line '+rule.line+': ALL is every command on the host.');
+    if(every.some((command)=>command.type==='all'&&command.tags.indexOf('NOPASSWD')>-1))warnings.push('Line '+rule.line+': ALL with NOPASSWD grants every command without a password.');
+  });
+  defaults.forEach((entry)=>{
+    entry.params.forEach((param)=>{
+      if(param.negated&&param.name==='authenticate')warnings.push('Line '+entry.line+': !authenticate turns off password authentication for the matched scope.');
+    });
+    if(entry.params.some((param)=>/LD_PRELOAD|LD_LIBRARY_PATH/.test(String(param.value||'')))){
+      notes.push('Line '+entry.line+': keeping LD_PRELOAD or LD_LIBRARY_PATH passes the invoker\'s libraries to the command, which the manual warns about.');
+    }
+  });
+  aliasLines.forEach((alias)=>{
+    const names=alias.definitions.map((definition)=>definition.name);
+    const used=rules.some((rule)=>{
+      const items=rule.users.concat(rule.sections.reduce((all,section)=>all.concat(section.hosts),[]));
+      const commands=rule.sections.reduce((all,section)=>all.concat(section.commands),[]);
+      const hits=items.some((item)=>item.aliasName&&names.indexOf(item.aliasName)>-1)
+        ||commands.some((command)=>command.aliasName&&names.indexOf(command.aliasName)>-1);
+      return hits;
+    });
+    if(!used)notes.push('Line '+alias.line+': the '+alias.label+' '+names.join(', ')+' is defined but not used by a rule in this text.');
+  });
+  includes.forEach((include)=>{
+    notes.push('Line '+include.line+': '+include.directive+' pulls in another file; this page does not read included files.');
+  });
+  const uniqueWarnings=Array.from(new Set(warnings));
+  const uniqueNotes=Array.from(new Set(notes));
+  const ruleWord=rules.length===1?'user specification':'user specifications';
+  const summary=[
+    rules.length+' '+ruleWord,
+    aliasLines.length+(aliasLines.length===1?' alias line':' alias lines'),
+    defaults.length+(defaults.length===1?' Defaults line':' Defaults lines')
+  ].join(', ')+': '+commandCount+(commandCount===1?' command':' commands')
+    +', '+noPasswd+' without a password, '+allCommands+' granting ALL.';
+  return {
+    rules:rules,
+    aliases:aliasLines,
+    defaults:defaults,
+    includes:includes,
+    warnings:uniqueWarnings,
+    notes:uniqueNotes,
+    summary:summary,
+    stats:{commands:commandCount,noPasswd:noPasswd,allCommands:allCommands,wildcards:wildcards,lines:seenLines.length},
+    parsedLines:seenLines
+  };
+}
+
+function commandLine(command){
+  return command.argsText?command.path+' '+command.argsText:command.path;
+}
+
+function argsSentence(command){
+  if(command.type==='all')return 'any arguments';
+  if(command.argsMode==='none')return 'no arguments';
+  if(command.argsMode==='any')return 'any arguments';
+  if(command.argsMode==='regex')return 'arguments must match the regular expression '+command.argsText;
+  if(command.argsMode==='wildcard')return 'arguments must match the pattern '+command.argsText;
+  return 'arguments must be exactly "'+command.argsText+'"';
+}
+
+function tagSentence(command){
+  const parts=[];
+  parts.push(command.tags.indexOf('NOPASSWD')>-1?'no password':'password required');
+  command.tags.forEach((tag)=>{
+    if(tag==='NOPASSWD'||tag==='PASSWD')return;
+    parts.push(tag.toLowerCase().replace(/_/g,' '));
+  });
+  command.options.forEach((option)=>parts.push(option));
+  command.digests.forEach((digest)=>parts.push('digest '+digest.split(':')[0]));
+  return parts.join(' - ');
+}
+
+const DEFAULTS={policy:'# who where = (as whom) tags: what\nUser_Alias OPS = alice, bob\nCmnd_Alias SERVICE = /usr/bin/systemctl restart nginx, /usr/bin/systemctl status nginx\n\nOPS ALL = (root) NOPASSWD: SERVICE\n%wheel ALL = (ALL:ALL) ALL\nDefaults:alice !authenticate'};
+
+return {explain:explain,commandLine:commandLine,argsSentence:argsSentence,tagSentence:tagSentence,
+  joinText:joinText,splitList:splitList,splitSection:splitSection,DEFAULTS:DEFAULTS,MAX_TEXT:MAX_TEXT,
+  TAGS:TAGS,OPTION_NAMES:OPTION_NAMES,ALIAS_TYPES:ALIAS_TYPES};
+})();
+/* sudoers-core:end */
+(function(){
+  'use strict';
+  const core=SudoersCore;
+  const form=document.getElementById('sudo-form');
+  const input=document.getElementById('policy');
+  const statusEl=document.getElementById('status');
+  const errorEl=document.getElementById('error');
+  const verdictEl=document.getElementById('verdict');
+  const summaryEl=document.getElementById('summary');
+  const warningsEl=document.getElementById('warnings');
+  const notesEl=document.getElementById('notes');
+  const rulesEl=document.getElementById('rules');
+  const otherEl=document.getElementById('other');
+
+  function clear(node){while(node.firstChild)node.removeChild(node.firstChild);}
+  function el(tag,className,text){
+    const node=document.createElement(tag);
+    if(className)node.className=className;
+    if(text!==undefined)node.textContent=text;
+    return node;
+  }
+  function reset(){
+    verdictEl.textContent='';
+    summaryEl.textContent='';
+    clear(warningsEl);clear(notesEl);clear(rulesEl);clear(otherEl);
+  }
+  function showError(message){
+    errorEl.textContent=message;
+    errorEl.hidden=false;
+    statusEl.textContent='Not explained: fix the lines above.';
+    reset();
+  }
+  function fillList(node,items){
+    clear(node);
+    items.forEach(function(item){node.appendChild(el('li',null,item));});
+  }
+  function renderRule(rule){
+    const card=el('section','rule');
+    const who=core.joinText(rule.users);
+    const where=rule.sections.map(function(section){return core.joinText(section.hosts);}).join(' / ');
+    card.appendChild(el('h3',null,'Line '+rule.line+': '+who+' on '+where));
+    rule.sections.forEach(function(section){
+      if(rule.sections.length>1){
+        card.appendChild(el('h4',null,'On '+core.joinText(section.hosts)));
+      }
+      const list=el('ul','cmds');
+      section.commands.forEach(function(command){
+        const item=el('li');
+        const code=el('code',null,core.commandLine(command));
+        item.appendChild(code);
+        item.appendChild(el('span','cmdmeta','as '+command.asText+' - '+core.tagSentence(command)+' - '+core.argsSentence(command)));
+        list.appendChild(item);
+      });
+      card.appendChild(list);
+    });
+    return card;
+  }
+  function renderOther(result){
+    clear(otherEl);
+    if(result.aliases.length){
+      otherEl.appendChild(el('h3',null,'Aliases'));
+      const list=el('ul');
+      result.aliases.forEach(function(alias){
+        alias.definitions.forEach(function(definition){
+          list.appendChild(el('li',null,'Line '+alias.line+': '+alias.label+' '+definition.name+' = '+definition.members.join(', ')));
+        });
+      });
+      otherEl.appendChild(list);
+    }
+    if(result.defaults.length){
+      otherEl.appendChild(el('h3',null,'Defaults'));
+      const list=el('ul');
+      result.defaults.forEach(function(entry){
+        const scope=entry.scopeKind==='global'?'every user on every host':entry.scopeKind+' '+entry.scopeText;
+        list.appendChild(el('li',null,'Line '+entry.line+': applies to '+scope+' - '+entry.params.map(function(param){return param.text;}).join(', ')));
+      });
+      otherEl.appendChild(list);
+    }
+    if(result.includes.length){
+      otherEl.appendChild(el('h3',null,'Includes'));
+      const list=el('ul');
+      result.includes.forEach(function(include){
+        list.appendChild(el('li',null,'Line '+include.line+': '+include.directive+' '+include.path+' (not read here)'));
+      });
+      otherEl.appendChild(list);
+    }
+  }
+  function render(result){
+    verdictEl.textContent=result.summary;
+    summaryEl.textContent='Lines read: '+result.stats.lines+'. Commands: '+result.stats.commands
+      +'. Without a password: '+result.stats.noPasswd+'. Wildcards: '+result.stats.wildcards+'.';
+    fillList(warningsEl,result.warnings);
+    fillList(notesEl,result.notes);
+    clear(rulesEl);
+    result.rules.forEach(function(rule){rulesEl.appendChild(renderRule(rule));});
+    renderOther(result);
+    errorEl.hidden=true;
+    errorEl.textContent='';
+    statusEl.textContent='Explained '+result.rules.length+' user specification(s), '
+      +result.aliases.length+' alias line(s) and '+result.defaults.length+' Defaults line(s).';
+  }
+  function run(){
+    var result;
+    try{result=core.explain(input.value);}catch(error){showError(error.message);return;}
+    render(result);
+  }
+  form.addEventListener('submit',function(event){event.preventDefault();run();});
+  input.addEventListener('keydown',function(event){
+    if(event.key==='Enter'&&(event.ctrlKey||event.metaKey)){event.preventDefault();run();}
+  });
+  document.getElementById('example').addEventListener('click',function(){
+    input.value=core.DEFAULTS.policy;run();input.focus();
+  });
+  document.getElementById('clear').addEventListener('click',function(){
+    input.value='';errorEl.hidden=true;errorEl.textContent='';statusEl.textContent='Field cleared.';
+    reset();input.focus();
+  });
+  input.value=core.DEFAULTS.policy;
+  run();
+})();
+</script>
+</body>
+</html>
