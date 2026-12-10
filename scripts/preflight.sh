@@ -856,6 +856,7 @@ node tests/elo_rating_change.test.cjs
 node tests/process_capability_calculator.test.cjs
 node tests/decimal_time_converter.test.cjs
 node tests/antipode_finder.test.cjs
+node tests/station_offset_setout_calculator.test.cjs
 
 python3 -m unittest discover -s tests -p 'test_*.py'
 
