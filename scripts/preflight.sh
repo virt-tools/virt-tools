@@ -875,6 +875,7 @@ node tests/font_container_inspector.test.cjs
 node tests/hydronic_circulator_sizing.test.cjs
 node tests/phantom_power_budget.test.cjs
 node tests/printer_cost_per_page.test.cjs
+node tests/rtp_packet_decoder.test.cjs
 
 python3 -m unittest discover -s tests -p 'test_*.py'
 

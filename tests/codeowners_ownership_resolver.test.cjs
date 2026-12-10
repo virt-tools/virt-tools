@@ -200,8 +200,8 @@ for (const key of [record.slug, record.name].concat(record.aliases)) {
     'catalog key is unique: ' + key);
 }
 
-assert.equal(catalog.tools.length, 2870, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2609, 'public tools');
+assert.equal(catalog.tools.length, 2871, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2610, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Developer').length, 72,
   'Developer count');
 const pageDirs = fs.readdirSync(path.join(root, 'frontend', 'tools'), { withFileTypes: true })
