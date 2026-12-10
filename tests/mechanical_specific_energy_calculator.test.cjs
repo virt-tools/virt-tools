@@ -202,9 +202,9 @@ assert.equal(goldens, 10, 'golden cases');
 assert.equal(refusals, 13, 'refusal cases');
 
 // ---- Catalog totals pinned site-wide.
-assert.equal(catalog.tools.length, 2857, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2596, 'public tools');
-assert.equal(catalog.tools.filter((tool) => tool.category === 'Oil, Gas & Marine Engineering').length, 70,
+assert.equal(catalog.tools.length, 2858, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2597, 'public tools');
+assert.equal(catalog.tools.filter((tool) => tool.category === 'Oil, Gas & Marine Engineering').length, 71,
   'Oil, Gas & Marine Engineering count');
 
 // ---- Page contract.

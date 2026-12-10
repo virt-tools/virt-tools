@@ -861,6 +861,7 @@ node tests/tar_header_decoder.test.cjs
 node tests/c2c_crochet_planner.test.cjs
 node tests/piano_octave_stretch_calculator.test.cjs
 node tests/standard_gas_flow_converter.test.cjs
+node tests/natural_gas_composition_calculator.test.cjs
 
 python3 -m unittest discover -s tests -p 'test_*.py'
 

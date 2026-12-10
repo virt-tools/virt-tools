@@ -263,9 +263,9 @@ for (const value of [record.name, ...record.aliases]) {
 }
 
 // ---- Catalog totals and the category this tool joins.
-assert.equal(catalog.tools.length, 2857, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2596, 'public tools');
-assert.equal(catalog.tools.filter((tool) => tool.category === 'Oil, Gas & Marine Engineering').length, 70, 'Oil count');
+assert.equal(catalog.tools.length, 2858, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2597, 'public tools');
+assert.equal(catalog.tools.filter((tool) => tool.category === 'Oil, Gas & Marine Engineering').length, 71, 'Oil count');
 
 // ---- Page contract.
 assert.ok(/<h1>Container Loading Calculator<\/h1>/.test(html), 'heading');
