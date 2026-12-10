@@ -859,6 +859,7 @@ node tests/antipode_finder.test.cjs
 node tests/station_offset_setout_calculator.test.cjs
 node tests/tar_header_decoder.test.cjs
 node tests/c2c_crochet_planner.test.cjs
+node tests/piano_octave_stretch_calculator.test.cjs
 
 python3 -m unittest discover -s tests -p 'test_*.py'
 

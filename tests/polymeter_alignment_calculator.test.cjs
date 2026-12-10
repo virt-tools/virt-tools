@@ -53,9 +53,9 @@ for (const source of entry.sources) {
 assert.equal(catalog.tools.filter((tool) => tool.slug === slug).length, 1,
   'the slug may appear exactly once');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Music').length,
-  70, 'Music count');
-assert.equal(catalog.tools.length, 2855, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2594, 'public tools');
+  71, 'Music count');
+assert.equal(catalog.tools.length, 2856, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2595, 'public tools');
 
 // --- every catalog case, replayed against the page core --------------------
 const seen = new Set();
