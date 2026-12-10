@@ -701,6 +701,7 @@ node tests/picture_hanging_planner.test.cjs
 node tests/passport_photo_size_planner.test.cjs
 node tests/beehive_winter_stores_calculator.test.cjs
 node tests/panorama_shot_planner.test.cjs
+node tests/tilt_shift_focus_plane_calculator.test.cjs
 node tests/stereo_listening_triangle_planner.test.cjs
 node tests/sump_pump_cycle_planner.test.cjs
 node tests/curve_number_runoff_calculator.test.cjs

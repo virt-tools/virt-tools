@@ -227,8 +227,8 @@ assert.equal(catalog.tools.filter((tool) => tool.listed !== false).length, pageD
   'every listed tool record has a page');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Developer').length, 71,
   'Developer count');
-assert.equal(catalog.tools.length, 2861, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2600, 'public tools');
+assert.equal(catalog.tools.length, 2862, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2601, 'public tools');
 const names = new Map();
 for (const tool of catalog.tools) {
   if (tool.slug === record.slug) continue;

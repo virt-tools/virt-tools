@@ -148,7 +148,7 @@ for (const id of ['pp-form', 'pp-err', 'pp-out', 'pp-preview', 'reset', 'submit'
 }
 
 const publicCount = catalog.tools.filter((tool) => tool.listed).length;
-assert.equal(publicCount, 2600, 'public total');
-assert.equal(catalog.tools.filter((tool) => tool.category === 'Image').length, 71, 'Image count');
+assert.equal(publicCount, 2601, 'public total');
+assert.equal(catalog.tools.filter((tool) => tool.category === 'Image').length, 72, 'Image count');
 
 console.log('passport-photo: ' + fixture.cases.length + ' catalog cases, the Fraction fixture, the pixel identities and page contracts passed');
