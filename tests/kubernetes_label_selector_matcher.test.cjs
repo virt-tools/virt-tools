@@ -158,8 +158,8 @@ assert.equal(new Set(record.aliases).size, record.aliases.length, 'aliases are i
 for (const alias of ['Kubernetes Label Selector Matcher', 'Label Selector Matcher', 'Kubernetes Selector Evaluator']) {
   assert.ok(record.aliases.includes(alias), 'alias present: ' + alias);
 }
-assert.equal(catalog.tools.length, 2872, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2611, 'public tools');
+assert.equal(catalog.tools.length, 2873, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2612, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Developer').length, 72, 'Developer count');
 
 const owners = new Map();
