@@ -194,8 +194,8 @@ assert.equal((html.match(/<option value="\d/g) || []).length, 7, 'seven paper pr
 assert.ok(html.includes('1 in = 25.4 mm') || html.includes('25.4'), 'the unit bridge is stated');
 
 const publicCount = catalog.tools.filter((tool) => tool.listed).length;
-assert.equal(catalog.tools.length, 2856, 'catalog total');
-assert.equal(publicCount, 2595, 'public total');
+assert.equal(catalog.tools.length, 2857, 'catalog total');
+assert.equal(publicCount, 2596, 'public total');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Design').length, 71, 'Design count');
 
 console.log('print-bleed: ' + fixture.cases.length + ' catalog cases, the Fraction fixture, the box identities, 300 seeded draws and the page contracts passed');
