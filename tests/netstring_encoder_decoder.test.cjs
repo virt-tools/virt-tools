@@ -242,9 +242,9 @@ for (const value of [record.name, ...record.aliases]) {
 }
 
 // ---- Catalog totals and the category this tool joins.
-assert.equal(catalog.tools.length, 2853, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2592, 'public tools');
-assert.equal(catalog.tools.filter((tool) => tool.category === 'Encoding').length, 70, 'Encoding count');
+assert.equal(catalog.tools.length, 2854, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2593, 'public tools');
+assert.equal(catalog.tools.filter((tool) => tool.category === 'Encoding').length, 71, 'Encoding count');
 
 // ---- Page contract.
 assert.ok(/<h1>Netstring Encoder \/ Decoder<\/h1>/.test(html), 'heading');

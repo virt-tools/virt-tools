@@ -177,8 +177,8 @@ assert.equal(failure({notes: 'C/E'}), 'Enter notes as letters A to G with an opt
 assert.equal(failure({notes: 'C C C C C C C C C C C C C'}), 'Enter at most 12 notes.');
 
 // ---- Catalog record: counts, cases and metadata.
-assert.equal(catalog.tools.length, 2853, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2592, 'public tools');
+assert.equal(catalog.tools.length, 2854, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2593, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Music').length, 70, 'Music count');
 assert.equal(record.category, 'Music');
 assert.equal(record.subcategory, 'Analysis & validation');
