@@ -159,8 +159,8 @@ assert.ok(record.method.includes('231') && record.method.includes('24 times the 
 assert.equal(record.sources.length, 0, 'bespoke arithmetic carries no invented citation');
 assert.ok(!/\bbearer\b/i.test(JSON.stringify(record)), 'no feedback identifiers');
 
-assert.equal(catalog.tools.length, 2874, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2613, 'public tools');
+assert.equal(catalog.tools.length, 2875, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2614, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Home Systems').length, 72, 'Home Systems count');
 
 // ---- Every catalog case replays through the same core the page uses.
