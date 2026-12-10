@@ -134,8 +134,8 @@ assert.equal(new Set(record.aliases).size, record.aliases.length, 'aliases are i
 for (const alias of ['Catch Can Test Calculator', 'Distribution Uniformity Calculator']) {
   assert.ok(record.aliases.includes(alias), 'alias present: ' + alias);
 }
-assert.equal(catalog.tools.length, 2866, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2605, 'public tools');
+assert.equal(catalog.tools.length, 2867, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2606, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Home & Garden').length, 72, 'Home & Garden count');
 
 // ---- Slug, name and aliases are unique across every record.
