@@ -689,6 +689,7 @@ node tests/clear_site_data_header_builder.test.cjs
 node tests/cross_origin_isolation_builder.test.cjs
 node tests/content_disposition_filename_encoder.test.cjs
 node tests/earthwork_volume_calculator.test.cjs
+node tests/potting_mix_volume_calculator.test.cjs
 node tests/wet_felting_shrinkage_calculator.test.cjs
 node tests/eeoi_calculator.test.cjs
 node tests/tailstock_offset_calculator.test.cjs
