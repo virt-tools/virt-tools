@@ -7,29 +7,24 @@
 for a page is not the same as auditing it: a `pending` record means no completed
 individual review is claimed.
 
-The ledger was refreshed after all nine generated formula-workbench pages were
-materialized. It contains **3,416** unique page records.
-
 ## Current coverage
 
-| Status | Pages | Meaning |
-|---|---:|---|
-| Pending | 3,293 | No completed individual audit is recorded. |
-| Auditing | 0 | No review is represented as in progress in the saved ledger. |
-| Clean | 0 | No page was recorded as reviewed with no changes required. |
-| Findings | 0 | No page currently records unresolved defects. |
-| Fixed | 22 | A review recorded confirmed repairs; independent recheck is not implied by this status. |
-| Rechecked | 101 | Documented fixes or corrected behavior were rechecked. |
-| **Total** | **3,416** | Every physical page is represented exactly once. |
+Run `python3 scripts/manage_individual_tool_audit.py` from the repository root
+to reconcile the ledger with current tool pages and print totals by status.
+The ledger is the source of current counts. A pending entry has no recorded
+individual review. An automated page check does not change this status.
 
-This is **123 pages with a recorded audit outcome (3.60%)** and **3,293 pages
-still pending (96.40%)**. The completed evidence consists of 100 explicit
-second-wave page reviews documented in
-[the second-wave report](SECOND_WAVE_INDIVIDUAL_AUDIT.md), 22
-fixed records (see [confirmed repairs](TOOL_REVIEW_FIXES.md)), and one
-rechecked record. These figures do
-not support a claim that every tool in the project has been individually
-audited.
+| Status | Meaning |
+|---|---|
+| Pending | No completed individual audit is recorded. |
+| Auditing | Individual review is underway. |
+| Clean | Review found no changes necessary. |
+| Findings | Confirmed issues remain open. |
+| Fixed | Repairs were recorded. Independent recheck is a separate step. |
+| Rechecked | A follow-up check confirmed the corrected behavior. |
+
+Historical evidence includes the [second-wave report](SECOND_WAVE_INDIVIDUAL_AUDIT.md)
+and [confirmed repairs](TOOL_REVIEW_FIXES.md).
 
 ## Stabilization findings — status
 

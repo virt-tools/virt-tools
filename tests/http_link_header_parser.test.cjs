@@ -184,7 +184,7 @@ for (const tag of ['developer', 'http', 'link-header', 'pagination']) {
   assert.ok(record.tags.includes(tag), 'new tag present: ' + tag);
 }
 assert.equal(catalog.tools.length, 2897, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2636, 'public tools');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2635, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Developer').length, 73, 'Developer count');
 
 // ---- Page contract: shared assets, labelled controls, no storage or network.

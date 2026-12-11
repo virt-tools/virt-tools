@@ -59,7 +59,7 @@ assert.ok(record.sources.some((source) => source.url.includes('R-REC-P.1407-8'))
 assert.ok(record.sources.some((source) => source.url.includes('book-cho.pdf')), 'the coherence-bandwidth equations are cited');
 
 assert.equal(catalog.tools.length, 2897, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2636, 'public tools');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2635, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Communications Engineering').length, 73,
   'Communications Engineering count');
 

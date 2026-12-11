@@ -159,7 +159,7 @@ for (const other of catalog.tools) {
 }
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Security').length, 73, 'Security count');
 assert.equal(catalog.tools.length, 2897, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2636, 'public tools');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2635, 'public tools');
 assert.ok(fs.existsSync(path.join(root, 'frontend/assets/tool-meta', slug + '.json')), 'tool metadata exists');
 
 console.log('jwks-key-set-inspector: all checks passed');

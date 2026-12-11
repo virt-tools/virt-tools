@@ -7,7 +7,7 @@ import json
 import sys
 from pathlib import Path
 
-from generate_tool_catalog import curated_slugs, load_catalog, public_tools
+from generate_tool_catalog import curated_slugs, load_catalog, public_tools, review_issues
 
 ALLOWED_RISKS = {"high", "critical"}
 
@@ -26,6 +26,10 @@ def main() -> int:
     unlisted = set(curation.get("unlist", []))
     issues: list[str] = []
     quarantined: dict[str, tuple[str, str]] = {}
+
+    for tool in catalog:
+        if tool["slug"] in registry and tool.get("risk") in ALLOWED_RISKS:
+            issues.extend(review_issues(tool))
 
     if policy.get("version") != 1:
         issues.append("tool-risk-policy.json: unsupported or missing version")

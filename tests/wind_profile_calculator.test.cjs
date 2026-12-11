@@ -20,7 +20,7 @@ const catalog = JSON.parse(fs.readFileSync(path.join(root, 'frontend/assets/tool
 const entry = catalog.tools.find((tool) => tool.slug === 'wind-profile-calculator');
 assert.ok(entry, 'catalog entry missing');
 assert.equal(catalog.tools.length, 2897, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2636, 'public tools');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2635, 'public tools');
 assert.ok(entry.testCases.length >= 20, `expected at least 20 cases, found ${entry.testCases.length}`);
 
 const close = (actual, expected, message) => {

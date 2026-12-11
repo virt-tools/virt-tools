@@ -47,7 +47,7 @@ assert.match(record.sources[0].title, /Souders-Brown/, 'the source names the met
 assert.match(record.sources[0].title, /0\.107/, 'the source documents the k value');
 
 assert.equal(catalog.tools.length, 2897, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2636, 'public tools');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2635, 'public tools');
 assert.equal(
   catalog.tools.filter((tool) => tool.category === 'Oil, Gas & Marine Engineering').length,
   72,

@@ -233,7 +233,7 @@ for (const tag of ['mta-sts', 'starttls', 'smtp-tls-policy']) {
 
 // ---- Catalog totals and the category this tool joins.
 assert.equal(catalog.tools.length, 2897, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2636, 'public tools');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2635, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Security').length, 73, 'Security count');
 
 // ---- Page contract.

@@ -43,8 +43,9 @@ function oracle(input) {
     full = input.length * f * input.breadth * f * D;
     volume = input.length * f * input.breadth * f * liquid * f;
   } else if (input.shape === 'vcyl') {
-    full = Math.PI * D * D / 4 * D;
-    volume = Math.PI * D * D / 4 * liquid * f;
+    const crossSection = Math.PI * (input.diameter * f / 2) ** 2;
+    full = crossSection * D;
+    volume = crossSection * liquid * f;
   } else {
     full = Math.PI * D * D / 4 * input.length * f;
     const r = D / 2;
@@ -198,7 +199,7 @@ for (const alias of ['Bunker Tank Ullage Calculator', 'tank sounding calculator'
   assert.ok(record.aliases.includes(alias), 'alias present: ' + alias);
 }
 assert.equal(catalog.tools.length, 2897, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2636, 'public tools');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2635, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Oil, Gas & Marine Engineering').length, 72,
   'Oil, Gas & Marine Engineering count');
 
@@ -215,6 +216,14 @@ for (const key of [record.slug, record.name].concat(record.aliases)) {
 }
 
 // ---- Replay every catalog case through the same core.
+// At fixed depth, doubling the diameter quadruples both volumes.
+const cylinder = {shape: 'vcyl', units: 'm', mode: 'sounding', depth: '4', level: '2.5', density: '900'};
+for (const diameter of [3, 6]) {
+  const result = C.plan({...cylinder, diameter: String(diameter)});
+  near(result.fullVolumeM3, r6(Math.PI * diameter ** 2), 'vertical cylinder capacity');
+  near(result.volumeM3, r6(0.625 * Math.PI * diameter ** 2), 'vertical cylinder contents');
+}
+
 function replay(input) {
   return C.plan(input);
 }

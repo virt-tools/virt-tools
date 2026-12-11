@@ -151,7 +151,7 @@ assert.match(record.sources[1].url, /^https:\/\/en\.wikipedia\.org\/wiki\/Americ
 assert.equal(record.testCases.length, 25, 'catalog cases');
 
 assert.equal(catalog.tools.length, 2897, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2636, 'public tools');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2635, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Converters').length, 72, 'Converters count');
 assert.equal(catalog.tools.filter((tool) => tool.slug === slug).length, 1, 'the slug appears once');
 

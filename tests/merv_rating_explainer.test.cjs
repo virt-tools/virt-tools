@@ -117,7 +117,7 @@ assert.ok(record.method && record.method.length > 700, 'method explains the rati
 assert.ok(record.description.endsWith('Runs locally in your browser.'));
 assert.equal(record.testCases.length, 18, 'catalog has the full test case set');
 assert.equal(catalog.tools.length, 2897, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2636, 'public tools');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2635, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Home Systems').length, 73, 'Home Systems count');
 for (const testCase of record.testCases) {
   if (testCase.kind === 'validation') {

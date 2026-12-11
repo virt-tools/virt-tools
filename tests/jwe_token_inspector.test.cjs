@@ -54,7 +54,7 @@ const ENC = {
   'A256CBC-HS512': { cek: 64, iv: 16, tag: 32, cbc: true },
 };
 // Section 4: direct (4.5, 4.6), AES Key Wrap grows the CEK by 8 octets
-// (RFC 3394), AES-GCM key wrap appends a 16-octet tag (4.7), RSA carries a
+// (RFC 3394), AES-GCM key wrap stores its tag in the header (4.7), RSA carries a
 // modulus-sized ciphertext (4.2, 4.3) and PBES2 wraps with its KDF (4.8).
 const ALG = {
   'RSA1_5': 'rsa', 'RSA-OAEP': 'rsa', 'RSA-OAEP-256': 'rsa', 'RSA-OAEP-384': 'rsa', 'RSA-OAEP-512': 'rsa',
@@ -68,7 +68,7 @@ const expectedKeyBytes = (alg, enc) => {
   const family = ALG[alg];
   if (family === 'direct') return 0;
   if (family === 'kw') return ENC[enc].cek + 8;
-  if (family === 'gcmkw') return ENC[enc].cek + 16;
+  if (family === 'gcmkw') return ENC[enc].cek;
   return 256; // RSA, any modulus-sized ciphertext
 };
 
@@ -82,6 +82,11 @@ function modelWarnings(header, sizes) {
   const knownEnc = enc !== null && ENC[enc] !== undefined;
   if (!knownAlg) warnings += 1;
   if (!knownEnc) warnings += 1;
+  if (ALG[alg] === 'gcmkw') {
+    for (const [name, size] of [['iv', 12], ['tag', 16]]) {
+      if (typeof header[name] !== 'string' || Buffer.from(header[name], 'base64url').length !== size) warnings += 1;
+    }
+  }
   if (knownAlg && knownEnc) {
     const family = ALG[alg];
     if (family === 'rsa' ? sizes[1] === 0 : sizes[1] !== expectedKeyBytes(alg, enc)) warnings += 1;
@@ -125,6 +130,10 @@ for (const alg of algs) {
     const header = { alg, enc };
     if (alg.indexOf('ECDH-ES') === 0) header.epk = epk;
     if (alg.indexOf('PBES2-') === 0) { header.p2s = salt; header.p2c = 310000; }
+    if (ALG[alg] === 'gcmkw') {
+      header.iv = b64u(filler(12, 9));
+      header.tag = b64u(filler(16, 7));
+    }
     const keyLen = expectedKeyBytes(alg, enc);
     const variants = [
       { keyLen, ivLen: ENC[enc].iv, ctLen: 64, tagLen: ENC[enc].tag },
@@ -153,6 +162,13 @@ for (const alg of algs) {
 assert.equal(swept, 20 * 6 * 3, 'every algorithm and encryption pair was swept');
 
 // ---- Specific messages, written from the rules rather than from the page.
+const wrapping = {alg: 'A128GCMKW', enc: 'A128GCM', iv: b64u(filler(12, 9)), tag: b64u(filler(16, 7))};
+for (const field of ['iv', 'tag']) {
+  for (const malformed of [undefined, '!', b64u([1, 2])]) {
+    const result = run(build({header: {...wrapping, [field]: malformed}, keyLen: 16, ivLen: 12, ctLen: 16, tagLen: 16}));
+    assert.equal(result.warnings, 1, 'missing or malformed wrapping ' + field);
+  }
+}
 const dirToken = build({ header: { alg: 'dir', enc: 'A256GCM' }, keyLen: 1, ivLen: 12, ctLen: 16, tagLen: 16 });
 assert.ok(run(dirToken).checks.some((item) => item.level === 'warn' && /dir.*empty/.test(item.text)), 'dir with a non-empty key is flagged');
 const shortIv = build({ header: { alg: 'dir', enc: 'A256GCM' }, keyLen: 0, ivLen: 8, ctLen: 16, tagLen: 16 });
@@ -230,7 +246,7 @@ assert.equal(record.risk, 'low', 'risk stays low: the page decodes, it never dec
 assert.equal(record.maturity, 'draft', 'maturity is draft like the other new decoders');
 assert.ok(record.sources.length >= 2, 'the RFC sources are cited');
 assert.equal(catalog.tools.length, 2897, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2636, 'public tools');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2635, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Security').length, 73, 'Security count');
 
 // ---- Page contract: shared assets, labelled controls, no storage or network.

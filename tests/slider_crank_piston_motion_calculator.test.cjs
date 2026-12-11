@@ -188,7 +188,7 @@ for (const alias of ['Piston Motion Calculator', 'piston speed calculator', 'Sli
   assert.ok(record.aliases.includes(alias), 'alias present: ' + alias);
 }
 assert.equal(catalog.tools.length, 2897, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2636, 'public tools');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2635, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Mechanical & Structural Engineering').length, 73,
   'Mechanical & Structural Engineering count');
 

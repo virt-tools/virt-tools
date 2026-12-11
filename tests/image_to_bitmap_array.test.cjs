@@ -183,7 +183,7 @@ assert.ok(html.includes('<h1>Image to Bitmap Array Converter</h1>'), 'page headi
 
 const publicCount = catalog.tools.filter((tool) => tool.listed).length;
 assert.equal(catalog.tools.length, 2897, 'catalog total');
-assert.equal(publicCount, 2636, 'public total');
+assert.equal(publicCount, 2635, 'public total');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Image').length, 73, 'Image count');
 
 console.log('image to bitmap array: ' + fixture.cases.length + ' catalog cases, the reference fixture, the packing identities and page contracts passed');

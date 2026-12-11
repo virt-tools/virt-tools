@@ -138,7 +138,7 @@ assert.equal(failure({ days: 'two' }), 'Enter the days to cover as a whole numbe
 
 // ---- Catalog record: counts, cases and metadata.
 assert.equal(catalog.tools.length, 2897, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2636, 'public tools');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2635, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Safety & Emergency').length, 57,
   'Safety & Emergency count');
 assert.equal(record.category, 'Safety & Emergency');

@@ -136,7 +136,7 @@ assert.ok(record.sources.some((source) => source.url.includes('adobe.com')), 'Ad
 assert.ok(!/\bbearer\b/i.test(JSON.stringify(record)), 'no feedback identifiers');
 
 assert.equal(catalog.tools.length, 2897, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2636, 'public tools');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2635, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Image').length, 73, 'Image count');
 
 // ---- Every catalog case replays through the same core the page uses.

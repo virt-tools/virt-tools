@@ -183,7 +183,7 @@ assert.ok(!html.includes('http://') && !html.includes('https://'), 'no absolute 
 assert.ok(!/unsafe-eval/.test(html), 'no eval permission requested');
 
 assert.equal(catalog.tools.length, 2897, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2636, 'public tools');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2635, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Health').length, 60, 'Health count');
 
 console.log('run-walk interval planner: ' + entry.testCases.length + ' catalog cases, ' + checked + ' seeded triples, warnings and page contract pass');

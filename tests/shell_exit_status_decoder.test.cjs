@@ -277,8 +277,8 @@ for (const tag of ['system', 'shell', 'exit-code', 'wait-status', 'signal']) {
   assert.ok(record.tags.includes(tag), 'new tag present: ' + tag);
 }
 assert.equal(catalog.tools.length, 2897, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2636, 'public tools');
-assert.equal(catalog.tools.filter((tool) => tool.category === 'System').length, 67, 'system records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2635, 'public tools');
+assert.equal(record.category, 'System', 'shell exit status belongs to System');
 
 // ---- Page contract: shared assets, labelled controls, no storage or network.
 const markupIds = new Set([...html.matchAll(/\sid="([^"]+)"/g)].map((match) => match[1]));

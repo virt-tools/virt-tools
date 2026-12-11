@@ -50,7 +50,7 @@ assert.ok(/Appendix B/.test(record.sources[0].title), 'the number table is named
 assert.match(record.sources[1].url, /json-canonicalization/, 'the reference test data is cited');
 
 assert.equal(catalog.tools.length, 2897, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2636, 'public tools');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2635, 'public tools');
 assert.equal(
   catalog.tools.filter((tool) => tool.category === 'Encoding').length,
   72,

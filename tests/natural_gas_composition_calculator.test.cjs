@@ -204,7 +204,7 @@ for (const source of entry.sources) assert.match(source.url, /^https:\/\/en\.wik
 assert.ok(entry.sources[0].title.includes('Heat of combustion') && entry.sources[0].title.includes('890.7'),
   'the heating-value source must name the values it supports');
 assert.equal(catalog.tools.length, 2897, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2636, 'public tools');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2635, 'public tools');
 const kinds = Object.fromEntries(['golden', 'boundary', 'validation'].map((kind) =>
   [kind, entry.testCases.filter((testCase) => testCase.kind === kind).length]));
 assert.deepEqual(kinds, { golden: 6, boundary: 5, validation: 8 });

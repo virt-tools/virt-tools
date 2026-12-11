@@ -180,7 +180,7 @@ assert.equal(catalog.tools.filter((tool) => tool.name === record.name).length, 1
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Communications Engineering').length, 73,
   'Communications Engineering count');
 assert.equal(catalog.tools.length, 2897, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2636, 'public tools');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2635, 'public tools');
 
 // ---- Replay every case stored in the record.
 for (const item of record.testCases) {

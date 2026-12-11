@@ -167,7 +167,7 @@ assert.ok(/\bLC Filter Design\b/.test(record.sources[0].title), 'the source name
 assert.ok(!/\bbearer\b/i.test(JSON.stringify(record)), 'no feedback identifiers');
 
 assert.equal(catalog.tools.length, 2897, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2636, 'public tools');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2635, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Audio').length, 73, 'Audio count');
 
 // ---- Every catalog case replays through the same core the page uses.

@@ -47,7 +47,7 @@ assert.match(record.sources[1].url, /Lines_per_inch$/, 'the second source docume
 assert.match(record.sources[2].url, /Halftone$/, 'the third source documents the screen ruling');
 
 assert.equal(catalog.tools.length, 2897, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2636, 'public tools');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2635, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Design').length, 73, 'Design count');
 
 // The slug, name and aliases must not be shared with another record.

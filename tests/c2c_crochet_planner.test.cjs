@@ -28,13 +28,11 @@ function roundHalfUp(value, places) {
 // Independent row counts: walk a W x H grid and count the cells on each
 // anti-diagonal (i + j === k) without using the page's min() closed form.
 function gridRows(across, down) {
-  const counts = [];
-  for (let k = 0; k < across + down - 1; k += 1) {
-    let count = 0;
-    for (let i = 0; i < across; i += 1) {
-      for (let j = 0; j < down; j += 1) if (i + j === k) count += 1;
-    }
-    counts.push(count);
+  // Each cell contributes to exactly one diagonal. Count it once, even on
+  // the maximum 2,000 by 2,000 grid, instead of rescanning for every row.
+  const counts = Array(across + down - 1).fill(0);
+  for (let i = 0; i < across; i += 1) {
+    for (let j = 0; j < down; j += 1) counts[i + j] += 1;
   }
   return counts;
 }

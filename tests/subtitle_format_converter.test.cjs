@@ -137,7 +137,7 @@ function refConvert(input) {
   }
   const out = [];
   if (target === 'vtt') {
-    for (const cue of cues) out.push(refStamp(cue.start, false) + ' --> ' + refStamp(cue.end, false) + '\n' + cue.text);
+    for (const cue of cues) out.push(refStamp(cue.start, false) + ' --> ' + refStamp(cue.end, false) + '\n' + cue.text.replaceAll('-->', '--&gt;'));
     return { output: 'WEBVTT\n\n' + out.join('\n\n') + '\n', cues: cues.length,
       commentsDropped: counts.comments, stylesDropped: counts.styles, regionsDropped: counts.regions,
       settingsDropped: counts.settings, identifiersDropped: counts.identifiers,
@@ -145,7 +145,7 @@ function refConvert(input) {
   }
   for (let index = 0; index < cues.length; index += 1) {
     out.push((index + 1) + '\n' + refStamp(cues[index].start, true) + ' --> '
-      + refStamp(cues[index].end, true) + '\n' + cues[index].text);
+      + refStamp(cues[index].end, true) + '\n' + cues[index].text.replaceAll('--&gt;', '-->'));
   }
   return { output: out.join('\n\n') + '\n', cues: cues.length,
     commentsDropped: counts.comments, stylesDropped: counts.styles, regionsDropped: counts.regions,
@@ -268,7 +268,7 @@ for (let trial = 0; trial < 150; trial += 1) {
   const srt = cues.map((cue, index) => (index + 1) + '\n' + stamp(cue.start, true) + ' --> '
     + stamp(cue.end, true) + '\n' + cue.text).join('\n\n') + '\n';
   const vtt = 'WEBVTT\n\n' + cues.map((cue) => stamp(cue.start, false) + ' --> '
-    + stamp(cue.end, false) + '\n' + cue.text).join('\n\n') + '\n';
+    + stamp(cue.end, false) + '\n' + cue.text.replaceAll('-->', '--&gt;')).join('\n\n') + '\n';
 
   const srtToVtt = run({ text: srt, target: 'vtt' });
   const refVtt = refConvert({ text: srt, target: 'vtt' });
@@ -362,7 +362,7 @@ const aliases = record.aliases.map((value) => value.toLowerCase());
 assert.equal(new Set(aliases).size, aliases.length, 'aliases are internally unique');
 
 assert.equal(catalog.tools.length, 2897, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2636, 'public tools');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2635, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Video').length, 72, 'Video count');
 
 // ---- Page contract: shared assets, labelled controls, no storage or network.

@@ -195,7 +195,7 @@ assert.ok(html.includes('1 in = 25.4 mm') || html.includes('25.4'), 'the unit br
 
 const publicCount = catalog.tools.filter((tool) => tool.listed).length;
 assert.equal(catalog.tools.length, 2897, 'catalog total');
-assert.equal(publicCount, 2636, 'public total');
+assert.equal(publicCount, 2635, 'public total');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Design').length, 73, 'Design count');
 
 console.log('print-bleed: ' + fixture.cases.length + ' catalog cases, the Fraction fixture, the box identities, 300 seeded draws and the page contracts passed');

@@ -236,7 +236,7 @@ assert.equal(new Set(record.aliases).size, record.aliases.length, 'aliases are u
 assert.ok(record.tags.includes('chill-units'));
 assert.ok(record.aliases.includes('Chill Hours Calculator'));
 assert.equal(catalog.tools.length, 2897, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2636, 'public tools');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2635, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Environment').length, 73, 'Environment count');
 assert.equal(catalog.tools.filter((tool) => tool.slug === slug).length, 1, 'no rival record');
 for (const tool of catalog.tools) {

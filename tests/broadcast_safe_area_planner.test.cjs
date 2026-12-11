@@ -42,7 +42,7 @@ assert.ok(record.sources[0].title.includes('3.5%') && record.sources[0].title.in
   'the source title names the margins');
 
 assert.equal(catalog.tools.length, 2897, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2636, 'public tools');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2635, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Video').length, 72, 'Video count');
 
 // The slug, name and aliases must not be shared with another record.

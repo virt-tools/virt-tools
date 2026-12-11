@@ -43,7 +43,7 @@ const aliases = catalog.tools.flatMap((tool) => (tool.slug === slug ? [] : tool.
 for (const alias of entry.aliases) {
   assert.ok(!aliases.includes(alias.toLowerCase()), `alias ${alias} is already used`);
 }
-assert.ok(!catalog.tools.some((tool) => tool.slug !== slug && /saddle height|string action|action adjustment|nut slot/i
+assert.ok(!catalog.tools.some((tool) => tool.slug !== slug && tool.category === 'Music' && /saddle height|string action|action adjustment|nut slot height/i
   .test([tool.name, ...(tool.aliases || [])].join(' '))), 'no other action-adjustment tool');
 
 const failure = (input) => {

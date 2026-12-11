@@ -48,7 +48,7 @@ assert.ok(record.sources.some((source) => source.url === 'https://khkgears.net/w
   'KHK gear guide source');
 
 assert.equal(catalog.tools.length, 2897, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2636, 'public tools');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2635, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Mechanical & Structural Engineering').length, 73,
   'Mechanical & Structural Engineering count');
 

@@ -304,6 +304,9 @@ def normalize_entry(raw: dict[str, Any], *, bootstrap: bool = False) -> dict[str
         "testCases": raw.get("testCases", []),
         "listed": raw.get("listed", True),
     }
+    for key in ("reviewerRole", "reReviewTrigger"):
+        if key in raw:
+            base[key] = raw[key]
     if bootstrap or not base["subcategory"]:
         base["subcategory"] = infer_subcategory(base)
     if bootstrap or base["tags"] is None:
@@ -364,6 +367,21 @@ def curated_slugs(project_root: Path, frontend: Path) -> set[str]:
     return hidden - keep
 
 
+def review_issues(tool: dict[str, Any]) -> list[str]:
+    """Check the evidence required before publishing a high or critical tool."""
+    issues = []
+    for field in ("reviewedAt", "reviewerRole", "reReviewTrigger", "method"):
+        value = tool.get(field)
+        if not isinstance(value, str) or not value.strip():
+            issues.append(f"{tool['slug']}: public {tool['risk']} risk requires {field}")
+    if tool.get("maturity") not in {"reviewed", "verified"}:
+        issues.append(f"{tool['slug']}: review must be completed before publication")
+    for field in ("sources", "testCases"):
+        if not tool.get(field):
+            issues.append(f"{tool['slug']}: missing {field} for review")
+    return issues
+
+
 def validate_catalog(tools: list[dict[str, Any]], frontend: Path) -> list[str]:
     issues: list[str] = []
     seen: set[str] = set()
@@ -373,7 +391,7 @@ def validate_catalog(tools: list[dict[str, Any]], frontend: Path) -> list[str]:
     allowed_keys = {
         "slug", "name", "description", "category", "legacyCategory", "subcategory", "tags", "aliases",
         "icon", "added", "risk", "maturity", "reviewedAt", "guidance", "method", "sources",
-        "testCases", "listed",
+        "testCases", "listed", "reviewerRole", "reReviewTrigger",
     }
     for index, tool in enumerate(tools):
         label = tool.get("slug") or f"entry {index}"
@@ -413,6 +431,11 @@ def validate_catalog(tools: list[dict[str, Any]], frontend: Path) -> list[str]:
             issues.append(f"{label}: guidance must not be blank")
         if isinstance(tool.get("reviewedAt"), str) and not valid_datetime(tool["reviewedAt"]):
             issues.append(f"{label}: reviewedAt must be an RFC 3339 date-time")
+        for key in ("reviewerRole", "reReviewTrigger"):
+            if key in tool and (not isinstance(tool[key], str) or not tool[key].strip()):
+                issues.append(f"{label}: {key} must be a non-empty string")
+        if slug in public_slugs and tool.get("risk") in {"high", "critical"}:
+            issues.extend(review_issues(tool))
         if not isinstance(tool.get("sources"), list):
             issues.append(f"{label}: sources must be an array")
         else:

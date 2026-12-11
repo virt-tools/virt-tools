@@ -163,7 +163,7 @@ assert.equal(fail({ fps: '23.976', in: '01:00:10:24', out: '01:00:12:11', head: 
 
 // ---- Catalog totals, categories and uniqueness.
 assert.equal(catalog.tools.length, 2897, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2636, 'public tools');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2635, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Video').length, 72, 'Video count');
 for (const tool of catalog.tools) {
   if (tool.slug === slug) continue;

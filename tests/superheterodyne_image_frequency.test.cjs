@@ -186,7 +186,7 @@ const catalog = JSON.parse(fs.readFileSync(path.join(root, 'frontend/assets/tool
 const pageDirs = fs.readdirSync(path.join(root, 'frontend', 'tools'), { withFileTypes: true })
   .filter((entry) => entry.isDirectory()).length;
 assert.equal(catalog.tools.length, 2897, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed !== false).length, 2636, 'public tools');
+assert.equal(catalog.tools.filter((tool) => tool.listed !== false).length, 2635, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.listed !== false).length, pageDirs, 'every listed tool record has a page');
 const record = catalog.tools.find((tool) => tool.slug === 'superheterodyne-image-frequency-calculator');
 assert.ok(record, 'catalog record');

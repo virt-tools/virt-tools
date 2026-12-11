@@ -53,7 +53,7 @@ The canonical catalog must record:
 3. Required assumptions, valid ranges, units, and known exclusions.
 4. Stable primary references and their edition or effective date.
 5. Representative, boundary, invalid-input, and published-example test cases.
-6. Review date, reviewer role, and a re-review trigger.
+6. Review date (`reviewedAt`), reviewer role (`reviewerRole`), and a re-review trigger (`reReviewTrigger`).
 
 A disclaimer alone cannot promote a high-risk tool. The implementation and test
 evidence must support its claims.
@@ -74,6 +74,8 @@ production images never contain them. Relisting requires:
    change.
 
 ## Release gate
+
+Public high and critical tools must have reviewed or verified maturity, a method, sources, test cases and all three review fields. Keep the Ladder Setup Calculator outside the web root until a qualified reviewer records that evidence. Its archived page lives under `tests/fixtures/quarantine/` for regression testing.
 
 Every release runs `scripts/validate_risk_policy.py`. It fails when a
 quarantined tool is public, when quarantine and curation disagree, or when the

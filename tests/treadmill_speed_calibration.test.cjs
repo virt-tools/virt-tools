@@ -262,7 +262,7 @@ for (const tag of ['health', 'fitness', 'treadmill', 'calibration']) {
   assert.ok(record.tags.includes(tag), 'tag present: ' + tag);
 }
 assert.equal(catalog.tools.length, 2897, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2636, 'public tools');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2635, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Health').length, 60, 'Health count');
 
 // ---- Page contract: shared assets, labelled controls, no storage or network.

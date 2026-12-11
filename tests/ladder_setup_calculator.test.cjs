@@ -8,7 +8,8 @@ const assert = require('node:assert/strict');
 
 const root = path.resolve(__dirname, '..');
 const slug = 'ladder-setup-calculator';
-const html = fs.readFileSync(path.join(root, 'frontend/tools', slug, 'index.html'), 'utf8');
+assert.ok(!fs.existsSync(path.join(root, 'frontend/tools', slug, 'index.html')), 'quarantined page is outside the web root');
+const html = fs.readFileSync(path.join(root, 'tests/fixtures/quarantine', slug + '.html'), 'utf8');
 const startMarker = '/* laddercore:start */';
 const endMarker = '/* laddercore:end */';
 const start = html.indexOf(startMarker);
@@ -61,7 +62,7 @@ assert.equal(entry.subcategory, 'Estimation & calculation');
 assert.equal(entry.risk, 'high');
 assert.equal(entry.maturity, 'draft');
 assert.equal(entry.reviewedAt, null);
-assert.equal(entry.listed, true);
+assert.equal(entry.listed, false);
 assert.equal(entry.legacyCategory, null);
 assert.equal(entry.icon, '\u{1FA9C}');
 assert.equal(new Set(entry.tags).size, entry.tags.length, 'duplicate tags');
@@ -179,7 +180,7 @@ assert.ok(/@media \(max-width:360px\)/.test(html), 'small-screen rule missing');
 assert.ok(!/style="[^"]*width:\s*\d{3,}px/.test(html), 'fixed wide inline styles');
 
 const publicCount = catalog.tools.filter((tool) => tool.listed).length;
-assert.equal(publicCount, 2636, 'the catalog keeps growing: ' + publicCount);
+assert.equal(publicCount, 2635, 'the catalog keeps growing: ' + publicCount);
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Safety & Emergency').length, 57,
   'Safety & Emergency count');
 

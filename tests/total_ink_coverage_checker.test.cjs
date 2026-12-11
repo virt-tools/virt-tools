@@ -47,7 +47,7 @@ assert.match(record.sources[1].url, /Rich_black$/, 'the second source states the
 assert.match(record.sources[2].url, /Total-Area-Coverage-TAC/, 'the third source defines TAC per profile');
 
 assert.equal(catalog.tools.length, 2897, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2636, 'public tools');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2635, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Design').length, 73, 'Design count');
 
 // The slug, name and aliases must not be shared with another record.

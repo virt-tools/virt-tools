@@ -37,6 +37,19 @@ class PublicRiskPresentationTest(unittest.TestCase):
         self.unknown_finance = tool("loan-fixture", "unknown")
         self.unknown_finance["category"] = "Finance"
 
+    def test_consequential_tools_require_review_evidence(self) -> None:
+        for risk in ("high", "critical"):
+            entry = tool("test-tool", risk)
+            issues = " ".join(catalog.review_issues(entry))
+            for field in ("reviewedAt", "reviewerRole", "reReviewTrigger", "sources", "testCases"):
+                self.assertIn(field, issues)
+            entry.update(maturity="reviewed", reviewedAt="2026-10-01T00:00:00Z",
+                         reviewerRole="Fixture reviewer", reReviewTrigger="Method changes",
+                         sources=[{"title": "Fixture"}], testCases=[{"name": "Example"}])
+            self.assertEqual(catalog.review_issues(entry), [])
+            entry["reviewerRole"] = " "
+            self.assertIn("reviewerRole", catalog.review_issues(entry)[0])
+
     def test_browser_registry_omits_internal_risk(self) -> None:
         registry = catalog.render_browser_registry([self.low, self.moderate])
         payload = registry.split("window.VIRTUAL_TOOLS = ", 1)[1].rsplit(";", 1)[0]
