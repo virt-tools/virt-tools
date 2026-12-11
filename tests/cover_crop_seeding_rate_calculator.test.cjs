@@ -191,8 +191,8 @@ for (const id of ['cc-form', 'cc-err', 'cc-out', 'reset', 'submit']) {
 assert.ok(html.includes('0.892 lb/ac'), 'the unit bridge is stated');
 
 const publicCount = catalog.tools.filter((tool) => tool.listed).length;
-assert.equal(catalog.tools.length, 2882, 'catalog total');
-assert.equal(publicCount, 2621, 'public total');
+assert.equal(catalog.tools.length, 2883, 'catalog total');
+assert.equal(publicCount, 2622, 'public total');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Home & Garden').length, 72, 'Home & Garden count');
 
 console.log('cover-crop-seeding: ' + fixture.cases.length + ' catalog cases, the Fraction fixture, the unit identities, 300 seeded draws and the page contracts passed');

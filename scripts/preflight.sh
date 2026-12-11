@@ -887,6 +887,7 @@ node tests/spiral_curve_calculator.test.cjs
 node tests/php_serialize_converter.test.cjs
 node tests/fretboard_radius_calculator.test.cjs
 node tests/volleyball_court_marking_calculator.test.cjs
+node tests/milling_chip_thinning_calculator.test.cjs
 
 python3 -m unittest discover -s tests -p 'test_*.py'
 

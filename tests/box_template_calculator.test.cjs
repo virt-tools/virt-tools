@@ -139,8 +139,8 @@ assert.equal(failure({ skirt: '401' }), 'Lid skirt depth must be at or below 400
 assert.ok(run({ lid: 'tray', skirt: '' }).baseArea > 0);
 
 // ---- Catalog record: counts, cases and metadata.
-assert.equal(catalog.tools.length, 2882, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2621, 'public tools');
+assert.equal(catalog.tools.length, 2883, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2622, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Crafts & Hobbies').length, 73,
   'Crafts & Hobbies count');
 assert.equal(record.category, 'Crafts & Hobbies');

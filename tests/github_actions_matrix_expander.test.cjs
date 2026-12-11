@@ -19,8 +19,8 @@ vm.runInContext(core + '\nmodule.exports = GhaMatrixCore;', sandbox);
 const C = sandbox.module.exports;
 
 const catalog = JSON.parse(fs.readFileSync(path.join(root, 'frontend/assets/tool-catalog.json'), 'utf8'));
-assert.equal(catalog.tools.length, 2882, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2621, 'public tools');
+assert.equal(catalog.tools.length, 2883, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2622, 'public tools');
 const matches = catalog.tools.filter((tool) => tool.slug === slug);
 assert.equal(matches.length, 1, 'catalog slug must exist exactly once');
 const entry = matches[0];

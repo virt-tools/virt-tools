@@ -204,8 +204,8 @@ assert.match(html, /\.field\[hidden\] \{ display: none; \}/);
 const catalog = JSON.parse(fs.readFileSync(path.join(root, 'frontend/assets/tool-catalog.json'), 'utf8'));
 const pageDirs = fs.readdirSync(path.join(root, 'frontend', 'tools'), { withFileTypes: true })
   .filter((entry) => entry.isDirectory()).length;
-assert.equal(catalog.tools.length, 2882, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed !== false).length, 2621, 'public tools');
+assert.equal(catalog.tools.length, 2883, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed !== false).length, 2622, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.listed !== false).length, pageDirs, 'every listed tool record has a page');
 const record = catalog.tools.find((tool) => tool.slug === 'scallop-height-stepover-calculator');
 assert.ok(record, 'catalog record');
@@ -228,7 +228,7 @@ for (const source of record.sources) {
   assert.ok(source.title.length > 30, 'source titles name the document and the part used');
   assert.match(source.url, /^https:\/\//);
 }
-assert.equal(catalog.tools.filter((tool) => tool.category === 'Mechanical & Structural Engineering').length, 72, 'Mechanical count');
+assert.equal(catalog.tools.filter((tool) => tool.category === 'Mechanical & Structural Engineering').length, 73, 'Mechanical count');
 assert.ok(fs.existsSync(path.join(root, 'frontend/tools', record.slug, 'index.html')));
 assert.ok(fs.existsSync(path.join(root, 'frontend/assets/tool-meta', record.slug + '.json')));
 
