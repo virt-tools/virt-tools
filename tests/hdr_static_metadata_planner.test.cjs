@@ -127,8 +127,8 @@ assert.ok(entry.sources[0].title.includes('0.00002') && entry.sources[0].title.i
   'the encoder source must name the units and the field widths');
 assert.equal(entry.sources[1].url, 'https://www.itu.int/rec/R-REC-BT.2020');
 assert.equal(entry.sources[2].url, 'https://www.itu.int/rec/R-REC-BT.2100');
-assert.equal(catalog.tools.length, 2878, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2617, 'public tools');
+assert.equal(catalog.tools.length, 2879, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2618, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Video').length, 71, 'Video count');
 const kinds = Object.fromEntries(['golden', 'boundary', 'validation'].map((kind) =>
   [kind, entry.testCases.filter((testCase) => testCase.kind === kind).length]));
