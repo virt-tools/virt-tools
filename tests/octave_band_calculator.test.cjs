@@ -42,8 +42,8 @@ assert.equal(record.sources.length, 1, 'one standard source');
 assert.match(record.sources[0].url, /^https:\/\/webstore\.iec\.ch\/en\/publication\/5063$/, 'source URL');
 assert.ok(record.sources[0].title.length > 60, 'the source title names the clauses used');
 
-assert.equal(catalog.tools.length, 2879, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2618, 'public tools');
+assert.equal(catalog.tools.length, 2880, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2619, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Audio').length, 72, 'Audio count');
 assert.equal(catalog.tools.filter((tool) => tool.slug === slug).length, 1, 'the slug appears once');
 

@@ -45,8 +45,8 @@ assert.ok(record.sources.some((source) => source.url.includes('rfc1001.txt')), '
 assert.ok(record.sources.some((source) => source.url.includes('rfc1002.txt')), 'RFC 1002 is cited');
 assert.ok(record.sources.some((source) => source.url.includes('ms-nbte')), 'the Microsoft suffix table is cited');
 
-assert.equal(catalog.tools.length, 2879, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2618, 'public tools');
+assert.equal(catalog.tools.length, 2880, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2619, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'IT & Networking').length, 73, 'IT & Networking count');
 
 // The slug, name and aliases must not be shared with another record.

@@ -46,8 +46,8 @@ assert.ok(record.sources.some((source) => source.url.includes('1013jonesruleof86
 assert.ok(record.sources.some((source) => source.url.startsWith('https://ncat.org/')),
   'the 66 percent / 11 lb per gallon source is cited');
 
-assert.equal(catalog.tools.length, 2879, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2618, 'public tools');
+assert.equal(catalog.tools.length, 2880, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2619, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Food').length, 72, 'Food count');
 
 // The slug, name and aliases must not be shared with another record.
