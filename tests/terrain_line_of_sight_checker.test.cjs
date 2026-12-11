@@ -47,8 +47,8 @@ for (const source of record.sources) {
 assert.match(record.sources[0].title, /Line-of-sight propagation/, 'the first source documents line of sight');
 assert.match(record.sources[1].title, /Atmospheric refraction/, 'the second source documents refraction');
 
-assert.equal(catalog.tools.length, 2880, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2619, 'public tools');
+assert.equal(catalog.tools.length, 2881, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2620, 'public tools');
 assert.equal(
   catalog.tools.filter((tool) => tool.category === 'Geography').length,
   72,
