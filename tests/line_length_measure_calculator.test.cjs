@@ -149,8 +149,8 @@ for (const id of ['measure-form', 'measure-err', 'measure-out', 'reset', 'submit
 }
 
 const publicCount = catalog.tools.filter((tool) => tool.listed).length;
-assert.equal(catalog.tools.length, 2889, 'catalog total');
-assert.equal(publicCount, 2628, 'public total');
+assert.equal(catalog.tools.length, 2890, 'catalog total');
+assert.equal(publicCount, 2629, 'public total');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Design').length, 73, 'Design count');
 
 console.log('line-length: ' + fixture.cases.length + ' catalog cases, the reference fixture, the wrap identities and page contracts passed');

@@ -1,0 +1,489 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <script src="/assets/theme-init.js"></script>
+  <title>SPDX License Expression Parser - Virtual Tools</title>
+  <link rel="stylesheet" href="/assets/style.css">
+  <style>
+    .spx-field textarea { min-height: 104px; font-family: var(--mono); font-size: 15px; line-height: 1.55; }
+    .spx-field textarea:focus-visible { outline: 3px solid #2563eb; outline-offset: 2px; }
+    .spx-headline { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 18px; }
+    .spx-badge { display: inline-block; padding: 4px 12px; border-radius: 999px; font-size: 13px; font-weight: 700; }
+    .spx-badge[data-state="ok"] { background: rgba(21, 128, 61, .12); color: var(--ok); }
+    .spx-badge[data-state="warn"] { background: rgba(161, 98, 7, .14); color: var(--warn); }
+    .spx-badge[data-state="bad"] { background: rgba(180, 35, 24, .12); color: var(--bad); }
+    .spx-summary { color: var(--text-dim); font-size: 14px; }
+    .spx-error { color: var(--bad); font-weight: 600; margin: 14px 0 0; }
+    .spx-error[hidden] { display: none; }
+    .spx-block { margin-top: 20px; }
+    .spx-block h2 { margin: 0 0 8px; font-size: 13px; letter-spacing: .06em; text-transform: uppercase; color: var(--text-dim); }
+    .spx-block .output { margin-top: 0; overflow-wrap: anywhere; }
+    .spx-tree, .spx-tree ul { list-style: none; margin: 0; padding: 0; }
+    .spx-tree ul { margin-left: 16px; padding-left: 12px; border-left: 1px solid var(--border); }
+    .spx-tree li { padding: 3px 0; }
+    .spx-op { font-weight: 700; font-size: 12px; letter-spacing: .05em; color: var(--accent); }
+    .spx-leaf { font-family: var(--mono); font-size: 13.5px; overflow-wrap: anywhere; }
+    .spx-values div { display: flex; flex-wrap: wrap; gap: 3px 12px; padding: 5px 0; border-top: 1px solid var(--border); }
+    .spx-values dt { min-width: 140px; color: var(--text-dim); }
+    .spx-values dd { margin: 0; font-family: var(--mono); font-size: 13.5px; overflow-wrap: anywhere; }
+    .spx-warnings { margin: 0; padding-left: 20px; color: var(--warn); }
+    .spx-warnings li { margin: 4px 0; overflow-wrap: anywhere; }
+    @media (max-width: 460px) {
+      .spx-values dt { min-width: 100%; }
+    }
+  </style>
+</head>
+<body>
+  <div id="site-header"></div>
+  <main>
+    <div class="tool-header">
+      <h1>SPDX License Expression Parser</h1>
+      <p>Check an SPDX license expression, see how AND, OR and WITH group it, and get the canonical spelling of every identifier - computed locally in your browser.</p>
+    </div>
+
+    <div class="panel">
+      <div class="field spx-field">
+        <label for="expression">SPDX license expression</label>
+        <textarea id="expression" rows="3" spellcheck="false" autocapitalize="off" autocomplete="off" aria-describedby="expression-hint">(MIT OR Apache-2.0) AND GPL-2.0-only WITH Classpath-exception-2.0</textarea>
+        <p class="note" id="expression-hint">Separate operands with AND or OR, attach an exception with WITH, and group with parentheses. Operators are case-sensitive.</p>
+      </div>
+
+      <p class="spx-error" id="error" role="alert" hidden></p>
+
+      <div class="spx-headline" aria-live="polite">
+        <span class="spx-badge" id="verdict" data-state="ok">Valid</span>
+        <span class="spx-summary" id="summary"></span>
+      </div>
+
+      <div id="results">
+        <div class="spx-block">
+          <h2>Canonical form</h2>
+          <code class="output" id="normalized">-</code>
+        </div>
+
+        <div class="spx-block">
+          <h2>Operator grouping</h2>
+          <ul class="spx-tree" id="tree" aria-label="Parsed expression tree"></ul>
+        </div>
+
+        <div class="spx-block">
+          <h2>Identifiers</h2>
+          <dl class="spx-values" id="identifiers"></dl>
+        </div>
+
+        <div class="spx-block" id="warnings-block" hidden>
+          <h2>Warnings</h2>
+          <ul class="spx-warnings" id="warnings"></ul>
+        </div>
+      </div>
+
+      <p class="note">Precedence is +, then WITH, then AND, then OR, so <code>MIT OR Apache-2.0 AND GPL-2.0-only</code> means <code>MIT OR (Apache-2.0 AND GPL-2.0-only)</code>. Identifiers are matched case-insensitively and rewritten to their canonical spelling. Each ID is checked against the SPDX License List 3.29.0 snapshot embedded in this page; unknown IDs are reported but not corrected, and references such as LicenseRef- are accepted without a list check. This page parses license metadata - it is not legal advice or a compatibility analysis.</p>
+    </div>
+  </main>
+
+  <script src="/assets/app.js"></script>
+  <script>
+  /* spdx-expression-core:start */
+  var SpdxExpression = (function () {
+    var LIST_VERSION = "3.29.0";
+    var LICENSE_IDS = "0BSD 3D-Slicer-1.0 AAL ADSL AFL-1.1 AFL-1.2 AFL-2.0 AFL-2.1 AFL-3.0 AGPL-1.0 AGPL-1.0-only AGPL-1.0-or-later AGPL-3.0 AGPL-3.0-only AGPL-3.0-or-later ALGLIB-Documentation AMD-newlib AMDPLPA AML AML-glslang AMPAS ANTLR-PD ANTLR-PD-fallback APAFML APL-1.0 APSL-1.0 APSL-1.1 APSL-1.2 APSL-2.0 ASWF-Digital-Assets-1.0 ASWF-Digital-Assets-1.1 Abstyles AdaCore-doc Adobe-2006 Adobe-Display-PostScript Adobe-Glyph Adobe-Utopia Advanced-Cryptics-Dictionary Afmparse Aladdin Apache-1.0 Apache-1.1 Apache-2.0 App-s2p Arphic-1999 Artistic-1.0 Artistic-1.0-Perl Artistic-1.0-cl8 Artistic-2.0 Artistic-dist Aspell-RU BOLA-1.1 BSD-1-Clause BSD-2-Clause BSD-2-Clause-Darwin BSD-2-Clause-FreeBSD BSD-2-Clause-NetBSD BSD-2-Clause-Patent BSD-2-Clause-Views BSD-2-Clause-first-lines BSD-2-Clause-pkgconf-disclaimer BSD-2-Clause-pos-unchanged BSD-3-Clause BSD-3-Clause-Attribution BSD-3-Clause-Clear BSD-3-Clause-HP BSD-3-Clause-LBNL BSD-3-Clause-Modification BSD-3-Clause-No-Military-License BSD-3-Clause-No-Nuclear-License BSD-3-Clause-No-Nuclear-License-2014 BSD-3-Clause-No-Nuclear-Warranty BSD-3-Clause-Open-MPI BSD-3-Clause-OpenWebUI BSD-3-Clause-Sun BSD-3-Clause-Tso BSD-3-Clause-acpica BSD-3-Clause-flex BSD-4-Clause BSD-4-Clause-Shortened BSD-4-Clause-UC BSD-4.3RENO BSD-4.3TAHOE BSD-Advertising-Acknowledgement BSD-Attribution-HPND-disclaimer BSD-Inferno-Nettverk BSD-Mark-Modifications BSD-Protection BSD-Source-Code BSD-Source-Code-no-disclaimer BSD-Source-alt-GPL BSD-Source-beginning-file BSD-Systemics BSD-Systemics-W3Works BSD-ask-to-endorse BSL-1.0 BUSL-1.1 Baekmuk Bahyph Barr Beerware BitTorrent-1.0 BitTorrent-1.1 Bitstream-Charter Bitstream-Vera BlueOak-1.0.0 Boehm-GC Boehm-GC-without-fee Borceux Brian-Gladman-2-Clause Brian-Gladman-3-Clause Brian-Gladman-3-Clause-no-conversion Buddy Bugroff C-UDA-1.0 CAL-1.0 CAL-1.0-Combined-Work-Exception CAPEC-tou CATOSL-1.1 CC-BY-1.0 CC-BY-2.0 CC-BY-2.5 CC-BY-2.5-AU CC-BY-3.0 CC-BY-3.0-AT CC-BY-3.0-AU CC-BY-3.0-DE CC-BY-3.0-IGO CC-BY-3.0-NL CC-BY-3.0-US CC-BY-4.0 CC-BY-NC-1.0 CC-BY-NC-2.0 CC-BY-NC-2.5 CC-BY-NC-3.0 CC-BY-NC-3.0-DE CC-BY-NC-3.0-IGO CC-BY-NC-4.0 CC-BY-NC-ND-1.0 CC-BY-NC-ND-2.0 CC-BY-NC-ND-2.5 CC-BY-NC-ND-3.0 CC-BY-NC-ND-3.0-DE CC-BY-NC-ND-3.0-IGO CC-BY-NC-ND-4.0 CC-BY-NC-SA-1.0 CC-BY-NC-SA-2.0 CC-BY-NC-SA-2.0-DE CC-BY-NC-SA-2.0-FR CC-BY-NC-SA-2.0-UK CC-BY-NC-SA-2.5 CC-BY-NC-SA-3.0 CC-BY-NC-SA-3.0-DE CC-BY-NC-SA-3.0-IGO CC-BY-NC-SA-4.0 CC-BY-ND-1.0 CC-BY-ND-2.0 CC-BY-ND-2.5 CC-BY-ND-3.0 CC-BY-ND-3.0-DE CC-BY-ND-4.0 CC-BY-SA-1.0 CC-BY-SA-2.0 CC-BY-SA-2.0-UK CC-BY-SA-2.1-JP CC-BY-SA-2.5 CC-BY-SA-3.0 CC-BY-SA-3.0-AT CC-BY-SA-3.0-DE CC-BY-SA-3.0-IGO CC-BY-SA-4.0 CC-PDDC CC-PDM-1.0 CC-SA-1.0 CC0-1.0 CDDL-1.0 CDDL-1.1 CDL-1.0 CDLA-Permissive-1.0 CDLA-Permissive-2.0 CDLA-Sharing-1.0 CECILL-1.0 CECILL-1.1 CECILL-2.0 CECILL-2.1 CECILL-B CECILL-C CERN-OHL-1.1 CERN-OHL-1.2 CERN-OHL-P-2.0 CERN-OHL-S-2.0 CERN-OHL-W-2.0 CFITSIO CMU-Mach CMU-Mach-nodoc CNRI-Jython CNRI-Python CNRI-Python-GPL-Compatible COIL-1.0 CPAL-1.0 CPL-1.0 CPOL-1.02 CUA-OPL-1.0 Caldera Caldera-no-preamble Catharon ClArtistic Clips Community-Spec-1.0 Condor-1.1 Cornell-Lossless-JPEG Cronyx Crossword CryptoSwift CrystalStacker Cube D-FSL-1.0 DEC-3-Clause DL-DE-BY-2.0 DL-DE-ZERO-2.0 DOC DRL-1.0 DRL-1.1 DSDP DocBook-DTD DocBook-Schema DocBook-Stylesheet DocBook-XML Dotseqn ECL-1.0 ECL-2.0 EFL-1.0 EFL-2.0 EPICS EPL-1.0 EPL-2.0 ESA-PL-permissive-2.4 ESA-PL-strong-copyleft-2.4 ESA-PL-weak-copyleft-2.4 EUDatagrid EUPL-1.0 EUPL-1.1 EUPL-1.2 Elastic-2.0 Entessa ErlPL-1.1 Eurosym FBM FDK-AAC FDK-MPEG-H FSFAP FSFAP-no-warranty-disclaimer FSFUL FSFULLR FSFULLRSD FSFULLRWD FSL-1.1-ALv2 FSL-1.1-MIT FTL Fair Ferguson-Twofish Frameworx-1.0 FreeBSD-DOC FreeImage Furuseth GCR-docs GD GFDL-1.1 GFDL-1.1-invariants-only GFDL-1.1-invariants-or-later GFDL-1.1-no-invariants-only GFDL-1.1-no-invariants-or-later GFDL-1.1-only GFDL-1.1-or-later GFDL-1.2 GFDL-1.2-invariants-only GFDL-1.2-invariants-or-later GFDL-1.2-no-invariants-only GFDL-1.2-no-invariants-or-later GFDL-1.2-only GFDL-1.2-or-later GFDL-1.3 GFDL-1.3-invariants-only GFDL-1.3-invariants-or-later GFDL-1.3-no-invariants-only GFDL-1.3-no-invariants-or-later GFDL-1.3-only GFDL-1.3-or-later GL2PS GLWTPL GPL-1.0 GPL-1.0+ GPL-1.0-only GPL-1.0-or-later GPL-2.0 GPL-2.0+ GPL-2.0-only GPL-2.0-or-later GPL-2.0-with-GCC-exception GPL-2.0-with-autoconf-exception GPL-2.0-with-bison-exception GPL-2.0-with-classpath-exception GPL-2.0-with-font-exception GPL-3.0 GPL-3.0+ GPL-3.0-only GPL-3.0-or-later GPL-3.0-with-GCC-exception GPL-3.0-with-autoconf-exception Game-Programming-Gems Giftware Glide Glulxe Graphics-Gems Gutmann HDF5 HIDAPI HP-1986 HP-1989 HPND HPND-DEC HPND-Fenneberg-Livingston HPND-INRIA-IMAG HPND-Intel HPND-Kevlin-Henney HPND-MIT-disclaimer HPND-Markus-Kuhn HPND-Netrek HPND-Pbmplus HPND-SMC HPND-UC HPND-UC-export-US HPND-doc HPND-doc-sell HPND-export-US HPND-export-US-acknowledgement HPND-export-US-modify HPND-export2-US HPND-merchantability-variant HPND-sell-MIT-disclaimer-xserver HPND-sell-regexpr HPND-sell-variant HPND-sell-variant-MIT-disclaimer HPND-sell-variant-MIT-disclaimer-rev HPND-sell-variant-critical-systems HTMLTIDY HaskellReport Hippocratic-2.1 Hippocratic-3.0-core IBM-pibs ICU IEC-Code-Components-EULA IJG IJG-short IPA IPL-1.0 ISC ISC-Veillard ISO-permission ImageMagick Imlib2 Info-ZIP Informatica Inner-Net-2.0 InnoSetup Intel Intel-ACPI Interbase-1.0 JPL-image JPNIC JSON Jam JasPer-2.0 Kastrup Kazlib Knuth-CTAN LAL-1.2 LAL-1.3 LGPL-2.0 LGPL-2.0+ LGPL-2.0-only LGPL-2.0-or-later LGPL-2.1 LGPL-2.1+ LGPL-2.1-only LGPL-2.1-or-later LGPL-3.0 LGPL-3.0+ LGPL-3.0-only LGPL-3.0-or-later LGPLLR LOOP LPD-document LPL-1.0 LPL-1.02 LPPL-1.0 LPPL-1.1 LPPL-1.2 LPPL-1.3a LPPL-1.3c LZMA-SDK-9.11-to-9.20 LZMA-SDK-9.22 Latex2e Latex2e-translated-notice Leptonica LiLiQ-P-1.1 LiLiQ-R-1.1 LiLiQ-Rplus-1.1 Libpng Linux-OpenIB Linux-man-pages-1-para Linux-man-pages-copyleft Linux-man-pages-copyleft-2-para Linux-man-pages-copyleft-var Lucida-Bitmap-Fonts MIPS MIT MIT-0 MIT-CMU MIT-Click MIT-Festival MIT-Khronos-old MIT-Modern-Variant MIT-STK MIT-Wu MIT-advertising MIT-enna MIT-feh MIT-open-group MIT-testregex MITNFA MMIXware MMPL-1.0.1 MPEG-SSG MPL-1.0 MPL-1.1 MPL-2.0 MPL-2.0-no-copyleft-exception MS-LPL MS-PL MS-RL MTLL MVT-1.1 Mackerras-3-Clause Mackerras-3-Clause-acknowledgment MakeIndex Martin-Birgmeier McPhee-slideshow Minpack MirOS Motosoto MulanPSL-1.0 MulanPSL-2.0 Multics Mup NAIST-2003 NASA-1.3 NBPL-1.0 NCBI-PD NCGL-UK-2.0 NCL NCSA NGPL NICTA-1.0 NIST-PD NIST-PD-TNT NIST-PD-fallback NIST-Software NLOD-1.0 NLOD-2.0 NLPL NOSL NPL-1.0 NPL-1.1 NPOSL-3.0 NRL NTIA-PD NTP NTP-0 Naumen Net-SNMP NetCDF Newsletr Nokia Noweb Nunit O-UDA-1.0 OAR OCCT-PL OCLC-2.0 ODC-By-1.0 ODbL-1.0 OFFIS OFL-1.0 OFL-1.0-RFN OFL-1.0-no-RFN OFL-1.1 OFL-1.1-RFN OFL-1.1-no-RFN OGC-1.0 OGDL-Taiwan-1.0 OGL-Canada-2.0 OGL-UK-1.0 OGL-UK-2.0 OGL-UK-3.0 OGTSL OLDAP-1.1 OLDAP-1.2 OLDAP-1.3 OLDAP-1.4 OLDAP-2.0 OLDAP-2.0.1 OLDAP-2.1 OLDAP-2.2 OLDAP-2.2.1 OLDAP-2.2.2 OLDAP-2.3 OLDAP-2.4 OLDAP-2.5 OLDAP-2.6 OLDAP-2.7 OLDAP-2.8 OLFL-1.3 OML OPL-1.0 OPL-UK-3.0 OPUBL-1.0 OSC-1.0 OSET-PL-2.1 OSL-1.0 OSL-1.1 OSL-2.0 OSL-2.1 OSL-3.0 OSSP OpenMDW-1.0 OpenPBS-2.3 OpenSSL OpenSSL-standalone OpenVision PADL PDDL-1.0 PHP-3.0 PHP-3.01 PPL PSF-2.0 ParaType-Free-Font-1.3 Parity-6.0.0 Parity-7.0.0 Pixar Plexus PolyForm-Noncommercial-1.0.0 PolyForm-Small-Business-1.0.0 PostgreSQL Python-2.0 Python-2.0.1 QPL-1.0 QPL-1.0-INRIA-2004 Qhull RHeCos-1.1 RPL-1.1 RPL-1.5 RPSL-1.0 RSA-MD RSCPL Rdisc Ruby Ruby-pty SAX-PD SAX-PD-2.0 SCEA SGI-B-1.0 SGI-B-1.1 SGI-B-2.0 SGI-OpenGL SGMLUG-PM SGP4 SHL-0.5 SHL-0.51 SISSL SISSL-1.2 SL SMAIL-GPL SMLNJ SMPPL SNIA SOFA SPL-1.0 SSH-OpenSSH SSH-short SSLeay-standalone SSPL-1.0 SUL-1.0 SWL Saxpath SchemeReport Sendmail Sendmail-8.23 Sendmail-Open-Source-1.1 SimPL-2.0 Sleepycat Soundex Spencer-86 Spencer-94 Spencer-99 StandardML-NJ SugarCRM-1.1.3 Sun-PPP Sun-PPP-2000 SunPro Symlinks TAPR-OHL-1.0 TCL TCP-wrappers TGPPL-1.0 TMate TORQUE-1.1 TOSL TPDL TPL-1.0 TTWL TTYP0 TU-Berlin-1.0 TU-Berlin-2.0 TekHVC TermReadKey ThirdEye TrustedQSL UCAR UCL-1.0 UMich-Merit UPL-1.0 URT-RLE Ubuntu-font-1.0 UnRAR Unicode-3.0 Unicode-DFS-2015 Unicode-DFS-2016 Unicode-TOU UnixCrypt Unlicense Unlicense-libtelnet Unlicense-libwhirlpool VOSTROM VSL-1.0 Vim Vixie-Cron W3C W3C-19980720 W3C-20150513 WTFNMFPL WTFPL Watcom-1.0 Widget-Workshop WordNet Wsuipa X11 X11-distribute-modifications-variant X11-no-permit-persons X11-swapped XFree86-1.1 XSkat Xdebug-1.03 Xerox Xfig Xnet YPL-1.0 YPL-1.1 ZPL-1.1 ZPL-2.0 ZPL-2.1 Zed Zeeff Zend-2.0 Zimbra-1.3 Zimbra-1.4 Zlib any-OSI any-OSI-perl-modules atc-game bcrypt-Solar-Designer blessing bzip2-1.0.5 bzip2-1.0.6 check-cvs checkmk copyleft-next-0.3.0 copyleft-next-0.3.1 curl cve-tou diffmark dtoa dvipdfm eCos-2.0 eGenix etalab-2.0 fwlw gSOAP-1.3b generic-xts gnuplot gtkbook hdparm hyphen-bulgarian iMatix jove libpng-1.6.35 libpng-2.0 libselinux-1.0 libtiff libutil-David-Nugent lsof magaz mailprio man2html metamail mpi-permissive mpich2 mplus ngrep pkgconf pnmstitch psfrag psutils python-ldap radvd snprintf softSurfer ssh-keyscan swrule threeparttable ulem w3m wwl wxWindows xinetd xkeyboard-config-Zinoviev xlock xpp xzoom zlib-acknowledgement".split(" ");
+    var DEPRECATED_LICENSE_IDS = "AGPL-1.0 AGPL-3.0 BSD-2-Clause-FreeBSD BSD-2-Clause-NetBSD GFDL-1.1 GFDL-1.2 GFDL-1.3 GPL-1.0 GPL-1.0+ GPL-2.0 GPL-2.0+ GPL-2.0-with-GCC-exception GPL-2.0-with-autoconf-exception GPL-2.0-with-bison-exception GPL-2.0-with-classpath-exception GPL-2.0-with-font-exception GPL-3.0 GPL-3.0+ GPL-3.0-with-GCC-exception GPL-3.0-with-autoconf-exception LGPL-2.0 LGPL-2.0+ LGPL-2.1 LGPL-2.1+ LGPL-3.0 LGPL-3.0+ Net-SNMP Nunit StandardML-NJ bzip2-1.0.5 eCos-2.0 wxWindows".split(" ");
+    var EXCEPTION_IDS = "389-exception Asterisk-exception Asterisk-linking-protocols-exception Autoconf-exception-2.0 Autoconf-exception-3.0 Autoconf-exception-generic Autoconf-exception-generic-3.0 Autoconf-exception-macro Bison-exception-1.24 Bison-exception-2.2 Bootloader-exception CGAL-linking-exception CLISP-exception-2.0 Classpath-exception-2.0 Classpath-exception-2.0-short DigiRule-FOSS-exception Digia-Qt-LGPL-exception-1.1 FLTK-exception Fawkes-Runtime-exception Font-exception-2.0 GCC-exception-2.0 GCC-exception-2.0-note GCC-exception-3.1 GNAT-exception GNOME-examples-exception GNU-compiler-exception GPL-3.0-389-ds-base-exception GPL-3.0-interface-exception GPL-3.0-linking-exception GPL-3.0-linking-source-exception GPL-CC-1.0 GStreamer-exception-2005 GStreamer-exception-2008 Gmsh-exception Google-Patent-WebM Independent-modules-exception KiCad-libraries-exception LGPL-3.0-linking-exception LLGPL LLVM-exception LZMA-exception Libtool-exception Linux-syscall-note Nokia-Qt-exception-1.1 OCCT-exception-1.0 OCaml-LGPL-linking-exception OpenJDK-assembly-exception-1.0 PCRE2-exception PS-or-PDF-font-exception-20170817 QPL-1.0-INRIA-2004-exception Qt-GPL-exception-1.0 Qt-LGPL-exception-1.1 Qwt-exception-1.0 RRDtool-FLOSS-exception-2.0 SANE-exception SHL-2.0 SHL-2.1 SWI-exception Simple-Library-Usage-exception Spelling-Provider-LGPL-exception Swift-exception Texinfo-exception UBDL-exception Universal-FOSS-exception-1.0 WxWindows-exception-3.1 cryptsetup-OpenSSL-exception eCos-exception-2.0 erlang-otp-linking-exception fmt-exception freertos-exception-2.0 gnu-javamail-exception harbour-exception i2p-gpl-java-exception kvirc-openssl-exception libpri-OpenH323-exception mif-exception mxml-exception openvpn-openssl-exception polyparse-exception romic-exception rsync-linking-exception sqlitestudio-OpenSSL-exception stunnel-exception u-boot-exception-2.0 vsftpd-openssl-exception x11vnc-openssl-exception".split(" ");
+    var DEPRECATED_EXCEPTION_IDS = "Nokia-Qt-exception-1.1".split(" ");
+
+    var BLANK = "Enter an SPDX license expression such as MIT OR Apache-2.0.";
+
+    var licenseByLower = {};
+    LICENSE_IDS.forEach(function (id) { licenseByLower[id.toLowerCase()] = id; });
+    var exceptionByLower = {};
+    EXCEPTION_IDS.forEach(function (id) { exceptionByLower[id.toLowerCase()] = id; });
+    var deprecatedLicenses = {};
+    DEPRECATED_LICENSE_IDS.forEach(function (id) { deprecatedLicenses[id] = true; });
+    var deprecatedExceptions = {};
+    DEPRECATED_EXCEPTION_IDS.forEach(function (id) { deprecatedExceptions[id] = true; });
+
+    function fail(message, position) {
+      var error = new Error(message);
+      error.position = position;
+      throw error;
+    }
+
+    function tokenize(text) {
+      var tokens = [];
+      var index = 0;
+      while (index < text.length) {
+        var ch = text.charAt(index);
+        if (/\s/.test(ch)) { index += 1; continue; }
+        if (ch === "(" || ch === ")" || ch === "+") {
+          tokens.push({ type: ch, pos: index });
+          index += 1;
+          continue;
+        }
+        var match = /^[A-Za-z0-9.:-]+/.exec(text.slice(index));
+        if (!match) {
+          fail('Unexpected character "' + ch + '" at position ' + (index + 1) + '; identifiers use letters, digits, ".", "-" and ":".', index);
+        }
+        var word = match[0];
+        if (word === "AND" || word === "OR" || word === "WITH") {
+          tokens.push({ type: word, pos: index, end: index + word.length });
+        } else {
+          tokens.push({ type: "id", pos: index, end: index + word.length, text: word });
+        }
+        index += word.length;
+      }
+      return tokens;
+    }
+
+    function isReference(id) {
+      return /^(?:DocumentRef-[A-Za-z0-9.-]+:)?LicenseRef-[A-Za-z0-9.-]+$/.test(id);
+    }
+
+    function Parser(text) {
+      this.text = text;
+      this.tokens = tokenize(text);
+      this.index = 0;
+      this.warnings = [];
+      this.warningKeys = {};
+      this.licenses = [];
+      this.exceptions = [];
+      this.refs = [];
+      this.unknown = [];
+      this.deprecated = [];
+      this.canonicalized = [];
+      this.licenseCount = 0;
+      this.exceptionCount = 0;
+      this.refCount = 0;
+    }
+
+    Parser.prototype.peek = function () { return this.tokens[this.index] || null; };
+    Parser.prototype.next = function () { return this.tokens[this.index++] || null; };
+
+    Parser.prototype.warn = function (code, message) {
+      var key = code + "|" + message;
+      if (this.warningKeys[key]) return;
+      this.warningKeys[key] = true;
+      this.warnings.push({ code: code, message: message });
+    };
+
+    Parser.prototype.licenseNode = function (token) {
+      var raw = token.text;
+      if (isReference(raw)) {
+        if (this.refs.indexOf(raw) === -1) this.refs.push(raw);
+        this.refCount += 1;
+        return { type: "ref", text: raw };
+      }
+      var canonical = licenseByLower[raw.toLowerCase()];
+      if (!canonical) {
+        if (this.unknown.indexOf(raw) === -1) this.unknown.push(raw);
+        this.warn("unknown-license", '"' + raw + '" is not an SPDX License List ' + LIST_VERSION + ' identifier; check the spelling or use LicenseRef-' + raw + ' for a custom license.');
+        canonical = raw;
+      } else {
+        if (canonical !== raw) {
+          if (!this.canonicalized.some(function (entry) { return entry.from === raw && entry.to === canonical; })) {
+            this.canonicalized.push({ from: raw, to: canonical });
+          }
+        }
+        if (deprecatedLicenses[canonical]) {
+          if (this.deprecated.indexOf(canonical) === -1) this.deprecated.push(canonical);
+          this.warn("deprecated-license", '"' + canonical + '" is deprecated on the SPDX License List ' + LIST_VERSION + '; prefer the current identifier.');
+        }
+      }
+      if (this.licenses.indexOf(canonical) === -1) this.licenses.push(canonical);
+      this.licenseCount += 1;
+      return { type: "license", id: canonical, plus: false };
+    };
+
+    Parser.prototype.exceptionName = function (token) {
+      var raw = token.text;
+      if (isReference(raw)) {
+        fail("The right side of WITH must be a license exception identifier, not a license reference.", token.pos);
+      }
+      var canonical = exceptionByLower[raw.toLowerCase()];
+      if (!canonical) {
+        if (this.unknown.indexOf(raw) === -1) this.unknown.push(raw);
+        this.warn("unknown-exception", '"' + raw + '" is not an SPDX License List ' + LIST_VERSION + ' exception identifier.');
+        canonical = raw;
+      } else {
+        if (canonical !== raw) {
+          if (!this.canonicalized.some(function (entry) { return entry.from === raw && entry.to === canonical; })) {
+            this.canonicalized.push({ from: raw, to: canonical });
+          }
+        }
+        if (deprecatedExceptions[canonical]) {
+          if (this.deprecated.indexOf(canonical) === -1) this.deprecated.push(canonical);
+          this.warn("deprecated-exception", '"' + canonical + '" is deprecated on the SPDX License List ' + LIST_VERSION + '; prefer the current identifier.');
+        }
+      }
+      if (this.exceptions.indexOf(canonical) === -1) this.exceptions.push(canonical);
+      this.exceptionCount += 1;
+      return canonical;
+    };
+
+    Parser.prototype.parse = function () {
+      var node = this.parseOr();
+      var token = this.peek();
+      if (!token) return node;
+      if (token.type === ")") {
+        fail('Unmatched ")" at position ' + (token.pos + 1) + ".", token.pos);
+      }
+      if (token.type === "+") {
+        fail("The + suffix must follow a license identifier without a space, as in GPL-2.0+.", token.pos);
+      }
+      if (token.type === "id" && /^(and|or|with)$/.test(token.text)) {
+        fail('Unexpected "' + token.text + '" at position ' + (token.pos + 1) + "; SPDX operators are case-sensitive, so write AND, OR or WITH in capitals.", token.pos);
+      }
+      fail('Unexpected "' + (token.text || token.type) + '" at position ' + (token.pos + 1) + " after a complete expression.", token.pos);
+    };
+
+    Parser.prototype.parseOr = function () {
+      var node = this.parseAnd();
+      while (this.peek() && this.peek().type === "OR") {
+        this.next();
+        node = { type: "or", left: node, right: this.parseAnd() };
+      }
+      return node;
+    };
+
+    Parser.prototype.parseAnd = function () {
+      var node = this.parseWith();
+      while (this.peek() && this.peek().type === "AND") {
+        this.next();
+        node = { type: "and", left: node, right: this.parseWith() };
+      }
+      return node;
+    };
+
+    Parser.prototype.parseWith = function () {
+      var node = this.parsePrimary();
+      var token = this.peek();
+      if (token && token.type === "WITH") {
+        this.next();
+        if (node.type !== "license" && node.type !== "ref") {
+          fail("WITH applies only to a single license identifier or reference, not a grouped expression.", token.pos);
+        }
+        var target = this.peek();
+        if (!target) {
+          fail('Expected an SPDX exception identifier after WITH at position ' + (token.pos + 1) + ".", token.pos);
+        }
+        if (target.type !== "id") {
+          fail('Expected an SPDX exception identifier after WITH at position ' + (target.pos + 1) + ".", target.pos);
+        }
+        this.next();
+        node = { type: "with", license: node, exception: this.exceptionName(target) };
+      }
+      return node;
+    };
+
+    Parser.prototype.parsePrimary = function () {
+      var token = this.next();
+      if (!token) {
+        fail("Expected a license identifier at the end of the expression.", this.text.length);
+      }
+      if (token.type === "(") {
+        var grouped = this.parseOr();
+        var close = this.next();
+        if (!close) {
+          fail('Missing ")" for the group opened at position ' + (token.pos + 1) + ".", token.pos);
+        }
+        if (close.type !== ")") {
+          fail('Expected ")" at position ' + (close.pos + 1) + ' but found "' + (close.text || close.type) + '".', close.pos);
+        }
+        return grouped;
+      }
+      if (token.type === ")") {
+        fail('Unmatched ")" at position ' + (token.pos + 1) + ".", token.pos);
+      }
+      if (token.type === "+") {
+        fail("The + suffix must follow a license identifier without a space, as in GPL-2.0+.", token.pos);
+      }
+      if (token.type === "AND" || token.type === "OR" || token.type === "WITH") {
+        fail('Expected a license identifier at position ' + (token.pos + 1) + ' but found "' + token.type + '".', token.pos);
+      }
+      var node = this.licenseNode(token);
+      var plus = this.peek();
+      if (plus && plus.type === "+") {
+        if (plus.pos > token.end) {
+          fail("The + suffix must follow the license identifier without a space, as in GPL-2.0+.", plus.pos);
+        }
+        this.next();
+        if (node.type === "ref") {
+          fail("The + suffix applies only to a license identifier, not a license reference.", plus.pos);
+        }
+        node.plus = true;
+      }
+      return node;
+    };
+
+    function precedence(node) {
+      if (node.type === "or") return 1;
+      if (node.type === "and") return 2;
+      if (node.type === "with") return 3;
+      return 4;
+    }
+
+    function render(node, minimum) {
+      if (node.type === "license") return node.id + (node.plus ? "+" : "");
+      if (node.type === "ref") return node.text;
+      var own = precedence(node);
+      var text;
+      if (node.type === "with") {
+        text = render(node.license, 4) + " WITH " + node.exception;
+      } else {
+        text = render(node.left, own) + (node.type === "or" ? " OR " : " AND ") + render(node.right, own);
+      }
+      return own < minimum ? "(" + text + ")" : text;
+    }
+
+    function tree(node) {
+      if (node.type === "license") return { label: node.id + (node.plus ? "+" : ""), children: [] };
+      if (node.type === "ref") return { label: node.text, children: [] };
+      if (node.type === "with") {
+        return { label: "WITH", children: [
+          { label: render(node.license, 4), children: [] },
+          { label: node.exception, children: [] }
+        ] };
+      }
+      return { label: node.type === "or" ? "OR" : "AND", children: [tree(node.left), tree(node.right)] };
+    }
+
+    function evaluate(input) {
+      var raw = input && typeof input.expression === "string" ? input.expression : "";
+      var text = raw.trim();
+      if (!text) fail(BLANK, 0);
+      var parser = new Parser(text);
+      var node = parser.parse();
+      return {
+        expression: text,
+        status: parser.warnings.length ? "warning" : "valid",
+        normalized: render(node, 0),
+        tree: tree(node),
+        licenses: parser.licenses,
+        exceptions: parser.exceptions,
+        refs: parser.refs,
+        unknown: parser.unknown,
+        deprecated: parser.deprecated,
+        canonicalized: parser.canonicalized,
+        warnings: parser.warnings,
+        counts: {
+          licenses: parser.licenseCount,
+          exceptions: parser.exceptionCount,
+          refs: parser.refCount
+        }
+      };
+    }
+
+    return {
+      evaluate: evaluate,
+      render: render,
+      tokenize: tokenize,
+      listVersion: LIST_VERSION,
+      error: { blank: BLANK }
+    };
+  })();
+  /* spdx-expression-core:end */
+  </script>
+  <script>
+  (function () {
+    var input = document.getElementById("expression");
+    var errorEl = document.getElementById("error");
+    var verdictEl = document.getElementById("verdict");
+    var summaryEl = document.getElementById("summary");
+    var resultsEl = document.getElementById("results");
+    var normalizedEl = document.getElementById("normalized");
+    var treeEl = document.getElementById("tree");
+    var identifiersEl = document.getElementById("identifiers");
+    var warningsBlock = document.getElementById("warnings-block");
+    var warningsEl = document.getElementById("warnings");
+
+    function clear(node) {
+      while (node.firstChild) node.removeChild(node.firstChild);
+    }
+
+    function treeItem(node) {
+      var item = document.createElement("li");
+      var label = document.createElement("span");
+      label.textContent = node.label;
+      label.className = node.children.length ? "spx-op" : "spx-leaf";
+      item.appendChild(label);
+      if (node.children.length) {
+        var list = document.createElement("ul");
+        node.children.forEach(function (child) { list.appendChild(treeItem(child)); });
+        item.appendChild(list);
+      }
+      return item;
+    }
+
+    function addRow(label, values) {
+      if (!values.length) return;
+      var row = document.createElement("div");
+      var term = document.createElement("dt");
+      term.textContent = label;
+      var detail = document.createElement("dd");
+      detail.textContent = values.join(", ");
+      row.appendChild(term);
+      row.appendChild(detail);
+      identifiersEl.appendChild(row);
+    }
+
+    function plural(count, singular) {
+      return count + " " + singular + (count === 1 ? "" : "s");
+    }
+
+    function showError(message) {
+      verdictEl.textContent = "Not valid";
+      verdictEl.setAttribute("data-state", "bad");
+      summaryEl.textContent = "";
+      errorEl.textContent = message;
+      errorEl.hidden = false;
+      resultsEl.hidden = true;
+      input.setAttribute("aria-invalid", "true");
+    }
+
+    function run() {
+      var out;
+      try {
+        out = SpdxExpression.evaluate({ expression: input.value });
+      } catch (error) {
+        showError(error && error.message ? error.message : SpdxExpression.error.blank);
+        return;
+      }
+      input.removeAttribute("aria-invalid");
+      errorEl.hidden = true;
+      errorEl.textContent = "";
+      resultsEl.hidden = false;
+      verdictEl.textContent = out.status === "valid" ? "Valid" : "Valid, with warnings";
+      verdictEl.setAttribute("data-state", out.status === "valid" ? "ok" : "warn");
+
+      var parts = [plural(out.licenses.length, "license ID")];
+      if (out.exceptions.length) parts.push(plural(out.exceptions.length, "exception"));
+      if (out.refs.length) parts.push(plural(out.refs.length, "reference"));
+      if (out.warnings.length) parts.push(plural(out.warnings.length, "warning"));
+      summaryEl.textContent = parts.join(", ");
+
+      normalizedEl.textContent = out.normalized;
+      clear(treeEl);
+      treeEl.appendChild(treeItem(out.tree));
+
+      clear(identifiersEl);
+      addRow("Licenses", out.licenses);
+      addRow("Exceptions", out.exceptions);
+      addRow("References", out.refs);
+      addRow("Canonical spelling", out.canonicalized.map(function (entry) { return entry.from + " -> " + entry.to; }));
+
+      clear(warningsEl);
+      out.warnings.forEach(function (warning) {
+        var item = document.createElement("li");
+        item.textContent = warning.message;
+        warningsEl.appendChild(item);
+      });
+      warningsBlock.hidden = out.warnings.length === 0;
+    }
+
+    input.addEventListener("input", run);
+    run();
+  })();
+  </script>
+</body>
+</html>
