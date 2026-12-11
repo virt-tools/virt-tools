@@ -175,8 +175,8 @@ assert.ok(record.sources.some((source) => source.url.includes('wikipedia.org/wik
 assert.ok(record.sources.some((source) => source.url.includes('FVC16.pdf')), 'Merklinger is cited');
 assert.ok(!/\bbearer\b/i.test(JSON.stringify(record)), 'no feedback identifiers');
 
-assert.equal(catalog.tools.length, 2895, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2634, 'public tools');
+assert.equal(catalog.tools.length, 2896, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2635, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Image').length, 73, 'Image count');
 assert.equal(catalog.tools.filter((tool) => tool.slug === slug).length, 1, 'the slug appears once');
 

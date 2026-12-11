@@ -58,9 +58,9 @@ for (const source of record.sources) {
 assert.ok(record.sources.some((source) => source.url.includes('R-REC-P.1407-8')), 'ITU-R P.1407-8 is cited');
 assert.ok(record.sources.some((source) => source.url.includes('book-cho.pdf')), 'the coherence-bandwidth equations are cited');
 
-assert.equal(catalog.tools.length, 2895, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2634, 'public tools');
-assert.equal(catalog.tools.filter((tool) => tool.category === 'Communications Engineering').length, 72,
+assert.equal(catalog.tools.length, 2896, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2635, 'public tools');
+assert.equal(catalog.tools.filter((tool) => tool.category === 'Communications Engineering').length, 73,
   'Communications Engineering count');
 
 // The slug, name, aliases and tags must not collide with another record's identity.
