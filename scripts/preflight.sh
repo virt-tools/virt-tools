@@ -901,6 +901,7 @@ node tests/container_imo_number_validator.test.cjs
 node tests/class_d_output_filter_calculator.test.cjs
 node tests/media_card_speed_class_planner.test.cjs
 node tests/ads_b_message_decoder.test.cjs
+node tests/http_message_signature_builder.test.cjs
 
 python3 -m unittest discover -s tests -p 'test_*.py'
 

@@ -22,8 +22,8 @@ const C = vm.runInThisContext('(function(){\n' + core + '\nreturn PythagCore;\n}
 const catalog = JSON.parse(fs.readFileSync(path.join(root, 'frontend/assets/tool-catalog.json'), 'utf8'));
 const entry = catalog.tools.find((tool) => tool.slug === slug);
 assert.ok(entry, 'catalog record missing');
-assert.equal(catalog.tools.length, 2896, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2635, 'public tools');
+assert.equal(catalog.tools.length, 2897, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2636, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Sports & Outdoors').length, 73,
   'Sports & Outdoors count');
 assert.equal(entry.category, 'Sports & Outdoors', 'category');
