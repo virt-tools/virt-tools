@@ -877,6 +877,7 @@ node tests/sudoers_rule_explainer.test.cjs
 node tests/igmp_message_decoder.test.cjs
 node tests/font_container_inspector.test.cjs
 node tests/hydronic_circulator_sizing.test.cjs
+node tests/hydroponic_nutrient_mix_calculator.test.cjs
 node tests/phantom_power_budget.test.cjs
 node tests/printer_cost_per_page.test.cjs
 node tests/rtp_packet_decoder.test.cjs
