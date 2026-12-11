@@ -159,8 +159,8 @@ assert.ok(record.sources.some((source) => /iso\.org\/standard\/77902/.test(sourc
 assert.ok(record.sources.some((source) => /hp\.com\//.test(source.url)), 'the maker methodology is cited');
 assert.ok(!/\bbearer\b/i.test(JSON.stringify(record)), 'no feedback identifiers');
 
-assert.equal(catalog.tools.length, 2890, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2629, 'public tools');
+assert.equal(catalog.tools.length, 2891, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2630, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'IT & Networking').length, 73, 'IT & Networking count');
 
 // ---- Every catalog case replays through the same core the page uses.

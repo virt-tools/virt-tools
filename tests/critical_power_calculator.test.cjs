@@ -55,8 +55,8 @@ for (const source of record.sources) {
 assert.ok(record.sources.some((source) => source.url.includes('PMC7552657')), 'the review with both equations is cited');
 assert.ok(record.sources.some((source) => source.url.includes('PMC5070974')), 'the fatigue-threshold review is cited');
 
-assert.equal(catalog.tools.length, 2890, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2629, 'public tools');
+assert.equal(catalog.tools.length, 2891, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2630, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Health').length, 60, 'Health count');
 
 // The slug, name and aliases must not collide with another record's identity.

@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <script src="/assets/theme-init.js"></script>
+  <title>Container &amp; IMO Number Validator - Virtual Tools</title>
+  <link rel="stylesheet" href="/assets/style.css">
+  <style>
+    .cv-field input { width: 100%; min-height: 48px; font-family: var(--mono); font-size: 18px; letter-spacing: .04em; }
+    .cv-field input:focus-visible { outline: 3px solid #2563eb; outline-offset: 2px; }
+    .cv-headline { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 18px; }
+    .cv-badge { display: inline-block; padding: 4px 12px; border-radius: 999px; font-size: 13px; font-weight: 700; }
+    .cv-badge[data-state="ok"] { background: rgba(21, 128, 61, .12); color: var(--ok); }
+    .cv-badge[data-state="bad"] { background: rgba(180, 35, 24, .12); color: var(--bad); }
+    .cv-summary { color: var(--text-dim); font-size: 14px; }
+    .cv-error { color: var(--bad); font-weight: 600; margin: 14px 0 0; }
+    .cv-error[hidden] { display: none; }
+    .cv-block { margin-top: 20px; }
+    .cv-block h2 { margin: 0 0 8px; font-size: 13px; letter-spacing: .06em; text-transform: uppercase; color: var(--text-dim); }
+    .cv-block .output { margin-top: 0; overflow-wrap: anywhere; }
+    .cv-values div { display: flex; flex-wrap: wrap; gap: 3px 12px; padding: 5px 0; border-top: 1px solid var(--border); }
+    .cv-values dt { min-width: 170px; color: var(--text-dim); }
+    .cv-values dd { margin: 0; font-family: var(--mono); font-size: 13.5px; overflow-wrap: anywhere; }
+    .cv-working { font-family: var(--mono); font-size: 13px; overflow-wrap: anywhere; color: var(--text-dim); }
+    @media (max-width: 460px) {
+      .cv-values dt { min-width: 100%; }
+    }
+  </style>
+</head>
+<body>
+  <div id="site-header"></div>
+  <main>
+    <div class="tool-header">
+      <h1>Container &amp; IMO Number Validator</h1>
+      <p>Check an ISO 6346 container number or an IMO ship number, recompute its check digit and see how every character feeds the sum - computed locally in your browser.</p>
+    </div>
+
+    <div class="panel">
+      <div class="field cv-field">
+        <label for="code">Container or IMO number</label>
+        <input type="text" id="code" value="CSQU3054383" placeholder="CSQU3054383 or IMO 9074729" spellcheck="false" autocapitalize="characters" autocomplete="off" aria-describedby="code-hint">
+        <p class="note" id="code-hint">Four letters and seven digits are read as an ISO 6346 container number; seven digits, with or without the IMO prefix, as an IMO ship number. Spaces, hyphens and lower case are accepted.</p>
+      </div>
+
+      <p class="cv-error" id="error" role="alert" hidden></p>
+
+      <div class="cv-headline" aria-live="polite">
+        <span class="cv-badge" id="verdict" data-state="ok">Valid</span>
+        <span class="cv-summary" id="summary"></span>
+      </div>
+
+      <div id="results">
+        <div class="cv-block">
+          <h2>Normalized number</h2>
+          <code class="output" id="normalized">-</code>
+        </div>
+
+        <div class="cv-block">
+          <h2>Breakdown</h2>
+          <dl class="cv-values" id="breakdown"></dl>
+        </div>
+
+        <div class="cv-block">
+          <h2>Check digit working</h2>
+          <p class="cv-working" id="working">-</p>
+        </div>
+      </div>
+
+      <p class="note">The container check digit follows ISO 6346: each of the first ten characters takes a value - A is 10 and the letters run to Z is 38, skipping 11, 22 and 33, while digits keep their face value - and is multiplied by 2 raised to its position from the left; the sum modulo 11 is the check digit, and a remainder of 10 is written as 0. An IMO ship number multiplies its first six digits by 7 down to 2 and takes the last digit of the sum. A matching check digit only shows that the characters were recorded and transmitted consistently. It does not prove that the owner code is registered with the BIC, that the number was ever issued, or that a ship or container exists. IMO company and registered-owner numbers use a different checksum and will not validate here.</p>
+    </div>
+  </main>
+
+  <script src="/assets/app.js"></script>
+  <script>
+  /* marine-id-core:start */
+  var MarineId = (function () {
+    var BLANK = "Enter a container number such as CSQU3054383 or an IMO number such as IMO 9074729.";
+    var SHAPE = "That is not a container number (4 letters and 7 digits) or an IMO ship number (7 digits).";
+    var CONTAINER_LENGTH = "A container number has 11 characters: 4 letters, 6 serial digits and 1 check digit.";
+    var CONTAINER_DIGITS = "Only the first four characters of a container number are letters; the serial number and check digit are digits.";
+    var IMO_PREFIX = "An IMO number is the letters IMO followed by exactly 7 digits.";
+    var IMO_BARE = "A bare IMO number is exactly 7 digits.";
+
+    var CATEGORY_NAMES = {
+      U: "freight container",
+      J: "detachable freight container-related equipment",
+      Z: "trailer or chassis"
+    };
+
+    var LETTER_VALUES = {};
+    (function () {
+      var value = 10;
+      for (var index = 0; index < 26; index += 1) {
+        while (value % 11 === 0) value += 1;
+        LETTER_VALUES[String.fromCharCode(65 + index)] = value;
+        value += 1;
+      }
+    })();
+
+    function containerCheck(body) {
+      var terms = [];
+      var total = 0;
+      for (var pos = 0; pos < body.length; pos += 1) {
+        var ch = body.charAt(pos);
+        var value = /[A-Z]/.test(ch) ? LETTER_VALUES[ch] : Number(ch);
+        var weight = Math.pow(2, pos);
+        total += value * weight;
+        terms.push({
+          text: /[A-Z]/.test(ch) ? ch + " " + value + "x" + weight : value + "x" + weight,
+          value: value,
+          weight: weight
+        });
+      }
+      var remainder = total % 11;
+      return {
+        total: total,
+        remainder: remainder,
+        digit: remainder === 10 ? 0 : remainder,
+        terms: terms
+      };
+    }
+
+    function imoCheck(sequence) {
+      var terms = [];
+      var total = 0;
+      for (var pos = 0; pos < sequence.length; pos += 1) {
+        var weight = 7 - pos;
+        var value = Number(sequence.charAt(pos));
+        total += value * weight;
+        terms.push(value + "x" + weight);
+      }
+      return {
+        total: total,
+        remainder: total % 10,
+        digit: total % 10,
+        terms: terms
+      };
+    }
+
+    function container(code) {
+      var category = code.charAt(3);
+      if (!CATEGORY_NAMES[category]) {
+        throw new Error('The fourth character is the equipment category and must be U (freight container), J (detachable equipment) or Z (trailer or chassis), not "' + category + '".');
+      }
+      var body = code.slice(0, 10);
+      var owner = code.slice(0, 3);
+      var serial = code.slice(4, 10);
+      var entered = Number(code.charAt(10));
+      var check = containerCheck(body);
+      var working = check.terms.map(function (term) { return term.text; }).join(" + ")
+        + " = " + check.total + "; " + check.total + " mod 11 = " + check.remainder
+        + (check.remainder === 10 ? " (10 is written as 0)" : "");
+      return {
+        kind: "container",
+        kindLabel: "ISO 6346 container number",
+        code: code,
+        formatted: owner + category + " " + serial + " " + entered,
+        ownerCode: owner,
+        category: category,
+        categoryName: CATEGORY_NAMES[category],
+        serial: serial,
+        sequential: null,
+        entered: entered,
+        computed: check.digit,
+        matches: entered === check.digit,
+        total: check.total,
+        divisor: 11,
+        remainder: check.remainder,
+        working: working
+      };
+    }
+
+    function imo(digits) {
+      var sequence = digits.slice(0, 6);
+      var entered = Number(digits.charAt(6));
+      var check = imoCheck(sequence);
+      var working = check.terms.join(" + ") + " = " + check.total + "; " + check.total + " mod 10 = " + check.remainder;
+      return {
+        kind: "imo",
+        kindLabel: "IMO ship number",
+        code: digits,
+        formatted: "IMO " + digits,
+        ownerCode: null,
+        category: null,
+        categoryName: null,
+        serial: null,
+        sequential: sequence,
+        entered: entered,
+        computed: check.digit,
+        matches: entered === check.digit,
+        total: check.total,
+        divisor: 10,
+        remainder: check.remainder,
+        working: working
+      };
+    }
+
+    function evaluate(input) {
+      var raw = input && typeof input.code === "string" ? input.code.trim() : "";
+      if (!raw) throw new Error(BLANK);
+      var clean = raw.toUpperCase().replace(/[\s-]/g, "");
+      if (clean.indexOf("IMO") === 0) {
+        var rest = clean.slice(3);
+        if (!/^\d{7}$/.test(rest)) throw new Error(IMO_PREFIX);
+        return imo(rest);
+      }
+      if (/^\d+$/.test(clean)) {
+        if (clean.length !== 7) throw new Error(IMO_BARE);
+        return imo(clean);
+      }
+      if (/^[A-Z]{4}/.test(clean)) {
+        if (clean.length !== 11) throw new Error(CONTAINER_LENGTH);
+        if (!/^[A-Z]{4}\d{7}$/.test(clean)) throw new Error(CONTAINER_DIGITS);
+        return container(clean);
+      }
+      throw new Error(SHAPE);
+    }
+
+    return {
+      evaluate: evaluate,
+      containerCheck: containerCheck,
+      imoCheck: imoCheck,
+      letterValues: LETTER_VALUES,
+      error: {
+        blank: BLANK,
+        shape: SHAPE,
+        containerLength: CONTAINER_LENGTH,
+        containerDigits: CONTAINER_DIGITS,
+        imoPrefix: IMO_PREFIX,
+        imoBare: IMO_BARE
+      }
+    };
+  })();
+  /* marine-id-core:end */
+  </script>
+  <script>
+  (function () {
+    var codeEl = document.getElementById("code");
+    var errorEl = document.getElementById("error");
+    var verdictEl = document.getElementById("verdict");
+    var summaryEl = document.getElementById("summary");
+    var resultsEl = document.getElementById("results");
+    var normalizedEl = document.getElementById("normalized");
+    var breakdownEl = document.getElementById("breakdown");
+    var workingEl = document.getElementById("working");
+
+    function clear(node) {
+      while (node.firstChild) node.removeChild(node.firstChild);
+    }
+
+    function addRow(label, value) {
+      var row = document.createElement("div");
+      var term = document.createElement("dt");
+      term.textContent = label;
+      var detail = document.createElement("dd");
+      detail.textContent = value;
+      row.appendChild(term);
+      row.appendChild(detail);
+      breakdownEl.appendChild(row);
+    }
+
+    function showError(message) {
+      verdictEl.textContent = "Not valid";
+      verdictEl.setAttribute("data-state", "bad");
+      summaryEl.textContent = "";
+      errorEl.textContent = message;
+      errorEl.hidden = false;
+      resultsEl.hidden = true;
+      codeEl.setAttribute("aria-invalid", "true");
+    }
+
+    function run() {
+      var out;
+      try {
+        out = MarineId.evaluate({ code: codeEl.value });
+      } catch (error) {
+        showError(error && error.message ? error.message : MarineId.error.blank);
+        return;
+      }
+      codeEl.removeAttribute("aria-invalid");
+      errorEl.hidden = true;
+      errorEl.textContent = "";
+      resultsEl.hidden = false;
+
+      if (out.matches) {
+        verdictEl.textContent = "Valid";
+        verdictEl.setAttribute("data-state", "ok");
+        summaryEl.textContent = out.kindLabel + ", check digit " + out.computed + " matches.";
+      } else {
+        verdictEl.textContent = "Check digit does not match";
+        verdictEl.setAttribute("data-state", "bad");
+        summaryEl.textContent = out.kindLabel + ", entered " + out.entered + ", computed " + out.computed + ".";
+      }
+
+      normalizedEl.textContent = out.formatted;
+
+      clear(breakdownEl);
+      addRow("Detected", out.kindLabel);
+      if (out.kind === "container") {
+        addRow("Owner code", out.ownerCode);
+        addRow("Equipment category", out.category + " (" + out.categoryName + ")");
+        addRow("Serial number", out.serial);
+      } else {
+        addRow("Sequential number", out.sequential);
+      }
+      addRow("Check digit", out.entered + (out.matches ? " (matches)" : " (computed " + out.computed + ")"));
+
+      workingEl.textContent = out.working;
+    }
+
+    codeEl.addEventListener("input", run);
+    codeEl.addEventListener("change", run);
+    run();
+  })();
+  </script>
+</body>
+</html>

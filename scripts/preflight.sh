@@ -895,6 +895,7 @@ node tests/cycling_tss_calculator.test.cjs
 node tests/micro_hydro_power_calculator.test.cjs
 node tests/listen_backlog_planner.test.cjs
 node tests/spdx_license_expression_parser.test.cjs
+node tests/container_imo_number_validator.test.cjs
 
 python3 -m unittest discover -s tests -p 'test_*.py'
 
