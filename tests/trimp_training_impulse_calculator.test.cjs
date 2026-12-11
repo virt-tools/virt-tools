@@ -194,9 +194,9 @@ assert.equal(record.description.indexOf("Turn a session's duration"), 0, 'descri
 assert.ok(record.method.length > 800, 'the method explains the arithmetic');
 
 // ---- Catalog totals and the category this tool joins.
-assert.equal(catalog.tools.length, 2884, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2623, 'public tools');
-assert.equal(catalog.tools.filter((tool) => tool.category === 'Health').length, 59, 'Health count');
+assert.equal(catalog.tools.length, 2885, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2624, 'public tools');
+assert.equal(catalog.tools.filter((tool) => tool.category === 'Health').length, 60, 'Health count');
 
 // ---- Page contract.
 assert.ok(/<h1>TRIMP \(Training Impulse\) Calculator<\/h1>/.test(html), 'heading');
