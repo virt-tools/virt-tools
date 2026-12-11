@@ -157,9 +157,9 @@ assert.equal(entry.sources[0].url, 'https://html.spec.whatwg.org/multipage/image
 assert.ok(entry.sources[0].title.includes('srcset') && entry.sources[0].title.includes('sizes'),
   'the HTML Standard source must name srcset and sizes');
 assert.equal(entry.sources[1].url, 'https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/img');
-assert.equal(catalog.tools.length, 2885, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2624, 'public tools');
-assert.equal(catalog.tools.filter((tool) => tool.category === 'Design').length, 72, 'Design count');
+assert.equal(catalog.tools.length, 2886, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2625, 'public tools');
+assert.equal(catalog.tools.filter((tool) => tool.category === 'Design').length, 73, 'Design count');
 const kinds = Object.fromEntries(['golden', 'boundary', 'validation'].map((kind) =>
   [kind, entry.testCases.filter((testCase) => testCase.kind === kind).length]));
 assert.deepEqual(kinds, { golden: 5, boundary: 5, validation: 9 });
