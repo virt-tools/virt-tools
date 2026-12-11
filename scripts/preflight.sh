@@ -612,6 +612,7 @@ node tests/a_frame_tarp_calculator.test.cjs
 node tests/container_load_calculator.test.cjs
 node tests/model_railway_helix_planner.test.cjs
 node tests/fiscal_year_quarter_calculator.test.cjs
+node tests/retail_454_calendar_converter.test.cjs
 node tests/mta_sts_policy_builder.test.cjs
 node tests/tlsa_dane_record_builder.test.cjs
 node tests/electric_field_strength_converter.test.cjs
