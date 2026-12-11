@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <script src="/assets/theme-init.js"></script>
+  <title>TCP Listen Backlog Planner - Virtual Tools</title>
+  <link rel="stylesheet" href="/assets/style.css">
+  <style>
+    .bl-grid .field { flex: 1 1 180px; min-width: 0; }
+    .bl-grid input { min-height: 44px; width: 100%; }
+    .bl-headline { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 10px; }
+    .bl-result { font-size: 30px; font-weight: 700; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+    .bl-unit { color: var(--text-dim); font-size: 14px; }
+    .bl-status { margin: 10px 0 0; font-weight: 600; }
+    .bl-status[data-state="fits"] { color: #15803d; }
+    .bl-status[data-state="capped"] { color: #b45309; }
+    .bl-values { margin: 12px 0 0; }
+    .bl-values div { display: flex; flex-wrap: wrap; gap: 4px 12px; padding: 5px 0; border-top: 1px solid var(--border); }
+    .bl-values dt { min-width: 190px; color: var(--text-dim); }
+    .bl-values dd { margin: 0; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+    .bl-error { color: #b91c1c; font-weight: 600; margin: 12px 0 0; }
+    .bl-error[hidden] { display: none; }
+    .bl-grid input:focus-visible { outline: 3px solid #2563eb; outline-offset: 2px; }
+    @media (max-width: 460px) {
+      .bl-result { font-size: 24px; }
+      .bl-values dt { min-width: 100%; }
+    }
+  </style>
+</head>
+<body>
+  <div id="site-header"></div>
+  <main>
+    <div class="tool-header">
+      <h1>TCP Listen Backlog Planner</h1>
+      <p>Size the listen() backlog for a busy TCP server from the peak connection rate, the longest accept stall and a headroom margin - computed locally in your browser.</p>
+    </div>
+
+    <div class="panel">
+      <div class="row bl-grid">
+        <div class="field">
+          <label for="rate">Peak connection rate (per second)</label>
+          <input type="number" id="rate" value="500" min="1" max="100000" step="1" inputmode="decimal" aria-label="Peak connection rate per second">
+        </div>
+        <div class="field">
+          <label for="stall">Longest accept stall (ms)</label>
+          <input type="number" id="stall" value="100" min="1" max="10000" step="1" inputmode="decimal" aria-label="Longest accept stall in milliseconds">
+        </div>
+      </div>
+
+      <div class="spacer"></div>
+      <div class="row bl-grid">
+        <div class="field">
+          <label for="headroom">Headroom (%)</label>
+          <input type="number" id="headroom" value="50" min="0" max="400" step="5" inputmode="decimal" aria-label="Headroom percentage">
+        </div>
+        <div class="field">
+          <label for="somaxconn">net.core.somaxconn</label>
+          <input type="number" id="somaxconn" value="4096" min="1" max="16777216" step="1" inputmode="numeric" aria-label="Current net.core.somaxconn">
+        </div>
+      </div>
+
+      <p class="bl-error" id="error" role="alert" hidden></p>
+
+      <div class="spacer"></div>
+      <div class="bl-headline">
+        <span class="bl-result" id="result" aria-live="polite">-</span>
+        <span class="bl-unit">queue slots</span>
+      </div>
+      <p class="bl-status" id="status" aria-live="polite">-</p>
+      <dl class="bl-values">
+        <div><dt>Queued during one stall</dt><dd id="queued">-</dd></div>
+        <div><dt>Value to pass to listen()</dt><dd id="effective">-</dd></div>
+        <div><dt>Stall the current limit absorbs</dt><dd id="coverage">-</dd></div>
+      </dl>
+      <p class="note">The plan holds the connections that arrive during one accept stall, rate x stall, with the headroom added: B = ceil(rate x stall / 1000 x (1 + headroom / 100)). Linux silently caps listen()'s backlog at net.core.somaxconn (4096 since Linux 5.4, 128 before), so a larger plan needs a larger somaxconn. The page assumes the accept loop keeps up on average and does not size the SYN queue.</p>
+    </div>
+  </main>
+
+  <script src="/assets/app.js"></script>
+  <script>
+  /* listen-backlog-core:start */
+  var ListenBacklog = (function () {
+    var RATE_BAD = "Enter the peak connection rate as a number from 1 to 100,000 per second.";
+    var STALL_BAD = "Enter the accept stall as a number from 1 to 10,000 milliseconds.";
+    var HEADROOM_BAD = "Enter the headroom as a percentage from 0 to 400.";
+    var SOMAX_BAD = "Enter the current somaxconn as a whole number from 1 to 16,777,216.";
+
+    function parseNumber(raw, message) {
+      if (typeof raw === "number") {
+        if (Number.isFinite(raw)) return raw;
+        throw new Error(message);
+      }
+      var str = String(raw == null ? "" : raw).trim();
+      if (!/^\d+(?:\.\d+)?$/.test(str)) throw new Error(message);
+      var value = Number(str);
+      if (!Number.isFinite(value)) throw new Error(message);
+      return value;
+    }
+
+    function checkRange(value, min, max, message) {
+      if (!(value >= min && value <= max)) throw new Error(message);
+      return value;
+    }
+
+    function compute(rate, stallMs, headroomPct, somaxconn) {
+      var queued = rate * stallMs / 1000;
+      var wanted = Math.round(queued * (1 + headroomPct / 100) * 1000000) / 1000000;
+      var recommended = Math.max(1, Math.ceil(wanted));
+      var effective = Math.min(recommended, somaxconn);
+      return {
+        rate: rate,
+        stallMs: stallMs,
+        headroomPct: headroomPct,
+        somaxconn: somaxconn,
+        queued: queued,
+        recommended: recommended,
+        effective: effective,
+        coveredSeconds: somaxconn / rate,
+        fits: recommended <= somaxconn,
+        deficit: Math.max(0, recommended - somaxconn)
+      };
+    }
+
+    function evaluate(input) {
+      var rate = checkRange(parseNumber(input.rate, RATE_BAD), 1, 100000, RATE_BAD);
+      var stallMs = checkRange(parseNumber(input.stall, STALL_BAD), 1, 10000, STALL_BAD);
+      var headroomPct = checkRange(parseNumber(input.headroom, HEADROOM_BAD), 0, 400, HEADROOM_BAD);
+      var somaxconn = parseNumber(input.somaxconn, SOMAX_BAD);
+      if (!Number.isInteger(somaxconn)) throw new Error(SOMAX_BAD);
+      checkRange(somaxconn, 1, 16777216, SOMAX_BAD);
+      return compute(rate, stallMs, headroomPct, somaxconn);
+    }
+
+    return {
+      parseNumber: parseNumber,
+      compute: compute,
+      evaluate: evaluate,
+      error: {
+        rate: RATE_BAD,
+        stall: STALL_BAD,
+        headroom: HEADROOM_BAD,
+        somaxconn: SOMAX_BAD
+      }
+    };
+  })();
+  /* listen-backlog-core:end */
+  </script>
+  <script>
+  (function () {
+    var rateEl = document.getElementById("rate");
+    var stallEl = document.getElementById("stall");
+    var headroomEl = document.getElementById("headroom");
+    var somaxconnEl = document.getElementById("somaxconn");
+    var errorEl = document.getElementById("error");
+    var resultEl = document.getElementById("result");
+    var statusEl = document.getElementById("status");
+    var queuedEl = document.getElementById("queued");
+    var effectiveEl = document.getElementById("effective");
+    var coverageEl = document.getElementById("coverage");
+    var fields = [rateEl, stallEl, headroomEl, somaxconnEl];
+
+    function clearResults() {
+      resultEl.textContent = "-";
+      statusEl.textContent = "-";
+      statusEl.removeAttribute("data-state");
+      queuedEl.textContent = "-";
+      effectiveEl.textContent = "-";
+      coverageEl.textContent = "-";
+    }
+
+    function clearInvalid() {
+      fields.forEach(function (node) { node.removeAttribute("aria-invalid"); });
+    }
+
+    function markInvalid(input, message) {
+      clearInvalid();
+      if (input && input.setAttribute) input.setAttribute("aria-invalid", "true");
+      errorEl.textContent = message;
+      errorEl.hidden = false;
+      clearResults();
+    }
+
+    function group(value) {
+      return Math.round(value).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+    }
+
+    function formatCount(value) {
+      if (value >= 1000) return group(value);
+      if (value >= 100) return value.toFixed(0);
+      if (value >= 10) return value.toFixed(1);
+      if (value >= 1) return value.toFixed(2);
+      return value.toFixed(3);
+    }
+
+    function formatStall(value) {
+      return Number.isInteger(value) ? String(value) : value.toFixed(1);
+    }
+
+    function formatSeconds(value) {
+      if (value >= 120) return (value / 60).toFixed(1) + " min";
+      if (value >= 10) return value.toFixed(1) + " s";
+      return value.toFixed(2) + " s";
+    }
+
+    function run() {
+      var out;
+      try {
+        out = ListenBacklog.evaluate({
+          rate: rateEl.value,
+          stall: stallEl.value,
+          headroom: headroomEl.value,
+          somaxconn: somaxconnEl.value
+        });
+      } catch (error) {
+        var message = error && error.message ? error.message : ListenBacklog.error.rate;
+        var target = rateEl;
+        if (message === ListenBacklog.error.stall) target = stallEl;
+        else if (message === ListenBacklog.error.headroom) target = headroomEl;
+        else if (message === ListenBacklog.error.somaxconn) target = somaxconnEl;
+        markInvalid(target, message);
+        return;
+      }
+      clearInvalid();
+      errorEl.hidden = true;
+      errorEl.textContent = "";
+      resultEl.textContent = group(out.recommended);
+      if (out.fits) {
+        statusEl.textContent = "Fits: somaxconn " + group(out.somaxconn) + " covers the " + group(out.recommended) + "-slot plan.";
+        statusEl.setAttribute("data-state", "fits");
+      } else {
+        statusEl.textContent = "Capped: raise net.core.somaxconn to " + group(out.recommended) + " or the kernel uses " + group(out.somaxconn) + ".";
+        statusEl.setAttribute("data-state", "capped");
+      }
+      queuedEl.textContent = formatCount(out.queued) + " connections in " + formatStall(out.stallMs) + " ms";
+      effectiveEl.textContent = "listen(fd, " + group(out.effective) + ")";
+      coverageEl.textContent = formatSeconds(out.coveredSeconds) + " at " + group(out.rate) + " connections/s";
+    }
+
+    fields.forEach(function (node) {
+      node.addEventListener("input", run);
+      node.addEventListener("change", run);
+    });
+    run();
+  })();
+  </script>
+</body>
+</html>
