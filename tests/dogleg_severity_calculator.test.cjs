@@ -180,8 +180,8 @@ assert.equal(C.FT_PER_M, 0.3048);
 assert.equal(C.MIN_INTERVAL, 0.1);
 
 // ---- Catalog record: counts, cases and metadata.
-assert.equal(catalog.tools.length, 2881, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2620, 'public tools');
+assert.equal(catalog.tools.length, 2882, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2621, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Oil, Gas & Marine Engineering').length, 71,
   'Oil, Gas & Marine Engineering count');
 assert.equal(record.category, 'Oil, Gas & Marine Engineering');
