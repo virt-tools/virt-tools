@@ -205,9 +205,9 @@ assert.equal(new Set(record.tags).size, record.tags.length, 'tags are internally
 for (const tag of ['home-systems', 'radiator', 'hydronic-heating', 'heat-pump', 'delta-t', 'planning']) {
   assert.ok(record.tags.includes(tag), 'new tag present: ' + tag);
 }
-assert.equal(catalog.tools.length, 2892, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2631, 'public tools');
-assert.equal(catalog.tools.filter((tool) => tool.category === 'Home Systems').length, 72, 'Home Systems records');
+assert.equal(catalog.tools.length, 2893, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2632, 'public tools');
+assert.equal(catalog.tools.filter((tool) => tool.category === 'Home Systems').length, 73, 'Home Systems records');
 
 // ---- Page contract: shared assets, labelled controls, no storage or network.
 assert.ok(/<html lang="en">/.test(html), 'the page declares its language');

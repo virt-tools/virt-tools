@@ -41,8 +41,8 @@ assert.equal(record.testCases.length, 22);
 assert.equal(record.testCases.filter((item) => item.kind === 'golden').length, 5);
 assert.equal(record.testCases.filter((item) => item.kind === 'boundary').length, 5);
 assert.equal(record.testCases.filter((item) => item.kind === 'validation').length, 12);
-assert.equal(catalog.tools.length, 2892, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2631, 'public tools');
+assert.equal(catalog.tools.length, 2893, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2632, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Converters').length, 72,
   'Converters count');
 
