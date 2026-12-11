@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <script src="/assets/theme-init.js"></script>
+  <title>Micro-Hydro Power Calculator - Virtual Tools</title>
+  <link rel="stylesheet" href="/assets/style.css">
+  <style>
+    .mh-pair { align-items: stretch; }
+    .mh-pair input[type="number"] { flex: 1 1 120px; min-width: 0; min-height: 44px; }
+    .mh-pair select { flex: 0 0 auto; width: auto; min-height: 44px; }
+    .mh-grid .field { flex: 1 1 160px; min-width: 0; }
+    .mh-headline { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 10px; }
+    .mh-result { font-size: 30px; font-weight: 700; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+    .mh-unit { color: var(--text-dim); font-size: 14px; }
+    .mh-values { margin: 12px 0 0; }
+    .mh-values div { display: flex; flex-wrap: wrap; gap: 4px 12px; padding: 5px 0; border-top: 1px solid var(--border); }
+    .mh-values dt { min-width: 150px; color: var(--text-dim); }
+    .mh-values dd { margin: 0; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+    .mh-error { color: #b91c1c; font-weight: 600; margin: 12px 0 0; }
+    .mh-error[hidden] { display: none; }
+    .mh-pair input:focus-visible, .mh-pair select:focus-visible, .mh-grid input:focus-visible {
+      outline: 3px solid #2563eb;
+      outline-offset: 2px;
+    }
+    @media (max-width: 460px) {
+      .mh-result { font-size: 24px; }
+      .mh-values dt { min-width: 100%; }
+    }
+  </style>
+</head>
+<body>
+  <div id="site-header"></div>
+  <main>
+    <div class="tool-header">
+      <h1>Micro-Hydro Power Calculator</h1>
+      <p>Estimate the electric power and annual energy from a small water turbine using the head, the design flow and a combined efficiency - computed locally in your browser.</p>
+    </div>
+
+    <div class="panel">
+      <div class="row">
+        <div class="field">
+          <label for="head">Head (vertical drop)</label>
+          <div class="row mh-pair">
+            <input type="number" id="head" value="10" min="0.5" max="500" step="0.1" inputmode="decimal" aria-label="Head">
+            <select id="head-unit" aria-label="Head unit">
+              <option value="m" selected>m</option>
+              <option value="ft">ft</option>
+            </select>
+          </div>
+        </div>
+        <div class="field">
+          <label for="flow">Design flow</label>
+          <div class="row mh-pair">
+            <input type="number" id="flow" value="100" min="1" max="20000" step="1" inputmode="decimal" aria-label="Design flow">
+            <select id="flow-unit" aria-label="Flow unit">
+              <option value="L/s" selected>L/s</option>
+              <option value="m3/s">m3/s</option>
+              <option value="US gpm">US gpm</option>
+              <option value="cfs">cfs</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <div class="spacer"></div>
+      <div class="row mh-grid">
+        <div class="field">
+          <label for="efficiency">Efficiency (%)</label>
+          <input type="number" id="efficiency" value="60" min="10" max="95" step="1" inputmode="decimal" aria-label="Combined turbine and generator efficiency">
+        </div>
+        <div class="field">
+          <label for="capacity">Time at design flow (%)</label>
+          <input type="number" id="capacity" value="50" min="1" max="100" step="1" inputmode="decimal" aria-label="Share of the year at design flow">
+        </div>
+        <div class="field">
+          <label for="velocity">Penstock velocity (m/s)</label>
+          <input type="number" id="velocity" value="2" min="0.5" max="6" step="0.1" inputmode="decimal" aria-label="Maximum penstock velocity">
+        </div>
+      </div>
+
+      <p class="mh-error" id="error" role="alert" hidden></p>
+
+      <div class="spacer"></div>
+      <div class="mh-headline">
+        <span class="mh-result" id="result" aria-live="polite">-</span>
+        <span class="mh-unit">kW electric</span>
+      </div>
+      <dl class="mh-values">
+        <div><dt>Hydraulic power</dt><dd id="hydraulic">-</dd></div>
+        <div><dt>Annual energy</dt><dd id="energy">-</dd></div>
+        <div><dt>Penstock inside diameter</dt><dd id="penstock">-</dd></div>
+        <div><dt>Head and flow used</dt><dd id="used">-</dd></div>
+      </dl>
+      <p class="note">Hydraulic power is P = rho x g x Q x H with rho = 1000 kg/m3 and g = 9.80665 m/s2, and the electric output multiplies that by the combined turbine, drive and generator efficiency. The diameter is the inside diameter that keeps the design flow at the chosen velocity, D = sqrt(4Q / (pi x v)). The page does not subtract penstock friction, screen or intake losses from the head, so enter the net head if you know it; it also assumes a constant design flow and does not size the turbine, generator or electrical protection.</p>
+    </div>
+  </main>
+
+  <script src="/assets/app.js"></script>
+  <script>
+  /* micro-hydro-core:start */
+  var MicroHydro = (function () {
+    var HEAD_BAD = "Enter the head as a number from 0.5 to 500 m (1.6 to 1,640 ft).";
+    var FLOW_BAD = "Enter the design flow as a number from 1 to 20,000 L/s (0.001 to 20 m3/s).";
+    var EFF_BAD = "Enter the combined turbine and generator efficiency from 10 to 95 percent.";
+    var CF_BAD = "Enter the share of the year at design flow from 1 to 100 percent.";
+    var VEL_BAD = "Enter the penstock velocity as a number from 0.5 to 6 m/s.";
+    var G = 9.80665;
+    var HOURS_PER_YEAR = 8760;
+    var HEAD_UNITS = { m: 1, ft: 0.3048 };
+    var FLOW_UNITS = { "L/s": 0.001, "m3/s": 1, "US gpm": 0.0000630901964, cfs: 0.028316846592 };
+
+    function parseNumber(raw, message) {
+      if (typeof raw === "number") {
+        if (Number.isFinite(raw)) return raw;
+        throw new Error(message);
+      }
+      var str = String(raw == null ? "" : raw).trim();
+      if (!/^\d+(?:\.\d+)?$/.test(str)) throw new Error(message);
+      var value = Number(str);
+      if (!Number.isFinite(value)) throw new Error(message);
+      return value;
+    }
+
+    function checkRange(value, min, max, message) {
+      if (!(value >= min && value <= max)) throw new Error(message);
+      return value;
+    }
+
+    function headToMetres(raw, unit) {
+      if (!Object.prototype.hasOwnProperty.call(HEAD_UNITS, unit)) throw new Error(HEAD_BAD);
+      return checkRange(parseNumber(raw, HEAD_BAD) * HEAD_UNITS[unit], 0.5, 500, HEAD_BAD);
+    }
+
+    function flowToCubicMetres(raw, unit) {
+      if (!Object.prototype.hasOwnProperty.call(FLOW_UNITS, unit)) throw new Error(FLOW_BAD);
+      return checkRange(parseNumber(raw, FLOW_BAD) * FLOW_UNITS[unit], 0.001, 20, FLOW_BAD);
+    }
+
+    function compute(headM, flowM3s, efficiency, capacityFactor, velocity) {
+      var hydraulicKw = 1000 * G * flowM3s * headM / 1000;
+      var electricKw = hydraulicKw * efficiency / 100;
+      var annualKwh = electricKw * HOURS_PER_YEAR * capacityFactor / 100;
+      var penstockMm = Math.sqrt(4 * flowM3s / (Math.PI * velocity)) * 1000;
+      return {
+        hydraulicKw: hydraulicKw,
+        electricKw: electricKw,
+        annualKwh: annualKwh,
+        penstockMm: penstockMm,
+        penstockIn: penstockMm / 25.4,
+        headM: headM,
+        flowM3s: flowM3s
+      };
+    }
+
+    function evaluate(input) {
+      var headM = headToMetres(input.head, input.headUnit || "m");
+      var flowM3s = flowToCubicMetres(input.flow, input.flowUnit || "L/s");
+      var efficiency = checkRange(parseNumber(input.efficiency, EFF_BAD), 10, 95, EFF_BAD);
+      var capacityFactor = checkRange(parseNumber(input.capacityFactor, CF_BAD), 1, 100, CF_BAD);
+      var velocity = checkRange(parseNumber(input.velocity, VEL_BAD), 0.5, 6, VEL_BAD);
+      return compute(headM, flowM3s, efficiency, capacityFactor, velocity);
+    }
+
+    return {
+      parseNumber: parseNumber,
+      headToMetres: headToMetres,
+      flowToCubicMetres: flowToCubicMetres,
+      compute: compute,
+      evaluate: evaluate,
+      error: {
+        head: HEAD_BAD,
+        flow: FLOW_BAD,
+        efficiency: EFF_BAD,
+        capacityFactor: CF_BAD,
+        velocity: VEL_BAD
+      }
+    };
+  })();
+  /* micro-hydro-core:end */
+  </script>
+  <script>
+  (function () {
+    var headEl = document.getElementById("head");
+    var headUnitEl = document.getElementById("head-unit");
+    var flowEl = document.getElementById("flow");
+    var flowUnitEl = document.getElementById("flow-unit");
+    var efficiencyEl = document.getElementById("efficiency");
+    var capacityEl = document.getElementById("capacity");
+    var velocityEl = document.getElementById("velocity");
+    var errorEl = document.getElementById("error");
+    var resultEl = document.getElementById("result");
+    var hydraulicEl = document.getElementById("hydraulic");
+    var energyEl = document.getElementById("energy");
+    var penstockEl = document.getElementById("penstock");
+    var usedEl = document.getElementById("used");
+    var fields = [headEl, headUnitEl, flowEl, flowUnitEl, efficiencyEl, capacityEl, velocityEl];
+
+    function clearResults() {
+      resultEl.textContent = "-";
+      hydraulicEl.textContent = "-";
+      energyEl.textContent = "-";
+      penstockEl.textContent = "-";
+      usedEl.textContent = "-";
+    }
+
+    function clearInvalid() {
+      fields.forEach(function (node) { node.removeAttribute("aria-invalid"); });
+    }
+
+    function markInvalid(input, message) {
+      clearInvalid();
+      if (input && input.setAttribute) input.setAttribute("aria-invalid", "true");
+      errorEl.textContent = message;
+      errorEl.hidden = false;
+      clearResults();
+    }
+
+    function group(value) {
+      return Math.round(value).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+    }
+
+    function formatKw(value) {
+      if (value >= 100) return value.toFixed(0);
+      if (value >= 10) return value.toFixed(1);
+      if (value >= 0.01) return value.toFixed(2);
+      return value.toFixed(4);
+    }
+
+    function formatKwh(value) {
+      if (value >= 100) return group(value);
+      if (value >= 1) return value.toFixed(1);
+      return value.toFixed(3);
+    }
+
+    function run() {
+      var out;
+      try {
+        out = MicroHydro.evaluate({
+          head: headEl.value,
+          headUnit: headUnitEl.value,
+          flow: flowEl.value,
+          flowUnit: flowUnitEl.value,
+          efficiency: efficiencyEl.value,
+          capacityFactor: capacityEl.value,
+          velocity: velocityEl.value
+        });
+      } catch (error) {
+        var message = error && error.message ? error.message : MicroHydro.error.head;
+        var target = headEl;
+        if (message === MicroHydro.error.flow) target = flowEl;
+        else if (message === MicroHydro.error.efficiency) target = efficiencyEl;
+        else if (message === MicroHydro.error.capacityFactor) target = capacityEl;
+        else if (message === MicroHydro.error.velocity) target = velocityEl;
+        markInvalid(target, message);
+        return;
+      }
+      clearInvalid();
+      errorEl.hidden = true;
+      errorEl.textContent = "";
+      resultEl.textContent = formatKw(out.electricKw);
+      hydraulicEl.textContent = formatKw(out.hydraulicKw) + " kW (" + (out.hydraulicKw / 0.7456998715822702).toFixed(1) + " hp)";
+      energyEl.textContent = formatKwh(out.annualKwh) + " kWh per year";
+      penstockEl.textContent = Math.round(out.penstockMm) + " mm (" + out.penstockIn.toFixed(1) + " in)";
+      usedEl.textContent = (out.flowM3s * 1000).toFixed(0) + " L/s at " + out.headM.toFixed(2) + " m";
+    }
+
+    fields.forEach(function (node) {
+      node.addEventListener("input", run);
+      node.addEventListener("change", run);
+    });
+    run();
+  })();
+  </script>
+</body>
+</html>

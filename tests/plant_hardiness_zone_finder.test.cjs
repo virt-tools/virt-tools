@@ -49,9 +49,9 @@ for (const source of record.sources) {
 assert.equal(record.sources[0].url, 'https://planthardiness.ars.usda.gov/');
 assert.match(record.sources[1].url, /usda-unveils-updated-plant-hardiness-zone-map$/);
 
-assert.equal(catalog.tools.length, 2887, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2626, 'public tools');
-assert.equal(catalog.tools.filter((tool) => tool.category === 'Environment').length, 72, 'Environment count');
+assert.equal(catalog.tools.length, 2888, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2627, 'public tools');
+assert.equal(catalog.tools.filter((tool) => tool.category === 'Environment').length, 73, 'Environment count');
 
 // The slug, name and aliases must not be shared with another record.
 for (const tool of catalog.tools) {

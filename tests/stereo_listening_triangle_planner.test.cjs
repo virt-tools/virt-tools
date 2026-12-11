@@ -142,8 +142,8 @@ assert.ok(record.sources.some((source) => source.url.includes('genelec.com')), '
 assert.ok(record.sources.some((source) => source.url.includes('itu.int')), 'ITU-R BS.775 is cited');
 assert.ok(!/\bbearer\b/i.test(JSON.stringify(record)), 'no feedback identifiers');
 
-assert.equal(catalog.tools.length, 2887, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2626, 'public tools');
+assert.equal(catalog.tools.length, 2888, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2627, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Audio').length, 72, 'Audio count');
 
 // ---- Every catalog case replays through the same core the page uses.

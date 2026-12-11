@@ -892,6 +892,7 @@ node tests/volleyball_court_marking_calculator.test.cjs
 node tests/milling_chip_thinning_calculator.test.cjs
 node tests/nps_dn_pipe_size_converter.test.cjs
 node tests/cycling_tss_calculator.test.cjs
+node tests/micro_hydro_power_calculator.test.cjs
 
 python3 -m unittest discover -s tests -p 'test_*.py'
 
