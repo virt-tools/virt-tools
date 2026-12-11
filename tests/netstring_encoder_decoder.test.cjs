@@ -242,8 +242,8 @@ for (const value of [record.name, ...record.aliases]) {
 }
 
 // ---- Catalog totals and the category this tool joins.
-assert.equal(catalog.tools.length, 2883, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2622, 'public tools');
+assert.equal(catalog.tools.length, 2884, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2623, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Encoding').length, 72, 'Encoding count');
 
 // ---- Page contract.
