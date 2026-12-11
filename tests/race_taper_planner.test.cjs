@@ -196,9 +196,9 @@ for (const alias of record.aliases) {
 }
 
 const publicCount = catalog.tools.filter((tool) => tool.listed).length;
-assert.equal(catalog.tools.length, 2877, 'catalog records');
-assert.equal(publicCount, 2616, 'public total');
-assert.equal(catalog.tools.filter((tool) => tool.category === 'Health').length, 58, 'Health count');
+assert.equal(catalog.tools.length, 2878, 'catalog records');
+assert.equal(publicCount, 2617, 'public total');
+assert.equal(catalog.tools.filter((tool) => tool.category === 'Health').length, 59, 'Health count');
 assert.equal(catalog.tools.filter((tool) => tool.slug === slug).length, 1, 'the slug appears once');
 
 console.log('race taper: ' + record.testCases.length + ' catalog cases, both taper models, parser and page contracts passed');

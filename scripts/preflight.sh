@@ -882,6 +882,7 @@ node tests/modbus_frame_decoder.test.cjs
 node tests/wiegand_card_decoder.test.cjs
 node tests/pocsag_codeword_decoder.test.cjs
 node tests/pie_crust_ratio_calculator.test.cjs
+node tests/trimp_training_impulse_calculator.test.cjs
 
 python3 -m unittest discover -s tests -p 'test_*.py'
 
