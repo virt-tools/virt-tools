@@ -203,8 +203,8 @@ assert.equal(entry.sources.length, 2, 'both reference sources must be cited');
 for (const source of entry.sources) assert.match(source.url, /^https:\/\/en\.wikipedia\.org\/wiki\//);
 assert.ok(entry.sources[0].title.includes('Heat of combustion') && entry.sources[0].title.includes('890.7'),
   'the heating-value source must name the values it supports');
-assert.equal(catalog.tools.length, 2899, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2637, 'public tools');
+assert.equal(catalog.tools.length, 2900, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2638, 'public tools');
 const kinds = Object.fromEntries(['golden', 'boundary', 'validation'].map((kind) =>
   [kind, entry.testCases.filter((testCase) => testCase.kind === kind).length]));
 assert.deepEqual(kinds, { golden: 6, boundary: 5, validation: 8 });
