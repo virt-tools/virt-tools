@@ -196,8 +196,8 @@ for (const alias of record.aliases) {
 }
 
 const publicCount = catalog.tools.filter((tool) => tool.listed).length;
-assert.equal(catalog.tools.length, 2912, 'catalog records');
-assert.equal(publicCount, 2650, 'public total');
+assert.equal(catalog.tools.length, 2913, 'catalog records');
+assert.equal(publicCount, 2651, 'public total');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Health').length, 60, 'Health count');
 assert.equal(catalog.tools.filter((tool) => tool.slug === slug).length, 1, 'the slug appears once');
 
