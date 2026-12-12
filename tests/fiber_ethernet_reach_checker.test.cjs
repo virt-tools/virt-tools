@@ -182,9 +182,9 @@ for (const grade of C.GRADES) {
 const catalog = JSON.parse(fs.readFileSync(path.join(root, 'frontend/assets/tool-catalog.json'), 'utf8'));
 const record = catalog.tools.find((tool) => tool.slug === slug);
 assert.ok(record, 'catalog record missing');
-assert.equal(catalog.tools.length, 2911, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2649, 'public tools');
-assert.equal(catalog.tools.filter((tool) => tool.category === 'IT & Networking').length, 73, 'IT & Networking count');
+assert.equal(catalog.tools.length, 2912, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2650, 'public tools');
+assert.equal(catalog.tools.filter((tool) => tool.category === 'IT & Networking').length, 74, 'IT & Networking count');
 assert.equal(record.name, 'Fiber Ethernet Reach Checker');
 assert.equal(record.category, 'IT & Networking');
 assert.equal(record.subcategory, 'Estimation & calculation');
