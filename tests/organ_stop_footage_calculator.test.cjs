@@ -208,7 +208,7 @@ assert.ok(/@media \(max-width:360px\)/.test(html), 'small-screen rule missing');
 assert.ok(!/style="[^"]*width:\s*\d{3,}px/.test(html), 'fixed wide inline styles');
 
 const publicCount = catalog.tools.filter((tool) => tool.listed).length;
-assert.equal(publicCount, 2643, 'public total');
+assert.equal(publicCount, 2644, 'public total');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Music').length, 73, 'Music count');
 
 console.log('organ-stop-footage: ' + fixture.cases.length + ' catalog cases, published cents constants, identities and page contracts passed');

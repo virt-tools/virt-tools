@@ -190,9 +190,9 @@ for (const source of record.sources) {
   if (source.url) assert.match(source.url, /^https:\/\//);
 }
 assert.equal(record.sources.filter((source) => source.url).length, 3, 'three fetched pages are cited');
-assert.equal(catalog.tools.filter((tool) => tool.category === 'Converters').length, 72, 'Converters count');
-assert.equal(catalog.tools.length, 2905, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2643, 'public tools');
+assert.equal(catalog.tools.filter((tool) => tool.category === 'Converters').length, 73, 'Converters count');
+assert.equal(catalog.tools.length, 2906, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2644, 'public tools');
 
 // New keys and tags do not shadow another record.
 const keyOwners = new Map();
