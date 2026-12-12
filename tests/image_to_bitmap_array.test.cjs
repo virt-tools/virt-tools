@@ -182,8 +182,8 @@ for (const id of ['file-help', 'width-help', 'height-help', 'mode-help', 'thresh
 assert.ok(html.includes('<h1>Image to Bitmap Array Converter</h1>'), 'page heading');
 
 const publicCount = catalog.tools.filter((tool) => tool.listed).length;
-assert.equal(catalog.tools.length, 2922, 'catalog total');
-assert.equal(publicCount, 2660, 'public total');
+assert.equal(catalog.tools.length, 2923, 'catalog total');
+assert.equal(publicCount, 2661, 'public total');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Image').length, 74, 'Image count');
 
 console.log('image to bitmap array: ' + fixture.cases.length + ' catalog cases, the reference fixture, the packing identities and page contracts passed');
