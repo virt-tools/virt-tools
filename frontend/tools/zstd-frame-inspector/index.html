@@ -1,0 +1,833 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<script src="/assets/theme-init.js"></script>
+<title>Zstandard Frame Inspector &mdash; Virtual Tools</title>
+<meta name="description" content="Walk a Zstandard (.zst) frame from its hex bytes: the frame header descriptor, window size, dictionary ID and declared content size, every block's type and size, the checksum, skippable frames and the totals. Runs in your browser.">
+<link rel="stylesheet" href="/assets/style.css">
+<style>
+.field{display:flex;flex-direction:column;gap:6px;margin:0;min-width:0}
+.field label{font-size:13px;color:var(--text-dim,#9aa3b2)}
+.field textarea{box-sizing:border-box;width:100%;min-height:150px;padding:10px 12px;border-radius:8px;
+  border:1px solid var(--border,#2a2f3a);background:var(--bg-elev,#171a21);color:var(--text,#e6e6e6);
+  font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:14px;line-height:1.45;resize:vertical;
+  outline:none;overflow-wrap:anywhere;white-space:pre-wrap;tab-size:4}
+.field textarea:focus,.field textarea:focus-visible{outline:2px solid var(--accent,#6ea8fe);outline-offset:1px}
+.field textarea::placeholder{color:var(--text-dim,#9aa3b2)}
+.file-row{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:12px 0 0}
+.file-row label{font-size:13px;color:var(--text-dim,#9aa3b2)}
+.file-row input[type="file"]{font:inherit;font-size:13px;max-width:100%;color:var(--text,#e6e6e6)}
+.hint{font-size:.82rem;line-height:1.4;margin:10px 0 0;color:var(--text-dim,#9aa3b2)}
+.actions{display:flex;gap:10px;flex-wrap:wrap;margin:12px 0 0}
+.actions button{font:inherit;font-size:13.5px;font-weight:600;padding:10px 22px;border-radius:8px;
+  border:1px solid var(--accent,#6ea8fe);background:var(--accent,#6ea8fe);color:var(--on-accent,var(--bg,#0b1017));
+  cursor:pointer;min-height:44px}
+.actions button:hover{filter:brightness(1.08)}
+.actions button:focus,.actions button:focus-visible{outline:3px solid var(--accent,#6ea8fe);outline-offset:2px}
+.actions button.ghost{background:transparent;color:var(--accent,#6ea8fe)}
+.err{color:var(--bad,#f87171);font-size:13px;margin:10px 0 0;min-height:1.2em}
+.out:empty{display:none}
+.out{margin:16px 0 0}
+.out .lead{background:var(--bg-elev,#171a21);border:1px solid var(--border,#2a2f3a);border-radius:10px;padding:16px}
+.out .label{text-align:center;font-size:11px;letter-spacing:.09em;text-transform:uppercase;color:var(--text-dim,#9aa3b2)}
+.out .big{font-size:clamp(1.3rem,6vw,1.9rem);font-weight:800;text-align:center;padding:2px 0 4px;line-height:1.3;overflow-wrap:anywhere}
+.out .sub{text-align:center;color:var(--text-dim,#9aa3b2);font-size:13px;margin:4px 0 0;line-height:1.45;overflow-wrap:anywhere}
+.rows{margin:14px 0 0;display:flex;flex-direction:column;gap:8px}
+.rows .row{display:flex;justify-content:space-between;align-items:baseline;gap:14px;border-top:1px solid var(--border,#2a2f3a);padding:8px 0 0}
+.rows .k{font-size:13px;color:var(--text-dim,#9aa3b2);flex:0 1 auto;min-width:0}
+.rows .v{font-family:ui-monospace,monospace;font-size:14px;text-align:right;overflow-wrap:anywhere;min-width:0}
+.frame{background:var(--bg-elev,#171a21);border:1px solid var(--border,#2a2f3a);border-radius:10px;padding:14px 16px;margin:14px 0 0}
+.frame h3{font-size:14px;margin:0;display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.frame h3 .tag{font-size:10.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--text-dim,#9aa3b2);border:1px solid var(--border,#2a2f3a);border-radius:999px;padding:2px 8px;font-weight:600}
+.frame .span{font-size:12.5px;color:var(--text-dim,#9aa3b2);margin:4px 0 0}
+.blocks{list-style:none;margin:12px 0 0;padding:0;display:flex;flex-direction:column;gap:6px}
+.blocks li{display:flex;flex-wrap:wrap;align-items:baseline;gap:8px;font-family:ui-monospace,monospace;font-size:12.5px;
+  border-left:2px solid var(--border,#2a2f3a);padding:3px 0 3px 10px;overflow-wrap:anywhere}
+.blocks li .idx{color:var(--text-dim,#9aa3b2);min-width:2.4em}
+.blocks li .type{font-weight:700}
+.blocks li .dim{color:var(--text-dim,#9aa3b2)}
+.blocks li.raw{border-left-color:var(--accent,#6ea8fe)}
+.blocks li.rle{border-left-color:#a78bfa}
+.blocks li.comp{border-left-color:#34d399}
+.blocks li.bad{border-left-color:var(--bad,#f87171)}
+.blocks .more{font-size:12.5px;color:var(--text-dim,#9aa3b2);border-left-color:transparent;padding:2px 0 2px 10px}
+.problems{margin:18px 0 0}
+.problems h2{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--text-dim,#9aa3b2);margin:0 0 8px}
+.problems ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.problems li{font-size:13.5px;line-height:1.45;border-left:2px solid var(--warn,#fbbf24);padding:2px 0 2px 10px;overflow-wrap:anywhere}
+.problems li.error{border-left-color:var(--bad,#f87171)}
+.problems li.info{border-left-color:var(--border,#2a2f3a);color:var(--text-dim,#9aa3b2)}
+.note{font-size:.88rem;line-height:1.55;color:var(--text-dim,#9aa3b2);margin:16px 0 0}
+.note code{font-family:ui-monospace,monospace;font-size:.92em}
+[hidden]{display:none !important}
+@media (max-width:560px){
+  .actions button{flex:1 1 auto}
+  .rows .row{flex-direction:column;align-items:flex-start;gap:2px}
+  .rows .v{text-align:left}
+}
+</style>
+</head>
+<body>
+<div id="site-header"></div>
+<main>
+<div class="tool-header">
+<h1>Zstandard Frame Inspector</h1>
+<p>Paste the bytes of a .zst file as hex, or open one from disk, and read every frame header, block and checksum.</p>
+</div>
+<div class="panel">
+<form id="zstd-form" novalidate>
+<div class="field">
+<label for="hex-text">Frame bytes (hex)</label>
+<textarea id="hex-text" name="hex" rows="7" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="28 b5 2f fd 24 1e 6d 00 00 38 68 65 6c 6c 6f 20 0a 01 00 a9 4b 11 1a 48 72 ab"></textarea>
+</div>
+<div class="file-row">
+<label for="file-input">Or read a local file</label>
+<input type="file" id="file-input" accept=".zst,.zstd,application/zstd,application/octet-stream">
+</div>
+<p class="hint">Plain, space-separated or grouped hex, and the columns of <code>xxd</code> and <code>hexdump -C</code> all work; press Ctrl+Enter to inspect. Up to 262,144 bytes are read, and a file is opened locally and never uploaded.</p>
+<div class="err" id="err" role="alert" aria-live="polite"></div>
+<div class="actions">
+<button type="submit">Inspect</button>
+<button type="button" class="ghost" id="example">Load example</button>
+<button type="button" class="ghost" id="clear">Clear</button>
+</div>
+</form>
+<div class="out" id="out" aria-live="polite" aria-atomic="true"></div>
+<div class="problems" id="problems" hidden>
+<h2>Notes</h2>
+<ul id="problems-list"></ul>
+</div>
+<p class="note">A Zstandard frame opens with the four-byte magic number <code>28 b5 2f fd</code>, then a header whose first byte selects the optional fields: two bits for the content-size field size, the single-segment bit (which drops the window descriptor and forces the content size to be present), an unused and a reserved bit, the checksum bit and two bits for the dictionary-ID size. Without the single-segment bit a window descriptor follows, holding a 5-bit exponent and a 3-bit mantissa: <code>windowLog = 10 + exponent</code>, <code>windowBase = 1 &lt;&lt; windowLog</code>, and the window size is <code>windowBase + windowBase / 8 * mantissa</code>. A two-byte content-size field carries an implicit offset of 256; the others are read directly, all little-endian. Blocks follow, each with a three-byte header: bit 0 marks the last block, bits 1-2 the type (0 raw, 1 RLE, 2 compressed, 3 reserved) and bits 3-23 the size, which is the content length for raw and compressed blocks and the repeat count for an RLE block. The optional four-byte checksum is the low half of an XXH64 of the decoded data. Magic numbers <code>50 2a 4d 18</code> to <code>5f 2a 4d 18</code> open a skippable frame, an eight-byte header whose user data is ignored. This page reads the container only: it never decompresses, so the decoded size of a compressed block is not known here, the declared content size comes from the frame header, and block contents and checksums are not verified. Everything runs in your browser; nothing is uploaded or stored.</p>
+</div>
+</main>
+<script src="/assets/app.js"></script>
+<script>
+/* zstd-frame-core:start */
+var ZstdFrameCore = (function(){
+  "use strict";
+  var MAGIC = 0xFD2FB528;
+  var SKIP_BASE = 0x184D2A50;
+  var SKIP_MASK = 0xFFFFFFF0;
+  var MAX_BYTES = 262144;
+  var MAX_FRAMES = 64;
+  var MAX_BLOCKS = 100000;
+  var BLOCK_LIMIT = 131072;
+  var TYPE_NAMES = { 0: "Raw", 1: "RLE", 2: "Compressed", 3: "Reserved" };
+  var ROW_TYPES = ["raw", "rle", "comp", "bad"];
+
+  function fail(message){
+    throw new Error(message);
+  }
+
+  function readU16(bytes, offset){
+    return bytes[offset] + bytes[offset + 1] * 256;
+  }
+
+  function readU24(bytes, offset){
+    return bytes[offset] + bytes[offset + 1] * 256 + bytes[offset + 2] * 65536;
+  }
+
+  function readU32(bytes, offset){
+    return bytes[offset] + bytes[offset + 1] * 256 + bytes[offset + 2] * 65536 + bytes[offset + 3] * 16777216;
+  }
+
+  function readU64(bytes, offset){
+    var low = readU32(bytes, offset);
+    var high = readU32(bytes, offset + 4);
+    var value = high * 4294967296 + low;
+    return Number.isSafeInteger(value) ? value : null;
+  }
+
+  function hexPairs(bytes, start, count){
+    var parts = [];
+    for (var index = 0; index < count && start + index < bytes.length; index += 1){
+      var value = bytes[start + index];
+      parts.push((value < 16 ? "0" : "") + value.toString(16));
+    }
+    return parts.join(" ");
+  }
+
+  function hexWord(value){
+    var text = (value >>> 0).toString(16);
+    while (text.length < 8) text = "0" + text;
+    return "0x" + text;
+  }
+
+  function parseHex(text){
+    var source = text === null || text === undefined ? "" : String(text);
+    if (!source.trim()) fail("Paste the bytes of a Zstandard file as hexadecimal: a .zst file starts with 28 b5 2f fd.");
+    var digits = "";
+    var lines = source.split(/\r?\n/);
+    for (var lineIndex = 0; lineIndex < lines.length; lineIndex += 1){
+      var line = lines[lineIndex];
+      var bar = line.indexOf("|");
+      if (bar > -1) line = line.slice(0, bar);
+      line = line.replace(/^\s*(?:0x)?[0-9a-fA-F]{4,16}:\s?/, " ");
+      line = line.replace(/^\s*[0-9a-fA-F]{4,16}[ \t]{2,}/, " ");
+      var tokens = line.split(/[\s,]+/);
+      var seen = false;
+      for (var tokenIndex = 0; tokenIndex < tokens.length; tokenIndex += 1){
+        var token = tokens[tokenIndex].replace(/^0x/i, "");
+        if (!token) continue;
+        if (!/^[0-9a-fA-F]+$/.test(token)){
+          if (seen) break;
+          fail("\"" + tokens[tokenIndex].slice(0, 24) + "\" is not hexadecimal; paste the hex bytes only.");
+        }
+        digits += token;
+        seen = true;
+      }
+    }
+    if (!digits) fail("Paste the bytes of a Zstandard file as hexadecimal: a .zst file starts with 28 b5 2f fd.");
+    if (digits.length % 2 !== 0) fail("The hex input has an odd number of digits (" + digits.length + "); every byte needs two.");
+    var count = digits.length / 2;
+    if (count > MAX_BYTES){
+      fail("That is " + count + " bytes of hex; this page reads up to 262,144 bytes (262 KB) at a time.");
+    }
+    var bytes = new Uint8Array(count);
+    for (var index = 0; index < count; index += 1){
+      bytes[index] = parseInt(digits.slice(index * 2, index * 2 + 2), 16);
+    }
+    return bytes;
+  }
+
+  function note(level, text){
+    return { level: level, text: text };
+  }
+
+  function plural(count, one, many){
+    return count + " " + (count === 1 ? one : many);
+  }
+
+  function readFrame(bytes, start, index, problems){
+    var frame = {
+      index: index,
+      kind: "zstd",
+      offset: start,
+      endOffset: start,
+      bytes: 0,
+      magic: hexPairs(bytes, start, 4),
+      descriptor: null,
+      fcsFlag: 0,
+      singleSegment: false,
+      unusedBit: false,
+      reservedBit: false,
+      checksumFlag: false,
+      dictIdFlag: 0,
+      fcsFieldSize: 0,
+      windowDescriptor: null,
+      windowLog: null,
+      windowMantissa: null,
+      windowSize: null,
+      dictionaryId: null,
+      contentSize: null,
+      checksum: null,
+      headerBytes: 0,
+      blocks: [],
+      blockCount: 0,
+      payloadBytes: 0,
+      knownDecoded: 0,
+      compressedBlocks: 0,
+      rawBlocks: 0,
+      rleBlocks: 0,
+      rejected: false,
+      truncated: false
+    };
+    var label = "Frame " + (index + 1);
+    var cursor = start + 4;
+
+    function cut(message){
+      frame.truncated = true;
+      frame.endOffset = bytes.length;
+      frame.bytes = bytes.length - start;
+      problems.push(note("warning", label + " is cut off: " + message));
+      return frame;
+    }
+
+    if (bytes.length - cursor < 1){ return cut("the paste ends after the magic number, before the frame header descriptor."); }
+    var descriptor = bytes[cursor];
+    cursor += 1;
+    frame.descriptor = descriptor;
+    frame.fcsFlag = (descriptor >> 6) & 3;
+    frame.singleSegment = (descriptor & 0x20) !== 0;
+    frame.unusedBit = (descriptor & 0x10) !== 0;
+    frame.reservedBit = (descriptor & 0x08) !== 0;
+    frame.checksumFlag = (descriptor & 0x04) !== 0;
+    frame.dictIdFlag = descriptor & 3;
+    frame.fcsFieldSize = frame.fcsFlag === 0
+      ? (frame.singleSegment ? 1 : 0)
+      : (frame.fcsFlag === 1 ? 2 : (frame.fcsFlag === 2 ? 4 : 8));
+    var dictSize = [0, 1, 2, 4][frame.dictIdFlag];
+    var headerNeeded = (frame.singleSegment ? 0 : 1) + dictSize + frame.fcsFieldSize;
+    if (bytes.length - cursor < headerNeeded){
+      return cut("the frame header needs " + plural(headerNeeded, "more byte", "more bytes") + " after the descriptor and only " +
+        plural(bytes.length - cursor, "byte is", "bytes are") + " left.");
+    }
+    if (frame.reservedBit){
+      problems.push(note("error", label + " sets the reserved descriptor bit, which every frame must clear; a compliant decoder rejects the frame."));
+    }
+    if (frame.unusedBit){
+      problems.push(note("info", label + " sets the unused descriptor bit, which the current specification says to ignore."));
+    }
+
+    if (!frame.singleSegment){
+      var windowDescriptor = bytes[cursor];
+      cursor += 1;
+      var exponent = windowDescriptor >> 3;
+      var mantissa = windowDescriptor & 7;
+      var windowBase = Math.pow(2, 10 + exponent);
+      frame.windowDescriptor = windowDescriptor;
+      frame.windowLog = 10 + exponent;
+      frame.windowMantissa = mantissa;
+      frame.windowSize = windowBase + (windowBase / 8) * mantissa;
+    }
+
+    if (dictSize){
+      var dictionaryId = 0;
+      for (var dictIndex = 0; dictIndex < dictSize; dictIndex += 1){
+        dictionaryId += bytes[cursor + dictIndex] * Math.pow(2, 8 * dictIndex);
+      }
+      cursor += dictSize;
+      frame.dictionaryId = dictionaryId;
+    }
+
+    if (frame.fcsFieldSize){
+      var declared;
+      if (frame.fcsFieldSize === 1) declared = bytes[cursor];
+      else if (frame.fcsFieldSize === 2) declared = readU16(bytes, cursor) + 256;
+      else if (frame.fcsFieldSize === 4) declared = readU32(bytes, cursor);
+      else declared = readU64(bytes, cursor);
+      if (declared === null){
+        problems.push(note("info", label + " declares a content size above 2^53 bytes, so the exact figure is not shown."));
+      }
+      frame.contentSize = declared;
+      cursor += frame.fcsFieldSize;
+    }
+    frame.headerBytes = cursor - start - 4;
+    if (frame.singleSegment) frame.windowSize = frame.contentSize;
+
+    var blockLimit = frame.windowSize === null ? BLOCK_LIMIT : Math.min(frame.windowSize, BLOCK_LIMIT);
+    var finished = false;
+    while (!finished){
+      if (frame.blocks.length >= MAX_BLOCKS){
+        problems.push(note("warning", label + " carries more than " + MAX_BLOCKS + " blocks; the rest is not read."));
+        return cut("the paste holds more than " + MAX_BLOCKS + " blocks.");
+      }
+      if (bytes.length - cursor < 3){
+        return cut("block " + (frame.blocks.length + 1) + " header is incomplete: three bytes are needed at offset " + cursor + ".");
+      }
+      var headerOffset = cursor;
+      var value = readU24(bytes, cursor);
+      cursor += 3;
+      var block = {
+        index: frame.blocks.length + 1,
+        headerOffset: headerOffset,
+        contentOffset: cursor,
+        last: (value & 1) === 1,
+        type: (value >> 1) & 3,
+        size: Math.floor(value / 8),
+        contentBytes: 0,
+        decodedBytes: null,
+        rleValue: null
+      };
+      block.name = TYPE_NAMES[block.type];
+      block.rowType = ROW_TYPES[block.type];
+      if (block.type === 3){
+        problems.push(note("error", label + " block " + block.index + " at offset " + headerOffset +
+          " uses the reserved block type 3; a compliant decoder rejects the frame."));
+        frame.blocks.push(block);
+        frame.rejected = true;
+        finished = true;
+        break;
+      }
+      block.contentBytes = block.type === 1 ? 1 : block.size;
+      if (block.size > blockLimit){
+        problems.push(note("warning", label + " block " + block.index + " declares " + block.size +
+          " bytes, above this frame's Block_Maximum_Size of " + blockLimit + " bytes."));
+      }
+      if (block.type === 1){
+        if (bytes.length - cursor < 1){
+          frame.blocks.push(block);
+          return cut("the single byte of RLE block " + block.index + " is missing.");
+        }
+        block.rleValue = bytes[cursor];
+        cursor += 1;
+        block.decodedBytes = block.size;
+        frame.rleBlocks += 1;
+      } else if (block.type === 0){
+        if (bytes.length - cursor < block.size){
+          frame.blocks.push(block);
+          return cut("raw block " + block.index + " declares " + plural(block.size, "byte", "bytes") +
+            " at offset " + cursor + " but only " + plural(bytes.length - cursor, "byte is", "bytes are") + " pasted.");
+        }
+        cursor += block.size;
+        block.decodedBytes = block.size;
+        frame.rawBlocks += 1;
+      } else {
+        if (bytes.length - cursor < block.size){
+          frame.blocks.push(block);
+          return cut("compressed block " + block.index + " declares " + plural(block.size, "byte", "bytes") +
+            " at offset " + cursor + " but only " + plural(bytes.length - cursor, "byte is", "bytes are") + " pasted.");
+        }
+        cursor += block.size;
+        frame.compressedBlocks += 1;
+      }
+      frame.blocks.push(block);
+      if (block.last) finished = true;
+    }
+
+    frame.blockCount = frame.blocks.length;
+    for (var scanIndex = 0; scanIndex < frame.blocks.length; scanIndex += 1){
+      var entry = frame.blocks[scanIndex];
+      frame.payloadBytes += entry.contentBytes;
+      if (entry.decodedBytes !== null) frame.knownDecoded += entry.decodedBytes;
+    }
+
+    if (frame.checksumFlag){
+      if (bytes.length - cursor < 4){
+        return cut("the content-checksum flag is set but the four checksum bytes are missing.");
+      }
+      frame.checksum = hexWord(readU32(bytes, cursor));
+      cursor += 4;
+    }
+
+    frame.endOffset = cursor;
+    frame.bytes = cursor - start;
+
+    if (frame.contentSize !== null && frame.compressedBlocks === 0 && frame.knownDecoded !== frame.contentSize){
+      problems.push(note("warning", label + " declares a content size of " + frame.contentSize +
+        " bytes, but its raw and RLE blocks decode to " + plural(frame.knownDecoded, "byte", "bytes") + "."));
+    }
+    if (frame.contentSize === null && frame.compressedBlocks > 0){
+      problems.push(note("info", label + " does not declare a content size, and a compressed block cannot be sized without decompressing it, so the decoded size is unknown from the header alone."));
+    }
+    return frame;
+  }
+
+  function readSkippable(bytes, start, index, problems){
+    var frame = {
+      index: index,
+      kind: "skippable",
+      offset: start,
+      endOffset: bytes.length,
+      bytes: 0,
+      magic: hexPairs(bytes, start, 4),
+      magicValue: readU32(bytes, start),
+      userDataBytes: null,
+      preview: "",
+      truncated: false
+    };
+    if (bytes.length - start < 8){
+      frame.truncated = true;
+      frame.bytes = bytes.length - start;
+      problems.push(note("warning", "Skippable frame " + (index + 1) + " is cut off: its eight-byte header is incomplete."));
+      return frame;
+    }
+    var size = readU32(bytes, start + 4);
+    frame.userDataBytes = size;
+    var available = bytes.length - start - 8;
+    if (available < size){
+      frame.truncated = true;
+      frame.bytes = bytes.length - start;
+      frame.preview = hexPairs(bytes, start + 8, Math.min(24, available));
+      problems.push(note("warning", "Skippable frame " + (index + 1) + " declares " + plural(size, "byte", "bytes") +
+        " of user data but only " + plural(available, "byte is", "bytes are") + " pasted."));
+      return frame;
+    }
+    frame.bytes = 8 + size;
+    frame.endOffset = start + frame.bytes;
+    frame.preview = hexPairs(bytes, start + 8, Math.min(24, size));
+    return frame;
+  }
+
+  function summarize(bytes, frames, problems){
+    var totals = {
+      bytes: bytes.length,
+      frames: frames.length,
+      zstd: 0,
+      skippable: 0,
+      frameBytes: 0,
+      blocks: 0,
+      checksums: 0,
+      declared: 0,
+      declaredFrames: 0,
+      unknownSize: 0,
+      truncated: false,
+      rejected: false
+    };
+    for (var index = 0; index < frames.length; index += 1){
+      var frame = frames[index];
+      totals.frameBytes += frame.bytes;
+      if (frame.truncated) totals.truncated = true;
+      if (frame.rejected) totals.rejected = true;
+      if (frame.kind === "zstd"){
+        totals.zstd += 1;
+        totals.blocks += frame.blockCount;
+        if (frame.checksumFlag) totals.checksums += 1;
+        if (frame.contentSize === null) totals.unknownSize += 1;
+        else {
+          totals.declared += frame.contentSize;
+          totals.declaredFrames += 1;
+        }
+      } else {
+        totals.skippable += 1;
+      }
+    }
+    totals.ratio = totals.declared > 0 && totals.frameBytes > 0 ? totals.declared / totals.frameBytes : null;
+    var errors = 0;
+    var warnings = 0;
+    for (var problemIndex = 0; problemIndex < problems.length; problemIndex += 1){
+      if (problems[problemIndex].level === "error") errors += 1;
+      if (problems[problemIndex].level === "warning") warnings += 1;
+    }
+    return {
+      byteCount: bytes.length,
+      frames: frames,
+      totals: totals,
+      problems: problems,
+      errorCount: errors,
+      warningCount: warnings,
+      valid: errors === 0 && !totals.truncated && !totals.rejected
+    };
+  }
+
+  function inspect(options){
+    var settings = options || {};
+    var bytes = parseHex(settings.text);
+    var problems = [];
+    var frames = [];
+    var offset = 0;
+    while (offset < bytes.length){
+      if (frames.length >= MAX_FRAMES){
+        problems.push(note("info", "Only the first " + MAX_FRAMES + " frames are read; the rest of the paste is skipped."));
+        break;
+      }
+      if (bytes.length - offset < 4){
+        if (!frames.length){
+          fail("The paste is only " + plural(bytes.length, "byte", "bytes") + "; a Zstandard frame needs at least four bytes for its magic number.");
+        }
+        problems.push(note("warning", plural(bytes.length - offset, "trailing byte", "trailing bytes") + " at offset " + offset + " cannot hold a frame magic number."));
+        break;
+      }
+      var magic = readU32(bytes, offset);
+      var frame;
+      if (magic === MAGIC){
+        frame = readFrame(bytes, offset, frames.length, problems);
+      } else if ((magic & SKIP_MASK) === SKIP_BASE){
+        frame = readSkippable(bytes, offset, frames.length, problems);
+      } else {
+        if (!frames.length){
+          fail("These bytes are not a Zstandard frame: they start " + hexPairs(bytes, offset, 4) + ", not 28 b5 2f fd.");
+        }
+        problems.push(note("warning", "The " + plural(bytes.length - offset, "byte", "bytes") + " at offset " + offset +
+          " do not start another Zstandard or skippable frame, so they are ignored."));
+        break;
+      }
+      frames.push(frame);
+      offset = frame.endOffset;
+      if (frame.truncated) break;
+    }
+    return summarize(bytes, frames, problems);
+  }
+
+  return {
+    MAX_BYTES: MAX_BYTES,
+    MAX_FRAMES: MAX_FRAMES,
+    TYPE_NAMES: TYPE_NAMES,
+    parseHex: parseHex,
+    readU32: readU32,
+    hexPairs: hexPairs,
+    inspect: inspect
+  };
+})();
+/* zstd-frame-core:end */
+(function(){
+  "use strict";
+  var C = ZstdFrameCore;
+  var EXAMPLE = "502a4d1816000000766972742d746f6f6c73206578616d706c6520736b2128b52ffd640007350200a4037a7374616e64617264206672616d6520696e73706563746f723a20626c6f636b732c20636865636b73756d732c20736b69707061626c65732e0a0200bd0fe18f8b9882029887c538";
+  var els = {
+    form: document.getElementById("zstd-form"),
+    text: document.getElementById("hex-text"),
+    file: document.getElementById("file-input"),
+    example: document.getElementById("example"),
+    clear: document.getElementById("clear"),
+    err: document.getElementById("err"),
+    out: document.getElementById("out"),
+    problems: document.getElementById("problems"),
+    list: document.getElementById("problems-list")
+  };
+  var BLOCK_ROW_LIMIT = 24;
+
+  function row(key, value){
+    var line = document.createElement("div");
+    line.className = "row";
+    var name = document.createElement("span");
+    name.className = "k";
+    name.textContent = key;
+    var figure = document.createElement("span");
+    figure.className = "v";
+    figure.textContent = value;
+    line.appendChild(name);
+    line.appendChild(figure);
+    return line;
+  }
+
+  function plural(count, one, many){
+    return count + " " + (count === 1 ? one : many);
+  }
+
+  function sizeText(value){
+    if (value === null || value === undefined) return "unknown";
+    return plural(value, "byte", "bytes");
+  }
+
+  function binaryByte(value){
+    var text = value.toString(2);
+    while (text.length < 8) text = "0" + text;
+    return "0b" + text;
+  }
+
+  function descriptorNote(frame){
+    var parts = [];
+    parts.push("content-size flag " + frame.fcsFlag);
+    parts.push(frame.singleSegment ? "single segment" : "window descriptor");
+    if (frame.unusedBit) parts.push("unused bit set");
+    if (frame.reservedBit) parts.push("reserved bit set");
+    parts.push(frame.checksumFlag ? "checksum" : "no checksum");
+    parts.push(frame.dictIdFlag === 0 ? "no dictionary ID" : "dictionary ID " + frame.dictIdFlag);
+    return parts.join(" · ");
+  }
+
+  function blockLine(block){
+    var item = document.createElement("li");
+    item.className = block.rowType;
+    var index = document.createElement("span");
+    index.className = "idx";
+    index.textContent = "#" + block.index;
+    var type = document.createElement("span");
+    type.className = "type";
+    type.textContent = block.name.toLowerCase();
+    var size = document.createElement("span");
+    size.textContent = block.type === 1
+      ? sizeText(block.size) + " repeated"
+      : sizeText(block.size);
+    var where = document.createElement("span");
+    where.className = "dim";
+    var noteText = "at offset " + block.headerOffset;
+    if (block.last) noteText += " · last block";
+    if (block.type === 1 && block.rleValue !== null) noteText += " · byte " + block.rleValue.toString(16).padStart(2, "0").toUpperCase();
+    if (block.decodedBytes !== null && block.type !== 1) noteText += " · decodes to " + sizeText(block.decodedBytes);
+    if (block.type === 2) noteText += " · decoded size unknown";
+    where.textContent = noteText;
+    item.appendChild(index);
+    item.appendChild(type);
+    item.appendChild(size);
+    item.appendChild(where);
+    return item;
+  }
+
+  function frameCard(frame){
+    var card = document.createElement("section");
+    card.className = "frame";
+    var heading = document.createElement("h3");
+    heading.textContent = "Frame " + (frame.index + 1);
+    var tag = document.createElement("span");
+    tag.className = "tag";
+    tag.textContent = frame.kind === "skippable" ? "skippable" : "zstd";
+    heading.appendChild(tag);
+    card.appendChild(heading);
+    var span = document.createElement("p");
+    span.className = "span";
+    span.textContent = "bytes " + frame.offset + "–" + Math.max(frame.offset, frame.endOffset - 1) + " · " + sizeText(frame.bytes);
+    card.appendChild(span);
+
+    var rows = document.createElement("div");
+    rows.className = "rows";
+    if (frame.kind === "skippable"){
+      rows.appendChild(row("Magic", frame.magic + " (skippable frame)"));
+      rows.appendChild(row("User data", sizeText(frame.userDataBytes)));
+      if (frame.preview) rows.appendChild(row("Starts with", frame.preview + (frame.userDataBytes !== null && frame.userDataBytes > 24 ? " …" : "")));
+      rows.appendChild(row("Frame size", sizeText(frame.bytes)));
+    } else {
+      rows.appendChild(row("Magic", frame.magic));
+      rows.appendChild(row("Descriptor", "0x" + frame.descriptor.toString(16).padStart(2, "0") + " (" + binaryByte(frame.descriptor) + ")"));
+      rows.appendChild(row("Header flags", descriptorNote(frame)));
+      rows.appendChild(row("Content-size field", frame.fcsFieldSize === 0
+        ? "absent"
+        : frame.fcsFieldSize + (frame.fcsFieldSize === 2 ? " bytes, with an implicit offset of 256" : (frame.fcsFieldSize === 1 ? " byte" : " bytes"))));
+      if (frame.singleSegment){
+        rows.appendChild(row("Window size", frame.windowSize === null ? "unknown" : sizeText(frame.windowSize) + " (the declared content size, single segment)"));
+      } else {
+        rows.appendChild(row("Window size", frame.windowSize === null
+          ? "unknown"
+          : sizeText(frame.windowSize) + " (exponent " + (frame.windowLog - 10) + ", mantissa " + frame.windowMantissa + ")"));
+      }
+      rows.appendChild(row("Dictionary ID", frame.dictionaryId === null ? "none" : String(frame.dictionaryId)));
+      rows.appendChild(row("Declared content", frame.contentSize === null ? "not declared" : sizeText(frame.contentSize)));
+      rows.appendChild(row("Checksum", frame.checksum === null ? "none" : frame.checksum + " (low 32 bits of XXH64)"));
+      var typeCounts = [];
+      if (frame.rawBlocks) typeCounts.push(plural(frame.rawBlocks, "raw", "raw"));
+      if (frame.rleBlocks) typeCounts.push(plural(frame.rleBlocks, "RLE", "RLE"));
+      if (frame.compressedBlocks) typeCounts.push(plural(frame.compressedBlocks, "compressed", "compressed"));
+      rows.appendChild(row("Blocks", frame.blockCount === 0 ? "none" : plural(frame.blockCount, "block", "blocks") + " (" + typeCounts.join(", ") + ")"));
+      rows.appendChild(row("Block payload", sizeText(frame.payloadBytes)));
+      rows.appendChild(row("Frame size", sizeText(frame.bytes)));
+    }
+    card.appendChild(rows);
+
+    if (frame.kind !== "skippable" && frame.blocks.length){
+      var list = document.createElement("ul");
+      list.className = "blocks";
+      var shown = Math.min(frame.blocks.length, BLOCK_ROW_LIMIT);
+      for (var index = 0; index < shown; index += 1) list.appendChild(blockLine(frame.blocks[index]));
+      if (frame.blocks.length > shown){
+        var more = document.createElement("li");
+        more.className = "more";
+        more.textContent = "… and " + plural(frame.blocks.length - shown, "more block", "more blocks");
+        list.appendChild(more);
+      }
+      card.appendChild(list);
+    }
+    return card;
+  }
+
+  function renderProblems(report){
+    els.list.textContent = "";
+    if (!report.problems.length){
+      els.problems.hidden = true;
+      return;
+    }
+    for (var index = 0; index < report.problems.length; index += 1){
+      var item = document.createElement("li");
+      item.className = report.problems[index].level;
+      item.textContent = report.problems[index].text;
+      els.list.appendChild(item);
+    }
+    els.problems.hidden = false;
+  }
+
+  function render(report){
+    els.out.textContent = "";
+    var totals = report.totals;
+    var lead = document.createElement("div");
+    lead.className = "lead";
+    var label = document.createElement("div");
+    label.className = "label";
+    label.textContent = "Inspected";
+    var big = document.createElement("div");
+    big.className = "big";
+    big.textContent = totals.frames === 0 ? "No frames" : plural(totals.frames, "frame", "frames");
+    var sub = document.createElement("div");
+    sub.className = "sub";
+    var kindParts = [];
+    if (totals.zstd) kindParts.push(plural(totals.zstd, "Zstandard frame", "Zstandard frames"));
+    if (totals.skippable) kindParts.push(plural(totals.skippable, "skippable frame", "skippable frames"));
+    var subParts = [sizeText(report.byteCount) + " of hex"];
+    if (kindParts.length) subParts.push(kindParts.join(" + "));
+    if (totals.declaredFrames){
+      subParts.push(sizeText(totals.declared) + " decompressed");
+      if (totals.unknownSize) subParts.push(plural(totals.unknownSize, "frame has", "frames have") + " an unknown size");
+    } else if (totals.zstd) {
+      subParts.push("decompressed size not declared");
+    }
+    if (totals.truncated) subParts.push("cut off");
+    sub.textContent = subParts.join(" · ");
+    lead.appendChild(label);
+    lead.appendChild(big);
+    lead.appendChild(sub);
+
+    var rows = document.createElement("div");
+    rows.className = "rows";
+    rows.appendChild(row("Hex bytes", sizeText(report.byteCount)));
+    rows.appendChild(row("Frames read", plural(totals.frames, "frame", "frames") + " (" + plural(totals.frameBytes, "byte", "bytes") + " of frame data)"));
+    rows.appendChild(row("Blocks", totals.blocks === 0 ? "none" : plural(totals.blocks, "block", "blocks") + " in " + plural(totals.zstd, "Zstandard frame", "Zstandard frames")));
+    rows.appendChild(row("Declared decompressed", totals.declaredFrames === 0 ? "not declared" : sizeText(totals.declared)));
+    rows.appendChild(row("Compression ratio", totals.ratio === null ? "unknown" : totals.ratio.toFixed(2) + ":1"));
+    rows.appendChild(row("Checksummed frames", totals.checksums + " of " + totals.zstd));
+    if (totals.frameBytes !== report.byteCount){
+      rows.appendChild(row("Unread bytes", sizeText(report.byteCount - totals.frameBytes)));
+    }
+    lead.appendChild(rows);
+    els.out.appendChild(lead);
+
+    for (var index = 0; index < report.frames.length; index += 1){
+      els.out.appendChild(frameCard(report.frames[index]));
+    }
+    renderProblems(report);
+  }
+
+  function clear(){
+    els.err.textContent = "";
+    els.out.textContent = "";
+    els.problems.hidden = true;
+    els.list.textContent = "";
+  }
+
+  function run(text){
+    els.err.textContent = "";
+    try {
+      render(C.inspect({ text: text }));
+    } catch (error) {
+      clear();
+      els.err.textContent = error.message;
+    }
+  }
+
+  els.form.addEventListener("submit", function(event){
+    event.preventDefault();
+    run(els.text.value);
+  });
+
+  els.text.addEventListener("keydown", function(event){
+    if (event.key === "Enter" && (event.ctrlKey || event.metaKey)){
+      event.preventDefault();
+      run(els.text.value);
+    }
+  });
+
+  els.example.addEventListener("click", function(){
+    els.text.value = EXAMPLE;
+    els.text.scrollTop = 0;
+    els.text.setSelectionRange(0, 0);
+    run(EXAMPLE);
+  });
+
+  els.clear.addEventListener("click", function(){
+    els.text.value = "";
+    els.file.value = "";
+    clear();
+    els.text.focus();
+    els.text.setSelectionRange(0, 0);
+  });
+
+  els.file.addEventListener("change", function(){
+    var file = els.file.files && els.file.files[0];
+    if (!file) return;
+    var reader = new FileReader();
+    reader.onload = function(){
+      var bytes = new Uint8Array(reader.result || new ArrayBuffer(0));
+      var shown = Math.min(bytes.length, C.MAX_BYTES);
+      var parts = [];
+      for (var index = 0; index < shown; index += 1){
+        parts.push((bytes[index] < 16 ? "0" : "") + bytes[index].toString(16));
+      }
+      els.text.value = parts.join(" ");
+      els.text.scrollTop = 0;
+      els.text.setSelectionRange(0, 0);
+      var prefix = file.size > shown ? "Read the first " + shown + " bytes of " + file.name + " (" + file.size + " in the file). " : "";
+      run(els.text.value);
+      if (prefix){
+        els.err.textContent = "";
+        var noteLine = document.createElement("p");
+        noteLine.className = "sub";
+        noteLine.textContent = prefix;
+        els.out.insertBefore(noteLine, els.out.firstChild);
+      }
+    };
+    reader.readAsArrayBuffer(file.slice(0, C.MAX_BYTES));
+  });
+})();
+</script>
+</body>
+</html>
