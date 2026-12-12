@@ -157,8 +157,8 @@ assert.equal(run({ loads: ['60,5', '80', '100', ''], velocities: ['0,71', '0.49'
 
 // ---- Catalog replay, including refusals.
 const catalog = JSON.parse(fs.readFileSync(path.join(root, 'frontend/assets/tool-catalog.json'), 'utf8'));
-assert.equal(catalog.tools.length, 2907, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2645, 'public tools');
+assert.equal(catalog.tools.length, 2908, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2646, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Health').length, 60, 'Health count');
 const entry = catalog.tools.find((tool) => tool.slug === slug);
 assert.ok(entry, 'catalog entry missing');
