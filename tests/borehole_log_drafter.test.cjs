@@ -175,8 +175,8 @@ assert.equal(new Set(record.aliases).size, record.aliases.length, 'aliases are i
 for (const alias of ['Borehole Log Drafter', 'borehole log drafter', 'lithology log drafter']) {
   assert.ok(record.aliases.includes(alias), 'alias present: ' + alias);
 }
-assert.equal(catalog.tools.length, 2908, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2646, 'public tools');
+assert.equal(catalog.tools.length, 2909, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2647, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Civil & Geotechnical Engineering').length, 73,
   'Civil & Geotechnical count');
 

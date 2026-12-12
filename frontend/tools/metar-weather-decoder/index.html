@@ -1,0 +1,555 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<script src="/assets/theme-init.js"></script>
+<title>METAR Weather Report Decoder &mdash; Virtual Tools</title>
+<meta name="description" content="Paste a METAR or SPECI observation and read it field by field: station, observation time, wind, visibility, runway visual range, present weather, sky cover and ceiling, temperature, dew point, altimeter and the FAA flight category.">
+<link rel="stylesheet" href="/assets/style.css">
+<style>
+.metar-shell{max-width:960px;margin:0 auto}
+.lead{color:var(--text-dim,#9aa3b2);max-width:830px}
+.panel,.result{background:var(--bg-elev,#171a21);border:1px solid var(--border,#2a2f3a);border-radius:10px;padding:16px;margin:16px 0}
+.field{display:flex;flex-direction:column;gap:6px;margin:0;min-width:0}
+.field label{font-weight:700}
+.field textarea{box-sizing:border-box;width:100%;min-width:0;font:13px/1.55 ui-monospace,SFMono-Regular,Consolas,monospace;
+  padding:10px;border-radius:8px;border:1px solid var(--border,#2a2f3a);background:var(--background,#0d1117);
+  color:var(--text,#e6e6e6);resize:vertical;min-height:86px}
+.field textarea:focus-visible{outline:2px solid var(--accent,#6ea8fe);outline-offset:2px}
+.hint{color:var(--text-dim,#9aa3b2);font-size:12.5px;margin:0;line-height:1.45}
+.actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:14px 0 0}
+.actions button{font:inherit;font-weight:600;padding:10px 20px;border-radius:8px;border:1px solid var(--border,#2a2f3a);
+  background:var(--surface-raised,#21262d);color:var(--text,#e6e6e6);cursor:pointer;min-height:44px}
+.actions button.primary{border-color:var(--accent,#6ea8fe);background:var(--accent,#6ea8fe);color:var(--on-accent,#fff)}
+.actions button:focus-visible{outline:3px solid var(--accent,#6ea8fe);outline-offset:2px}
+.status{min-height:1.4em;margin:8px 0 0;font-size:13px;color:var(--text-dim,#9aa3b2)}
+.status.error{color:var(--bad,#f87171)}
+#error[hidden]{display:none}
+.result[hidden]{display:none}
+.headline{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;margin:0 0 4px}
+.headline h2{font-size:1.12rem;margin:0}
+.cat{display:inline-block;border-radius:999px;padding:3px 14px;font-weight:700;font-size:.9rem;border:1px solid var(--border,#2a2f3a)}
+.cat.vfr{background:rgba(63,185,80,.16);border-color:#3fb950;color:#7ee787}
+.cat.mvfr{background:rgba(88,166,255,.16);border-color:#58a6ff;color:#9cd1ff}
+.cat.ifr{background:rgba(210,153,34,.18);border-color:#d29922;color:#e3b341}
+.cat.lifr{background:rgba(248,81,73,.16);border-color:#f85149;color:#ff9d97}
+.basis{margin:6px 0 0;color:var(--text-dim,#9aa3b2);font-size:13px}
+.rows{margin:14px 0 0;display:grid;gap:6px}
+.row{display:grid;grid-template-columns:minmax(9rem,11rem) minmax(0,1fr);column-gap:12px;align-items:baseline;
+  border-bottom:1px solid var(--border,#2a2f3a);padding:6px 0}
+.row dt{font-weight:600}
+.row dd{margin:0;display:flex;flex-wrap:wrap;gap:2px 10px;align-items:baseline;min-width:0}
+.row .value{font:600 14.5px ui-monospace,SFMono-Regular,Consolas,monospace;overflow-wrap:anywhere}
+.row .meaning{font-size:12.5px;color:var(--text-dim,#9aa3b2);overflow-wrap:anywhere}
+h3{font-size:1rem;margin:20px 0 6px}
+.table-wrap{overflow-x:auto;margin:6px 0 0}
+table.sky{border-collapse:collapse;width:100%;font-size:13.5px}
+table.sky th,table.sky td{text-align:left;padding:7px 9px;border-bottom:1px solid var(--border,#2a2f3a);vertical-align:top}
+table.sky thead th{font-weight:600;color:var(--text-dim,#9aa3b2);font-size:12px;letter-spacing:.03em}
+table.sky tr.ceiling td{font-weight:700}
+ul.remarks,ul.unparsed{margin:6px 0 0;padding-left:1.15rem;color:var(--text-dim,#9aa3b2);font-size:13px;line-height:1.55}
+ul.remarks li,ul.unparsed li{margin:3px 0;overflow-wrap:anywhere}
+#unparsed-block[hidden]{display:none}
+.raw{margin:12px 0 0;font:12.5px/1.5 ui-monospace,SFMono-Regular,Consolas,monospace;color:var(--text-dim,#9aa3b2);overflow-wrap:anywhere}
+@media(max-width:720px){
+  .actions>*{flex:1 1 9rem}
+  .panel,.result{padding:13px}
+  .row{grid-template-columns:1fr}
+}
+</style>
+</head>
+<body>
+<div id="site-header"></div>
+<main class="tool-container"><div class="metar-shell">
+<h1>METAR Weather Report Decoder</h1>
+<p class="lead">Paste a routine <strong>METAR</strong> or special <strong>SPECI</strong> surface observation from any airport and read the coded groups in plain language: station and observation time, wind direction, speed and gusts, prevailing visibility, runway visual range, present weather, each cloud layer and the ceiling, temperature and dew point, the altimeter, and the decoded remarks. The page also derives the FAA flight category (VFR, MVFR, IFR or LIFR) from the visibility and the ceiling. Everything is parsed in your browser; nothing is uploaded or fetched.</p>
+
+<form id="metar-form" novalidate>
+<section class="panel" aria-labelledby="input-title">
+<h2 id="input-title">The observation</h2>
+<div class="field">
+<label for="in-metar">METAR or SPECI text</label>
+<textarea id="in-metar" rows="3" spellcheck="false" autocomplete="off" aria-describedby="metar-hint" placeholder="KJFK 121851Z 21014G22KT 180V240 10SM FEW055 SCT250 24/17 A2992 RMK AO2 SLP132 T02440172"></textarea>
+<p id="metar-hint" class="hint">One report, as broadcast or copied from an aviation weather feed. A leading <code>METAR</code> or <code>SPECI</code> keyword is optional. TAF forecasts, station models and multiple reports pasted together are refused.</p>
+</div>
+<div class="actions">
+<button id="decode" class="primary" type="submit">Decode the report</button>
+</div>
+<p id="status" class="status" role="status" aria-live="polite"></p>
+<p id="error" class="status error" role="alert" hidden></p>
+</section>
+</form>
+
+<section id="result" class="result" aria-labelledby="result-title" hidden>
+<h2 id="result-title">Decoded observation</h2>
+<div class="headline">
+<span id="cat" class="cat"></span>
+<span id="station-line" class="value"></span>
+</div>
+<p id="basis" class="basis"></p>
+<dl id="rows" class="rows"></dl>
+<div id="sky-block">
+<h3>Sky condition</h3>
+<div class="table-wrap">
+<table id="sky-table" class="sky">
+<thead><tr><th>Cover</th><th>Base</th><th>Cloud</th><th>Note</th></tr></thead>
+<tbody></tbody>
+</table>
+</div>
+</div>
+<div id="remarks-block">
+<h3>Remarks</h3>
+<ul id="remarks" class="remarks"></ul>
+</div>
+<div id="unparsed-block" hidden>
+<h3>Groups not decoded</h3>
+<ul id="unparsed" class="unparsed"></ul>
+</div>
+<p id="raw" class="raw"></p>
+</section>
+
+<h2>What the groups mean</h2>
+<p class="note muted">A METAR is a fixed sequence of coded groups. The station identifier comes first, then the observation time in UTC as day-of-month, hour and minute with a trailing <code>Z</code>; the report carries no month or year, so this page shows the day only. Wind is reported in tens of degrees true, then speed, gust and unit (<code>KT</code>, <code>MPS</code> or <code>KMH</code>), with <code>VRB</code> for a variable direction, <code>00000KT</code> for calm and a <code>ddd</code>V<code>ddd</code> group when the direction varies by 60° or more. Visibility is in statute miles with an <code>SM</code> suffix or in metres as four digits, where <code>9999</code> means 10 km or more; <code>CAVOK</code> means 10 km or more with no cloud below 5,000 ft and no significant weather. Sky groups name the cover (<code>FEW</code> up to two oktas, <code>SCT</code> three to four, <code>BKN</code> five to seven, <code>OVC</code> eight) and the base in hundreds of feet; <code>VV</code> is an indefinite ceiling seen vertically. The ceiling is the lowest broken, overcast or vertical-visibility layer. Temperature and dew point are whole degrees Celsius with <code>M</code> for minus, and the altimeter is either <code>A</code> followed by inches of mercury in hundredths or <code>Q</code> followed by hectopascals. Everything after <code>RMK</code> is supplementary: <code>SLP</code> carries sea-level pressure, <code>T</code> carries temperature and dew point to a tenth of a degree, and the rest is listed as written.</p>
+
+<h2>Flight category boundaries</h2>
+<div class="table-wrap">
+<table class="sky">
+<thead><tr><th>Category</th><th>Ceiling</th><th>Visibility</th></tr></thead>
+<tbody>
+<tr><td>VFR</td><td>above 3,000 ft</td><td>more than 5 SM</td></tr>
+<tr><td>MVFR</td><td>1,000 to 3,000 ft</td><td>3 to 5 SM</td></tr>
+<tr><td>IFR</td><td>500 to below 1,000 ft</td><td>1 to below 3 SM</td></tr>
+<tr><td>LIFR</td><td>below 500 ft</td><td>below 1 SM</td></tr>
+</tbody>
+</table>
+</div>
+<p class="note muted">The category is the worse of the two columns, which is how the FAA defines it. A report with no ceiling uses the visibility alone. This is a decoding aid, not a weather briefing: check the current official observation and any airspace or flight-planning requirements before you fly.</p>
+</div></main>
+
+<script src="/assets/app.js"></script>
+<script>
+/* metar-core:start */
+const MetarCore=(()=>{'use strict';
+const SAMPLE='METAR KJFK 121851Z 21014G22KT 180V240 10SM FEW055 SCT250 24/17 A2992 RMK AO2 SLP132 T02440172';
+const LIMITS={maxLength:6000,minCeiling:100,visSm:1,cavokSm:6.2137};
+const MESSAGES={
+  empty:'Enter a METAR report to decode.',
+  tooLong:'That text is longer than 6000 characters. Paste one METAR report.',
+  taf:'This looks like a TAF forecast. This page decodes routine METAR and SPECI observations only.',
+  noStation:'No station identifier found at the start of the report.',
+  noTime:'No observation time (DDHHMMZ) found after the station identifier.'
+};
+const COVERS={FEW:'Few',SCT:'Scattered',BKN:'Broken',OVC:'Overcast',VV:'Vertical visibility'};
+const COVER_MEANING={FEW:'1-2 oktas',SCT:'3-4 oktas',BKN:'5-7 oktas',OVC:'8 oktas',VV:'sky obscured'};
+const INTENSITY={'-':'light','+':'heavy'};
+const DESCRIPTORS={MI:'shallow',PR:'partial',BC:'patches of',DR:'low drifting',BL:'blowing',SH:'showering',TS:'thunderstorm',FZ:'freezing'};
+const PRECIP={DZ:'drizzle',RA:'rain',SN:'snow',SG:'snow grains',IC:'ice crystals',PL:'ice pellets',GR:'hail',GS:'small hail',UP:'unknown precipitation'};
+const OBSCURATION={BR:'mist',FG:'fog',FU:'smoke',VA:'volcanic ash',DU:'widespread dust',SA:'sand',HZ:'haze',PY:'spray'};
+const OTHER={PO:'dust whirls',SQ:'squalls',FC:'funnel cloud',SS:'sandstorm',DS:'duststorm'};
+const UNITS={KT:{label:'kt',toKmh:1.852},MPS:{label:'m/s',toKmh:3.6},KMH:{label:'km/h',toKmh:1}};
+const REMARK_LABELS={AO1:'automated station without precipitation discriminator',AO2:'automated station with precipitation discriminator',
+  PRESRR:'pressure rising rapidly',PRESFR:'pressure falling rapidly',NOSIG:'no significant change expected',
+  SLPNO:'sea-level pressure not available',PNO:'precipitation amount not available',TSNO:'thunderstorm information not available',
+  FZRANO:'freezing rain sensor not available',PWINO:'precipitation identifier not available',RVRNO:'runway visual range not available',
+  VISNO:'visibility at a secondary location not available','$':'maintenance check indicator'};
+function fail(message){const error=new Error(message);error.code=message;throw error;}
+function round(value,places){const f=Math.pow(10,places);return Math.round(value*f)/f;}
+function group(n){return String(n).replace(/\B(?=(\d{3})+(?!\d))/g,',');}
+function signedTemp(text){
+  if(typeof text!=='string'||!/^M?\d{2}$/.test(text))return null;
+  return text[0]==='M'?-Number(text.slice(1)):Number(text);
+}
+function fahrenheit(c){return c*9/5+32;}
+function parseWeather(token){
+  let s=token,intensity='',vicinity=false;
+  if(s[0]==='+'||s[0]==='-'){intensity=s[0];s=s.slice(1);}
+  else if(s.slice(0,2)==='VC'){vicinity=true;s=s.slice(2);}
+  if(!s)return null;
+  let descriptor=null;
+  if(DESCRIPTORS[s.slice(0,2)]){descriptor=s.slice(0,2);s=s.slice(2);}
+  const phenomena=[];
+  while(s.length>=2){
+    const code=s.slice(0,2);
+    if(!(PRECIP[code]||OBSCURATION[code]||OTHER[code]))return null;
+    phenomena.push(code);
+    s=s.slice(2);
+    if(phenomena.length>3)return null;
+  }
+  if(s.length||(!descriptor&&!phenomena.length))return null;
+  const rain=phenomena.filter((code)=>PRECIP[code]).map((code)=>PRECIP[code]);
+  const obscuration=phenomena.filter((code)=>OBSCURATION[code]).map((code)=>OBSCURATION[code]);
+  const other=phenomena.filter((code)=>OTHER[code]).map((code)=>OTHER[code]);
+  let body;
+  if(descriptor==='TS'){
+    body='thunderstorm'+(rain.length?' with '+rain.join(' and '):'');
+  }else if(descriptor==='SH'&&rain.length){
+    body=rain.join(' and ')+' showers';
+  }else{
+    const parts=[];
+    if(obscuration.length)parts.push(obscuration.join(' and '));
+    if(rain.length)parts.push(rain.join(' and '));
+    if(other.length)parts.push(other.join(' and '));
+    body=parts.join(' with ');
+    if(!body){
+      body=descriptor==='SH'?'showers':descriptor?DESCRIPTORS[descriptor]+' conditions':'';
+    }else if(descriptor&&DESCRIPTORS[descriptor]){
+      body=DESCRIPTORS[descriptor]+' '+body;
+    }
+  }
+  if(!body)return null;
+  let text=(INTENSITY[intensity]?INTENSITY[intensity]+' ':'')+body;
+  if(vicinity)text+=' in the vicinity';
+  return {code:token,text:text,intensity:intensity||null,descriptor:descriptor,vicinity:vicinity,phenomena:phenomena};
+}
+function flightCategory(ceilingFt,visSm){
+  const ceiling=ceilingFt===null||ceilingFt===undefined?Infinity:ceilingFt;
+  const vis=visSm===null||visSm===undefined?Infinity:visSm;
+  if(ceiling<500||vis<1)return 'LIFR';
+  if(ceiling<1000||vis<3)return 'IFR';
+  if(ceiling<=3000||vis<=5)return 'MVFR';
+  return 'VFR';
+}
+function decode(raw){
+  if(typeof raw!=='string'||!raw.trim())fail(MESSAGES.empty);
+  const source=raw.trim().toUpperCase().replace(/\s+/g,' ');
+  if(source.length>LIMITS.maxLength)fail(MESSAGES.tooLong);
+  let tokens=source.split(' ');
+  if(tokens[0]==='TAF'||tokens.some((token)=>/^\d{4}\/\d{4}$/.test(token)))fail(MESSAGES.taf);
+  let reportType=null;
+  if(tokens[0]==='METAR'||tokens[0]==='SPECI'){reportType=tokens[0];tokens=tokens.slice(1);}
+  let modifier=null;
+  while(tokens.length&&(tokens[0]==='COR'||tokens[0]==='AUTO')){modifier=tokens[0];tokens=tokens.slice(1);}
+  const station=tokens.shift();
+  if(!station||!/^[A-Z][A-Z0-9]{3}$/.test(station))fail(MESSAGES.noStation);
+  while(tokens.length&&(tokens[0]==='COR'||tokens[0]==='AUTO')){modifier=tokens[0];tokens=tokens.slice(1);}
+  const timeToken=tokens.shift();
+  const timeMatch=timeToken&&/^(\d{2})(\d{2})(\d{2})Z$/.exec(timeToken);
+  if(!timeMatch)fail(MESSAGES.noTime);
+  const time={day:Number(timeMatch[1]),hour:Number(timeMatch[2]),minute:Number(timeMatch[3])};
+  if(time.day<1||time.day>31||time.hour>23||time.minute>59)fail(MESSAGES.noTime);
+  time.text='day '+time.day+', '+String(time.hour).padStart(2,'0')+':'+String(time.minute).padStart(2,'0')+' UTC';
+
+  const out={reportType:reportType,station:station,modifier:modifier,time:time,wind:null,
+    visibility:null,rvr:[],weather:[],sky:[],ceilingFt:null,temperatureC:null,dewpointC:null,
+    altimeter:null,slp:null,remarkTemp:null,remarks:[],unknown:[],cavok:false};
+  const rest=[];
+  for(let i=0;i<tokens.length;i+=1){
+    const token=tokens[i];
+    if(token==='RMK'){
+      out.remarkTokens=tokens.slice(i+1);
+      break;
+    }
+    rest.push(token);
+  }
+  for(let i=0;i<rest.length;i+=1){
+    const token=rest[i];
+    let match;
+    if(!out.wind&&(match=/^(VRB|\d{3})(\d{2,3})(?:G(\d{2,3}))?(KT|MPS|KMH)$/.exec(token))){
+      const dir=match[1]==='VRB'?null:Number(match[1]);
+      const unit=UNITS[match[4]];
+      out.wind={dirDeg:dir,variableDir:dir===null,speed:Number(match[2]),gust:match[3]?Number(match[3]):null,
+        unit:match[4],unitLabel:unit.label,speedKmh:round(Number(match[2])*unit.toKmh,1),
+        gustKmh:match[3]?round(Number(match[3])*unit.toKmh,1):null,calm:dir===0&&Number(match[2])===0,variableFrom:null,variableTo:null};
+      continue;
+    }
+    if(out.wind&&(match=/^(\d{3})V(\d{3})$/.exec(token))){
+      out.wind.variableFrom=Number(match[1]);out.wind.variableTo=Number(match[2]);
+      continue;
+    }
+    if(!out.visibility){
+      if(token==='CAVOK'){
+        out.cavok=true;
+        out.visibility={sm:round(10000/1609.344,2),meters:10000,cavok:true,text:'10 km or more with no significant weather (CAVOK)'};
+        continue;
+      }
+      if((match=/^(\d{4})$/.exec(token))&&Number(match[1])<=9999){
+        const meters=Number(match[1]);
+        if(meters===9999){out.visibility={sm:round(10000/1609.344,2),meters:10000,cavok:false,text:'10 km or more (6.2 SM)'};continue;}
+        out.visibility={sm:round(meters/1609.344,2),meters:meters,cavok:false,text:group(meters)+' m ('+round(meters/1609.344,2)+' SM)'};
+        continue;
+      }
+      if((match=/^(P|M)?(\d{1,2})SM$/.exec(token))){
+        const prefix=match[1]||'';
+        const sm=Number(match[2]);
+        out.visibility={sm:sm,meters:Math.round(sm*1609.344),cavok:false,
+          text:(prefix==='P'?'more than ':prefix==='M'?'less than ':'')+sm+' SM ('+round(sm*1.609344,1)+' km)'};
+        continue;
+      }
+      if((match=/^(M)?(\d)\/(\d)SM$/.exec(token))){
+        const sm=(match[1]==='M'?'-':'')+Number(match[2])+'/'+match[3];
+        const isLess=match[1]==='M';
+        const value=Number(match[2])/Number(match[3]);
+        const numeric=isLess?value:value;
+        out.visibility={sm:round(numeric,2),meters:Math.round(numeric*1609.344),cavok:false,
+          text:(isLess?'less than ':'')+match[2]+'/'+match[3]+' SM ('+round(numeric*1.609344,2)+' km)'};
+        continue;
+      }
+      if(/^\d{1,2}$/.test(token)&&rest[i+1]&&/^\d\/\dSM$/.test(rest[i+1])){
+        const fraction=rest[i+1].slice(0,-2).split('/');
+        const sm=Number(token)+Number(fraction[0])/Number(fraction[1]);
+        i+=1;
+        out.visibility={sm:round(sm,2),meters:Math.round(sm*1609.344),cavok:false,
+          text:token+' '+rest[i].slice(0,-2)+' SM ('+round(sm*1.609344,1)+' km)'};
+        continue;
+      }
+    }
+    if((match=/^R(\d{2}[LCR]?)\/([MP])?(\d{4})(?:V([MP])?(\d{4}))?(FT)?$/.exec(token))){
+      const runway=match[1].replace(/^0/,'');
+      const lowPrefix=match[2]||'';
+      const low=Number(match[3]);
+      const highPrefix=match[4]||'';
+      const high=match[5]?Number(match[5]):null;
+      const unit=match[6]?' ft':' m';
+      const lowText=(lowPrefix==='P'?'more than ':lowPrefix==='M'?'less than ':'')+group(low)+unit;
+      const highText=high===null?'':(highPrefix==='P'?' to more than ':highPrefix==='M'?' to less than ':' to ')+group(high)+unit;
+      out.rvr.push({code:token,runway:runway,text:'runway '+runway+': '+lowText+highText});
+      continue;
+    }
+    if((match=/^(FEW|SCT|BKN|OVC)(\d{3})(CB|TCU)?$/.exec(token))){
+      const cover=match[1];
+      const heightFt=Number(match[2])*100;
+      const cloudType=match[3]==='CB'?'cumulonimbus':match[3]==='TCU'?'towering cumulus':null;
+      out.sky.push({code:token,cover:cover,heightFt:heightFt,cloudType:cloudType,
+        text:COVERS[cover].toLowerCase()+' at '+group(heightFt)+' ft'});
+      continue;
+    }
+    if((match=/^VV(\d{3})$/.exec(token))){
+      const heightFt=Number(match[1])*100;
+      out.sky.push({code:token,cover:'VV',heightFt:heightFt,cloudType:null,
+        text:'vertical visibility '+group(heightFt)+' ft'});
+      continue;
+    }
+    if((match=/^(FEW|SCT|BKN|OVC|VV)(?:\/{3})$/.exec(token))){
+      const cover=match[1];
+      out.sky.push({code:token,cover:cover,heightFt:null,cloudType:null,
+        text:COVERS[cover].toLowerCase()+' at an unknown height'});
+      continue;
+    }
+    if(token==='SKC'||token==='CLR'||token==='NSC'||token==='NCD'){
+      out.sky.push({code:token,cover:token,heightFt:null,cloudType:null,
+        text:token==='SKC'?'sky clear':token==='CLR'?'clear below 12,000 ft':'no significant cloud'});
+      continue;
+    }
+    if(out.temperatureC===null&&(match=/^(M?\d{2})\/(M?\d{2})?$/.exec(token))){
+      out.temperatureC=signedTemp(match[1]);
+      out.dewpointC=match[2]?signedTemp(match[2]):null;
+      continue;
+    }
+    if(!out.altimeter&&(match=/^A(\d{4})$/.exec(token))){
+      const inHg=Number(match[1])/100;
+      out.altimeter={inHg:inHg,hPa:round(inHg*33.8639,1),text:inHg.toFixed(2)+' inHg ('+Math.round(inHg*33.8639)+' hPa)'};
+      continue;
+    }
+    if(!out.altimeter&&(match=/^Q(\d{4})$/.exec(token))){
+      const hPa=Number(match[1]);
+      out.altimeter={inHg:round(hPa/33.8639,2),hPa:hPa,text:hPa+' hPa ('+round(hPa/33.8639,2).toFixed(2)+' inHg)'};
+      continue;
+    }
+    const weather=parseWeather(token);
+    if(weather){out.weather.push(weather);continue;}
+    if(token==='NOSIG'){out.trend='no significant change expected';continue;}
+    if(token==='TEMPO'||token==='BECMG'){
+      out.trend=token+' trend group present; the forecast change is not decoded';
+      for(let j=i;j<rest.length;j+=1)out.unknown.push(rest[j]);
+      break;
+    }
+    if((token==='AUTO'||token==='COR')&&!out.modifier){out.modifier=token;continue;}
+    out.unknown.push(token);
+  }
+  out.ceilingFt=null;
+  for(const layer of out.sky){
+    if((layer.cover==='BKN'||layer.cover==='OVC'||layer.cover==='VV')&&layer.heightFt!==null){
+      if(out.ceilingFt===null||layer.heightFt<out.ceilingFt)out.ceilingFt=layer.heightFt;
+    }
+  }
+  const remarkTokens=out.remarkTokens||[];
+  delete out.remarkTokens;
+  for(let i=0;i<remarkTokens.length;i+=1){
+    const token=remarkTokens[i];
+    let match;
+    if((match=/^SLP(\d{3})$/.exec(token))){
+      const value=Number(match[1]);
+      const hPa=round((value<500?1000:900)+value/10,1);
+      out.slp={hPa:hPa,text:hPa.toFixed(1)+' hPa'};
+      out.remarks.push('SLP'+match[1]+' - sea-level pressure '+hPa.toFixed(1)+' hPa');
+      continue;
+    }
+    if((match=/^T(\d)(\d{3})(\d)(\d{3})$/.exec(token))){
+      const t=(match[1]==='1'?-1:1)*Number(match[2])/10;
+      const d=(match[3]==='1'?-1:1)*Number(match[4])/10;
+      out.remarkTemp={temperatureC:t,dewpointC:d};
+      out.remarks.push('T'+match[1]+match[2]+match[3]+match[4]+' - temperature '+t.toFixed(1)+' C, dew point '+d.toFixed(1)+' C to a tenth of a degree');
+      continue;
+    }
+    if(token==='PK'&&remarkTokens[i+1]==='WND'&&remarkTokens[i+2]&&/^\d{5}\/\d{2,4}$/.test(remarkTokens[i+2])){
+      const wind=remarkTokens[i+2];
+      const parts=wind.split('/');
+      out.remarks.push('PK WND '+wind+' - peak wind '+parts[0].slice(0,3)+' degrees at '+Number(parts[0].slice(3))+' kt');
+      i+=2;
+      continue;
+    }
+    if(REMARK_LABELS[token]){
+      out.remarks.push(token+' - '+REMARK_LABELS[token]);
+      continue;
+    }
+    if(/^P\d{4}$/.test(token)){
+      out.remarks.push(token+' - hourly precipitation '+round(Number(token.slice(1))/100,2)+' in since the last observation');
+      continue;
+    }
+    out.remarks.push(token);
+  }
+  const visSm=out.visibility?out.visibility.sm:null;
+  out.flight={code:flightCategory(out.ceilingFt,visSm)};
+  const parts=[];
+  parts.push(out.visibility?'visibility '+out.visibility.text:'visibility not reported');
+  parts.push(out.ceilingFt===null?'no ceiling':'ceiling '+group(out.ceilingFt)+' ft');
+  out.flight.text=out.flight.code;
+  out.flight.basis='The category is the worse of the two: '+parts[0]+' and '+parts[1]+'.';
+  out.temperatureText=out.temperatureC===null?null:out.temperatureC+' °C ('+round(fahrenheit(out.temperatureC),1)+' °F)';
+  out.dewpointText=out.dewpointC===null?null:out.dewpointC+' °C ('+round(fahrenheit(out.dewpointC),1)+' °F)';
+  return out;
+}
+return {SAMPLE:SAMPLE,LIMITS:LIMITS,MESSAGES:MESSAGES,COVERS:COVERS,COVER_MEANING:COVER_MEANING,UNITS:UNITS,
+  flightCategory:flightCategory,parseWeather:parseWeather,decode:decode};
+})();
+/* metar-core:end */
+
+(function(){
+  var C=MetarCore;
+  var form=document.getElementById('metar-form');
+  var input=document.getElementById('in-metar');
+  var statusEl=document.getElementById('status');
+  var errorEl=document.getElementById('error');
+  var result=document.getElementById('result');
+  var catEl=document.getElementById('cat');
+  var stationLine=document.getElementById('station-line');
+  var basisEl=document.getElementById('basis');
+  var rowsEl=document.getElementById('rows');
+  var skyBody=document.querySelector('#sky-table tbody');
+  var skyBlock=document.getElementById('sky-block');
+  var remarksEl=document.getElementById('remarks');
+  var remarksBlock=document.getElementById('remarks-block');
+  var unparsedBlock=document.getElementById('unparsed-block');
+  var unparsedEl=document.getElementById('unparsed');
+  var rawEl=document.getElementById('raw');
+
+  function el(tag,cls,text){var node=document.createElement(tag);if(cls)node.className=cls;if(text!==undefined)node.textContent=text;return node;}
+  function addRow(label,value,meaning){
+    var row=el('div','row');
+    var dt=el('dt',null,label);
+    var dd=el('dd');
+    dd.appendChild(el('span','value',value));
+    if(meaning)dd.appendChild(el('span','meaning',meaning));
+    row.appendChild(dt);row.appendChild(dd);
+    rowsEl.appendChild(row);
+  }
+  function windText(w){
+    if(!w)return null;
+    if(w.calm)return 'calm';
+    var dir=w.dirDeg===null?'variable':String(w.dirDeg).padStart(3,'0')+'°';
+    var text=dir+' at '+w.speed+' '+w.unitLabel+' ('+w.speedKmh+' km/h)';
+    if(w.gust!==null)text+=' gusting '+w.gust+' '+w.unitLabel+' ('+w.gustKmh+' km/h)';
+    if(w.variableFrom!==null)text+=' varying between '+String(w.variableFrom).padStart(3,'0')+'° and '+String(w.variableTo).padStart(3,'0')+'°';
+    return text;
+  }
+  function showError(message){
+    errorEl.textContent=message;
+    errorEl.hidden=false;
+    input.setAttribute('aria-invalid','true');
+    statusEl.textContent='';
+    result.hidden=true;
+  }
+  function decode(){
+    var text=input.value;
+    var data;
+    try{
+      data=C.decode(text);
+    }catch(error){
+      showError(error.message);
+      return;
+    }
+    errorEl.hidden=true;
+    errorEl.textContent='';
+    input.removeAttribute('aria-invalid');
+    statusEl.textContent='Decoded '+data.station+' at '+data.time.text+'.';
+    rowsEl.textContent='';
+    var typeText=data.reportType||'observation';
+    if(data.modifier)typeText+=' ('+data.modifier+')';
+    addRow('Report',typeText,data.reportType?'Routine or special surface observation':'no METAR or SPECI keyword given');
+    addRow('Station',data.station,null);
+    addRow('Observed',data.time.text,'UTC; the report carries no month or year');
+    var wind=windText(data.wind);
+    addRow('Wind',wind||'not reported',data.wind&&data.wind.variableDir&&!data.wind.calm?'direction variable (VRB)':null);
+    addRow('Visibility',data.visibility?data.visibility.text:'not reported',data.cavok?'CAVOK also means no cloud below 5,000 ft and no significant weather':null);
+    for(var i=0;i<data.rvr.length;i+=1)addRow('Runway visual range',data.rvr[i].text,null);
+    if(data.weather.length){
+      var wx=data.weather.map(function(w){return w.text;}).join('; ');
+      var codes=data.weather.map(function(w){return w.code;}).join(' ');
+      addRow('Present weather',wx,codes);
+    }else{
+      addRow('Present weather','none reported',null);
+    }
+    var tempBits=[];
+    if(data.temperatureText)tempBits.push('temperature '+data.temperatureText);
+    if(data.dewpointText)tempBits.push('dew point '+data.dewpointText);
+    addRow('Temperature / dew point',tempBits.length?tempBits.join(', '):'not reported',data.temperatureC!==null&&data.dewpointC!==null&&data.temperatureC-data.dewpointC<=2?'a spread of 2 °C or less means saturated air':null);
+    addRow('Altimeter',data.altimeter?data.altimeter.text:'not reported',null);
+    if(data.slp)addRow('Sea-level pressure',data.slp.text,'from the SLP group in the remarks');
+    if(data.trend)addRow('Trend',data.trend,'a forecast change appended to the observation');
+    addRow('Ceiling',data.ceilingFt===null?'none':String(data.ceilingFt).replace(/\B(?=(\d{3})+(?!\d))/g,',')+' ft ('+Math.round(data.ceilingFt*0.3048)+' m)','lowest broken, overcast or vertical-visibility layer');
+
+    catEl.className='cat '+data.flight.code.toLowerCase();
+    catEl.textContent=data.flight.code;
+    stationLine.textContent=data.station+' · '+data.flight.code;
+    basisEl.textContent=data.flight.basis;
+
+    skyBody.textContent='';
+    if(data.sky.length){
+      skyBlock.hidden=false;
+      data.sky.forEach(function(layer){
+        var tr=document.createElement('tr');
+        if(data.ceilingFt!==null&&layer.heightFt===data.ceilingFt&&(layer.cover==='BKN'||layer.cover==='OVC'||layer.cover==='VV'))tr.className='ceiling';
+        var cover=document.createElement('td');
+        cover.textContent=(C.COVERS[layer.cover]||layer.cover)+' ('+layer.code+')';
+        var base=document.createElement('td');
+        base.textContent=layer.heightFt===null?'unknown':String(layer.heightFt).replace(/\B(?=(\d{3})+(?!\d))/g,',')+' ft / '+Math.round(layer.heightFt*0.3048)+' m';
+        var cloud=document.createElement('td');
+        cloud.textContent=layer.cloudType||'-';
+        var note=document.createElement('td');
+        note.textContent=C.COVER_MEANING[layer.cover]||'-';
+        tr.appendChild(cover);tr.appendChild(base);tr.appendChild(cloud);tr.appendChild(note);
+        skyBody.appendChild(tr);
+      });
+    }else{
+      skyBlock.hidden=true;
+    }
+
+    remarksEl.textContent='';
+    if(data.remarks.length){
+      remarksBlock.hidden=false;
+      data.remarks.forEach(function(line){remarksEl.appendChild(el('li',null,line));});
+    }else{
+      remarksBlock.hidden=true;
+    }
+
+    unparsedEl.textContent='';
+    if(data.unknown.length){
+      unparsedBlock.hidden=false;
+      data.unknown.forEach(function(token){unparsedEl.appendChild(el('li',null,token));});
+    }else{
+      unparsedBlock.hidden=true;
+    }
+    rawEl.textContent='Source: '+text.trim().replace(/\s+/g,' ');
+    result.hidden=false;
+    result.setAttribute('tabindex','-1');
+  }
+  form.addEventListener('submit',function(event){event.preventDefault();decode();});
+  var example=document.getElementById('example');
+  if(example)example.addEventListener('click',function(){input.value=C.SAMPLE;decode();});
+  input.value=C.SAMPLE;
+  decode();
+})();
+</script>
+</body>
+</html>
