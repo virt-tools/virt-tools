@@ -1,0 +1,520 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<script src="/assets/theme-init.js"></script>
+<title>Linux Namespace Flag Decoder &mdash; Virtual Tools</title>
+<meta name="description" content="Decode a clone(2), clone3() or unshare(2) flag word into the namespaces it creates and the process context it shares: every CLONE_* bit, the namespace type and its unshare option, the termination signal in the low byte, the combinations the kernel rejects and an equivalent unshare command.">
+<link rel="stylesheet" href="/assets/style.css">
+<style>
+.nsf-shell{max-width:960px;margin:0 auto}
+.lead{color:var(--text-dim,#9aa3b2);max-width:840px}
+.panel,.result{background:var(--bg-elev,#171a21);border:1px solid var(--border,#2a2f3a);border-radius:10px;padding:16px;margin:16px 0}
+.field{display:flex;flex-direction:column;gap:6px;margin:0;min-width:0}
+.field label{font-weight:700}
+.field input{box-sizing:border-box;width:100%;min-width:0;font:14px/1.5 ui-monospace,SFMono-Regular,Consolas,monospace;
+  padding:10px;border-radius:8px;border:1px solid var(--border,#2a2f3a);background:var(--background,#0d1117);
+  color:var(--text,#e6e6e6)}
+.field input:focus-visible{outline:2px solid var(--accent,#6ea8fe);outline-offset:2px}
+.hint{color:var(--text-dim,#9aa3b2);font-size:12.5px;margin:0;line-height:1.45;overflow-wrap:anywhere}
+.actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:14px 0 0}
+.actions button{font:inherit;font-weight:600;padding:10px 20px;border-radius:8px;border:1px solid var(--border,#2a2f3a);
+  background:var(--surface-raised,#21262d);color:var(--text,#e6e6e6);cursor:pointer;min-height:44px}
+.actions button.primary{border-color:var(--accent,#6ea8fe);background:var(--accent,#6ea8fe);color:var(--on-accent,#fff)}
+.actions button:focus-visible{outline:3px solid var(--accent,#6ea8fe);outline-offset:2px}
+.status{min-height:1.4em;margin:8px 0 0;font-size:13px;color:var(--text-dim,#9aa3b2)}
+.status.error{color:var(--bad,#f87171)}
+#error[hidden],.result[hidden],#ns-empty[hidden],#proc-empty[hidden],#cmd-block[hidden],#notes-block[hidden],#unknown-block[hidden],#signal-row[hidden]{display:none}
+.summary{margin:0 0 6px;display:flex;flex-wrap:wrap;gap:6px 14px;align-items:baseline}
+.summary .value{font:700 15px ui-monospace,SFMono-Regular,Consolas,monospace;overflow-wrap:anywhere}
+.summary .counts{color:var(--text-dim,#9aa3b2);font-size:13.5px}
+.meta{margin:10px 0 0;display:grid;gap:4px}
+.meta .row{display:grid;grid-template-columns:minmax(9rem,11rem) minmax(0,1fr);column-gap:12px;align-items:baseline}
+.meta dt{font-weight:600}
+.meta dd{margin:0;overflow-wrap:anywhere;font-size:13.5px}
+h3{font-size:1rem;margin:20px 0 6px}
+.table-wrap{overflow-x:auto;margin:6px 0 0}
+table.flags{border-collapse:collapse;width:100%;font-size:13.5px}
+table.flags th,table.flags td{text-align:left;padding:7px 9px;border-bottom:1px solid var(--border,#2a2f3a);vertical-align:top;
+  overflow-wrap:anywhere}
+table.flags thead th{font-weight:600;color:var(--text-dim,#9aa3b2);font-size:12px;letter-spacing:.03em}
+table.flags td.bit{font:600 13px ui-monospace,SFMono-Regular,Consolas,monospace;white-space:nowrap}
+table.flags td.flag{font:600 13px ui-monospace,SFMono-Regular,Consolas,monospace;overflow-wrap:anywhere}
+.note.muted{color:var(--text-dim,#9aa3b2);font-size:13px;margin:6px 0 0}
+ul.notes{margin:6px 0 0;padding-left:1.15rem;font-size:13.5px;line-height:1.55}
+ul.notes li{margin:5px 0;overflow-wrap:anywhere}
+ul.notes li.warn{color:#e3b341}
+ul.notes li.err{color:#ff9d97}
+pre.cmd{margin:6px 0 0;padding:10px;border-radius:8px;border:1px solid var(--border,#2a2f3a);background:var(--background,#0d1117);
+  font:13px/1.6 ui-monospace,SFMono-Regular,Consolas,monospace;color:var(--text,#e6e6e6);overflow-x:auto;white-space:pre}
+pre.bits{margin:6px 0 0;padding:10px;border-radius:8px;border:1px solid var(--border,#2a2f3a);background:var(--background,#0d1117);
+  font:13px/1.6 ui-monospace,SFMono-Regular,Consolas,monospace;color:var(--text,#e6e6e6);overflow-x:auto;white-space:pre-wrap;overflow-wrap:anywhere}
+details.ref summary{cursor:pointer;font-weight:700;min-height:32px;display:flex;align-items:center}
+details.ref summary:focus-visible{outline:2px solid var(--accent,#6ea8fe);outline-offset:2px}
+@media(max-width:720px){
+  .actions>*{flex:1 1 10rem}
+  .panel,.result{padding:13px}
+  .meta .row{grid-template-columns:1fr}
+}
+@media(max-width:600px){
+  table.flags thead{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+  table.flags tr{display:grid;grid-template-columns:minmax(0,1fr);border-bottom:1px solid var(--border,#2a2f3a);padding:6px 0}
+  table.flags td{border:0;padding:1px 0;white-space:normal}
+  table.flags td.bit{white-space:normal}
+}
+</style>
+</head>
+<body>
+<div id="site-header"></div>
+<main class="tool-container"><div class="nsf-shell">
+<h1>Linux Namespace Flag Decoder</h1>
+<p class="lead">Paste a <strong>clone(2)</strong>, <strong>clone3()</strong> or <strong>unshare(2)</strong> flags value, or list the <code>CLONE_*</code> names, and read back what it does: every namespace the call creates with the resource it isolates and the matching <code>unshare</code> option, the process context it shares, the termination signal held in the low byte, the bit patterns outside the table, and the combinations the kernel refuses. Nothing is run or uploaded; the flag table is decoded in your browser.</p>
+
+<form id="nsf-form" novalidate>
+<section class="panel" aria-labelledby="input-title">
+<h2 id="input-title">The flags</h2>
+<div class="field">
+<label for="in-flags">Flags value or CLONE_* names</label>
+<input id="in-flags" type="text" spellcheck="false" autocomplete="off" autocapitalize="off" aria-describedby="flags-hint" placeholder="0x7e020000">
+<p id="flags-hint" class="hint">Use <code>0x</code> for hexadecimal, a plain number for decimal, or names separated by commas, spaces, <code>+</code> or <code>|</code> (<code>CLONE_NEWUSER, CLONE_NEWNET</code>). The <code>CLONE_</code> prefix is optional, so <code>NEWNET</code> works too. A <code>clone(2)</code> flags word carries the exit signal in its low byte; a value from <code>unshare(2)</code> or <code>clone3()</code> normally does not.</p>
+</div>
+<div class="actions">
+<button id="decode" class="primary" type="submit">Decode the flags</button>
+<button id="example" type="button">Load the example</button>
+</div>
+<p id="status" class="status" role="status" aria-live="polite"></p>
+<p id="error" class="status error" role="alert" hidden></p>
+</section>
+</form>
+
+<section id="result" class="result" aria-labelledby="result-title" hidden>
+<h2 id="result-title">Decoded flags</h2>
+<div class="summary">
+<span id="value" class="value"></span>
+<span id="counts" class="counts"></span>
+</div>
+<dl class="meta">
+<div class="row" id="signal-row" hidden><dt>Termination signal</dt><dd id="signal"></dd></div>
+</dl>
+
+<h3>Namespaces created</h3>
+<p id="ns-empty" class="note muted" hidden>No namespace flag is set, so the call joins the namespaces the caller already has.</p>
+<div class="table-wrap"><table class="flags" aria-label="Namespaces created">
+<thead><tr><th scope="col">Flag</th><th scope="col">Namespace</th><th scope="col">Isolates</th><th scope="col">unshare option</th></tr></thead>
+<tbody id="ns-body"></tbody>
+</table></div>
+
+<h3>Process context shared</h3>
+<p id="proc-empty" class="note muted" hidden>No process-sharing flag is set, so the child gets its own address space, file descriptor table and signal handlers, as with fork().</p>
+<div class="table-wrap"><table class="flags" aria-label="Process context shared">
+<thead><tr><th scope="col">Flag</th><th scope="col">Effect</th></tr></thead>
+<tbody id="proc-body"></tbody>
+</table></div>
+
+<div id="cmd-block" hidden>
+<h3>Equivalent unshare command</h3>
+<pre id="cmd" class="cmd"></pre>
+<p class="hint">The same namespace set expressed with <code>unshare(1)</code>. Add <code>--mount-proc</code> when you want the new PID namespace to show up through <code>/proc</code>, and run it as root unless <code>--user</code> is in the set.</p>
+</div>
+
+<div id="notes-block" hidden>
+<h3>Checks and limits</h3>
+<ul id="notes" class="notes"></ul>
+</div>
+
+<div id="unknown-block" hidden>
+<h3>Bits outside the flag table</h3>
+<pre id="unknown" class="bits"></pre>
+<p class="hint">These bits are set but have no name in the kernel's cloning flags, or belong to a flag added after this table was written. They are reported rather than guessed.</p>
+</div>
+</section>
+
+<details class="panel ref">
+<summary>Every name in the flag table</summary>
+<div class="table-wrap"><table class="flags" aria-label="Complete clone flag reference">
+<thead><tr><th scope="col">Value</th><th scope="col">Flag</th><th scope="col">Meaning</th></tr></thead>
+<tbody id="ref-body"></tbody>
+</table></div>
+<p class="hint">Values from the kernel's <code>linux/sched.h</code> and the clone(2) manual page. <code>CSIGNAL</code> (0xff) is not a flag: on <code>clone(2)</code> those bits are the signal sent to the parent when the child exits. <code>CLONE_NEWTIME</code> shares that byte at 0x80, which is why only <code>unshare(2)</code> and <code>clone3()</code> accept it.</p>
+</details>
+</div></main>
+
+<script src="/assets/app.js"></script>
+<script>
+/* nsflags-core:start */
+const NsFlagsCore=(()=>{'use strict';
+const SAMPLE='0x7e020000';
+const LIMITS={maxLength:240,maxBits:64};
+const MESSAGES={
+  empty:'Enter a flags value or at least one CLONE_* name.',
+  tooLong:'That input is longer than 240 characters. Paste one flags value or a short list of names.',
+  badNumber:'That is not a hexadecimal or decimal number. Use a 0x prefix for hexadecimal.',
+  overflow:'That value does not fit in the 64-bit cloning flag word.',
+  unknownName:'Unknown flag name: ',
+  badName:'That input is neither a number nor a flag name.'
+};
+const SIGNALS={1:'SIGHUP',2:'SIGINT',3:'SIGQUIT',4:'SIGILL',5:'SIGTRAP',6:'SIGABRT',7:'SIGBUS',8:'SIGFPE',
+  9:'SIGKILL',10:'SIGUSR1',11:'SIGSEGV',12:'SIGUSR2',13:'SIGPIPE',14:'SIGALRM',15:'SIGTERM',16:'SIGSTKFLT',
+  17:'SIGCHLD',18:'SIGCONT',19:'SIGSTOP',20:'SIGTSTP',21:'SIGTTIN',22:'SIGTTOU',23:'SIGURG',24:'SIGXCPU',
+  25:'SIGXFSZ',26:'SIGVTALRM',27:'SIGPROF',28:'SIGWINCH',29:'SIGIO',30:'SIGPWR',31:'SIGSYS'};
+const NAMESPACE_FLAGS=[
+  {name:'CLONE_NEWTIME',bit:'0x00000080',namespace:'Time',isolates:'monotonic and boot-time clock offsets',option:'--time'},
+  {name:'CLONE_NEWNS',bit:'0x00020000',namespace:'Mount',isolates:'mount points and their propagation',option:'--mount'},
+  {name:'CLONE_NEWCGROUP',bit:'0x02000000',namespace:'Cgroup',isolates:'the visible cgroup root',option:'--cgroup'},
+  {name:'CLONE_NEWUTS',bit:'0x04000000',namespace:'UTS',isolates:'hostname and NIS domain name',option:'--uts'},
+  {name:'CLONE_NEWIPC',bit:'0x08000000',namespace:'IPC',isolates:'System V IPC and POSIX message queues',option:'--ipc'},
+  {name:'CLONE_NEWUSER',bit:'0x10000000',namespace:'User',isolates:'user IDs, group IDs and capabilities',option:'--user'},
+  {name:'CLONE_NEWPID',bit:'0x20000000',namespace:'PID',isolates:'process IDs',option:'--pid'},
+  {name:'CLONE_NEWNET',bit:'0x40000000',namespace:'Network',isolates:'network devices, stacks and ports',option:'--net'}
+];
+const PROCESS_FLAGS=[
+  {name:'CLONE_VM',bit:'0x00000100',effect:'share one address space with the caller'},
+  {name:'CLONE_FS',bit:'0x00000200',effect:'share the filesystem information: root directory, working directory and umask'},
+  {name:'CLONE_FILES',bit:'0x00000400',effect:'share one file descriptor table'},
+  {name:'CLONE_SIGHAND',bit:'0x00000800',effect:'share the table of signal handlers; signal masks and pending sets stay separate'},
+  {name:'CLONE_PIDFD',bit:'0x00001000',effect:'return a pidfd for the child instead of relying on a PID'},
+  {name:'CLONE_PTRACE',bit:'0x00002000',effect:'keep tracing the child when the caller is traced'},
+  {name:'CLONE_VFORK',bit:'0x00004000',effect:'suspend the caller until the child calls execve() or exits'},
+  {name:'CLONE_PARENT',bit:'0x00008000',effect:'give the child the caller\'s parent, creating a sibling'},
+  {name:'CLONE_THREAD',bit:'0x00010000',effect:'place the child in the caller\'s thread group, so both share a TGID'},
+  {name:'CLONE_SYSVSEM',bit:'0x00040000',effect:'share one System V semaphore undo list'},
+  {name:'CLONE_SETTLS',bit:'0x00080000',effect:'set the TLS descriptor of the child'},
+  {name:'CLONE_PARENT_SETTID',bit:'0x00100000',effect:'store the child TID in the caller\'s memory'},
+  {name:'CLONE_CHILD_CLEARTID',bit:'0x00200000',effect:'clear the child TID in child memory on exit and wake its futex'},
+  {name:'CLONE_DETACHED',bit:'0x00400000',effect:'historical no-op, ignored by the kernel'},
+  {name:'CLONE_UNTRACED',bit:'0x00800000',effect:'stop a tracing process forcing CLONE_PTRACE on the child'},
+  {name:'CLONE_CHILD_SETTID',bit:'0x01000000',effect:'store the child TID in the child\'s memory'},
+  {name:'CLONE_IO',bit:'0x80000000',effect:'share one I/O context with the caller'},
+  {name:'CLONE_CLEAR_SIGHAND',bit:'0x100000000',effect:'reset handled signals in the child to SIG_DFL (clone3 only)'},
+  {name:'CLONE_INTO_CGROUP',bit:'0x200000000',effect:'place the child in a cgroup v2 directory passed to clone3()'}
+];
+const ALL_FLAGS=NAMESPACE_FLAGS.concat(PROCESS_FLAGS);
+const FLAGS_BY_NAME={};
+ALL_FLAGS.forEach(function(flag){FLAGS_BY_NAME[flag.name]=flag;});
+const OPTION_ORDER=['--mount','--uts','--ipc','--net','--pid','--user','--cgroup','--time'];
+const UNSHARE_PRIVILEGED=['CLONE_NEWCGROUP','CLONE_NEWIPC','CLONE_NEWNET','CLONE_NEWNS','CLONE_NEWPID','CLONE_NEWUTS','CLONE_NEWTIME'];
+const MAX=BigInt('0xffffffffffffffff');
+function fail(message){const error=new Error(message);error.code=message;throw error;}
+function bigOf(flag){return BigInt(flag.bit);}
+function group(value){return String(value).replace(/\B(?=(\d{3})+(?!\d))/g,',');}
+function hex(value){return '0x'+value.toString(16).padStart(16,'0');}
+function has(value,name){return (value & bigOf(FLAGS_BY_NAME[name]))!==BigInt(0);}
+function signalName(number){
+  if(SIGNALS[number])return SIGNALS[number];
+  if(number>=32&&number<=64)return 'a real-time signal';
+  return null;
+}
+function parseNumber(text){
+  if(/^0x/i.test(text)&&!/^0x[0-9a-f]+$/i.test(text))fail(MESSAGES.badNumber);
+  const hexForm=/^0x[0-9a-f]+$/i.test(text);
+  if(!hexForm&&!/^[0-9]+$/.test(text))return null;
+  const value=BigInt(text);
+  if(value>MAX)fail(MESSAGES.overflow);
+  return value;
+}
+function parseNames(text){
+  const tokens=text.split(/[\s,|+]+/).filter(Boolean);
+  if(!tokens.length)return null;
+  let value=BigInt(0);
+  tokens.forEach(function(token){
+    const upper=token.toUpperCase();
+    const name=upper.slice(0,6)==='CLONE_'?upper:('CLONE_'+upper);
+    if(!FLAGS_BY_NAME[name])fail(MESSAGES.unknownName+token+'.');
+    value=value|bigOf(FLAGS_BY_NAME[name]);
+  });
+  return value;
+}
+function parse(text){
+  if(typeof text!=='string')fail(MESSAGES.badName);
+  const trimmed=text.trim();
+  if(!trimmed)fail(MESSAGES.empty);
+  if(trimmed.length>LIMITS.maxLength)fail(MESSAGES.tooLong);
+  const numeric=parseNumber(trimmed);
+  if(numeric!==null)return {value:numeric,mode:'number'};
+  const named=parseNames(trimmed);
+  if(named===null)fail(MESSAGES.empty);
+  return {value:named,mode:'names'};
+}
+function unshareCommand(names,hasPid){
+  const options=OPTION_ORDER.filter(function(option){return names.indexOf(option)>-1;});
+  if(hasPid){
+    const at=options.indexOf('--pid');
+    options.splice(at+1,0,'--fork');
+  }
+  return 'unshare '+options.join(' ');
+}
+function decode(text){
+  const parsed=parse(text);
+  const value=parsed.value;
+  const namespaces=NAMESPACE_FLAGS.filter(function(flag){return has(value,flag.name);});
+  const process=PROCESS_FLAGS.filter(function(flag){return has(value,flag.name);});
+  const notes=[];
+  const low=Number(value&BigInt(0xff));
+  const timeBit=low&0x80;
+  let signalNumber=timeBit?low&0x7f:low;
+  const signal=signalNumber>0?{number:signalNumber,name:signalName(signalNumber)}:null;
+
+  if(parsed.mode==='number'&&signal){
+    if(signalNumber>64){
+      notes.push({level:'warn',text:'The low byte reads as signal number '+signalNumber+', which is not a signal. Only 1-64 are valid, and 0x80 in that byte is CLONE_NEWTIME rather than a signal.'});
+    }else{
+      notes.push({level:'info',text:'clone(2) takes the termination signal from the low byte of the flags: this call sends '+signalNumber+' ('+(signal.name||'unnamed')+') to the parent. unshare(2) rejects a non-zero signal byte, and clone3() takes the value in exit_signal instead.'});
+      if(signalNumber!==17){
+        notes.push({level:'info',text:'Because the signal is not SIGCHLD (17), the parent has to pass __WALL or __WCLONE to wait(2) to collect the child.'});
+      }
+    }
+  }
+  if(timeBit){
+    notes.push({level:'info',text:'CLONE_NEWTIME (0x80) sits in the byte clone(2) reads as the termination signal, so it is accepted only by unshare(2) and clone3(); the offsets are written to /proc/self/timens_offsets.'});
+  }
+  if(parsed.mode==='names'){
+    signalNumber=0;
+  }
+
+  const nsNames=namespaces.map(function(flag){return flag.name;});
+  const hasFlag=function(name){return nsNames.indexOf(name)>-1||process.some(function(flag){return flag.name===name;});};
+
+  if(hasFlag('CLONE_NEWPID')&&hasFlag('CLONE_THREAD')){
+    notes.push({level:'err',text:'CLONE_NEWPID cannot be combined with CLONE_THREAD: a process cannot both start a new PID namespace and join the caller\'s thread group.'});
+  }
+  if(hasFlag('CLONE_NEWUSER')&&(hasFlag('CLONE_THREAD')||hasFlag('CLONE_PARENT'))){
+    notes.push({level:'err',text:'CLONE_NEWUSER cannot be combined with CLONE_THREAD or CLONE_PARENT.'});
+  }
+  if(hasFlag('CLONE_NEWUSER')&&hasFlag('CLONE_FS')){
+    notes.push({level:'err',text:'CLONE_NEWUSER cannot be combined with CLONE_FS. Drop CLONE_FS and chroot or chdir inside the new namespace instead.'});
+  }
+  if(hasFlag('CLONE_NEWNS')&&hasFlag('CLONE_FS')){
+    notes.push({level:'err',text:'CLONE_NEWNS and CLONE_FS cannot be combined in the same clone call.'});
+  }
+  if(hasFlag('CLONE_NEWIPC')&&hasFlag('CLONE_SYSVSEM')){
+    notes.push({level:'err',text:'CLONE_NEWIPC cannot be combined with CLONE_SYSVSEM: the new IPC namespace has no System V semaphore state to share.'});
+  }
+  if(hasFlag('CLONE_CLEAR_SIGHAND')&&hasFlag('CLONE_SIGHAND')){
+    notes.push({level:'err',text:'CLONE_CLEAR_SIGHAND and CLONE_SIGHAND are contradictory and cannot be specified together.'});
+  }
+  if(hasFlag('CLONE_THREAD')&&!hasFlag('CLONE_SIGHAND')){
+    notes.push({level:'warn',text:'CLONE_THREAD requires CLONE_SIGHAND (since Linux 2.5.35), which in turn requires CLONE_VM. Add both flags or the call fails with EINVAL.'});
+  }
+  if(hasFlag('CLONE_SIGHAND')&&!hasFlag('CLONE_VM')){
+    notes.push({level:'warn',text:'CLONE_SIGHAND requires CLONE_VM (since Linux 2.6.0).'});
+  }
+  if(hasFlag('CLONE_PIDFD')&&hasFlag('CLONE_PARENT_SETTID')&&parsed.mode==='number'){
+    notes.push({level:'warn',text:'In clone(2) the pidfd and the parent TID share the parent_tid argument, so CLONE_PIDFD cannot be combined with CLONE_PARENT_SETTID. clone3() has separate fields.'});
+  }
+  if(hasFlag('CLONE_NEWUSER')){
+    notes.push({level:'info',text:'Creating a user namespace needs no privilege since Linux 3.8. Inside it the process holds a full capability set, but those capabilities apply only to resources owned by that new user namespace.'});
+  }else if(nsNames.length){
+    notes.push({level:'info',text:'CLONE_NEWCGROUP, CLONE_NEWIPC, CLONE_NEWNET, CLONE_NEWNS, CLONE_NEWPID, CLONE_NEWUTS and CLONE_NEWTIME each need CAP_SYS_ADMIN in the user namespace that owns the current one. An unprivileged caller has to add CLONE_NEWUSER in the same call.'});
+  }
+  if(hasFlag('CLONE_NEWPID')){
+    notes.push({level:'info',text:'A new PID namespace applies to children only: the caller stays in its own PID namespace, and the first child becomes PID 1 there. unshare --fork is what makes the child PID 1.'});
+  }
+  if(hasFlag('CLONE_NEWNS')){
+    notes.push({level:'info',text:'The new mount namespace starts as a copy of the caller\'s mount list; unshare(1) additionally sets propagation to private unless you pass --propagation unchanged.'});
+  }
+  if(hasFlag('CLONE_NEWNET')){
+    notes.push({level:'info',text:'The new network namespace starts with only a loopback interface, and that interface starts down.'});
+  }
+  if(hasFlag('CLONE_VFORK')){
+    notes.push({level:'info',text:'CLONE_VFORK suspends the caller until the child calls execve() or exits.'});
+  }
+  if(hasFlag('CLONE_PARENT')){
+    notes.push({level:'info',text:'CLONE_PARENT makes the child a sibling: its parent is the caller\'s parent. Init processes, including PID 1, cannot use it.'});
+  }
+  if(hasFlag('CLONE_INTO_CGROUP')){
+    notes.push({level:'info',text:'CLONE_INTO_CGROUP is a clone3() flag: the child is placed in the version 2 cgroup directory passed in cgroup, which needs write access to that cgroup.'});
+  }
+  if(!namespaces.length&&!process.length&&!signal){
+    notes.push({level:'info',text:'No flag bit is set: this is a fork-like copy of the caller with no namespace change and no shared context.'});
+  }
+
+  let unknown=[];
+  const known=ALL_FLAGS.reduce(function(mask,flag){return mask|bigOf(flag);},BigInt(0));
+  const spare=value&~known&~(BigInt(0xff));
+  if(spare!==BigInt(0)){
+    for(let bit=8;bit<64;bit+=1){
+      const mask=BigInt(1)<<BigInt(bit);
+      if((spare&mask)!==BigInt(0))unknown.push('0x'+mask.toString(16).padStart(16,'0'));
+    }
+    notes.push({level:'warn',text:'Bits without a name in the flag table are set: '+unknown.join(', ')+'. Check them against the kernel headers you are building for.'});
+  }
+
+  const order={err:0,warn:1,info:2};
+  notes.sort(function(a,b){return order[a.level]-order[b.level];});
+
+  let command=null;
+  if(signalNumber===0&&namespaces.length){
+    command=unshareCommand(nsNames.map(function(name){
+      return FLAGS_BY_NAME[name].option;
+    }),hasFlag('CLONE_NEWPID'));
+  }
+
+  return {
+    input:typeof text==='string'?text.trim():'',
+    mode:parsed.mode,
+    value:hex(value),
+    decimal:value.toString(10),
+    signal:signal,
+    namespaces:namespaces,
+    process:process,
+    namespaceCount:namespaces.length,
+    processCount:process.length,
+    unknownBits:unknown,
+    notes:notes,
+    command:command
+  };
+}
+return {SAMPLE:SAMPLE,LIMITS:LIMITS,MESSAGES:MESSAGES,SIGNALS:SIGNALS,NAMESPACE_FLAGS:NAMESPACE_FLAGS,PROCESS_FLAGS:PROCESS_FLAGS,decode:decode,parse:parse,group:group,hex:hex};
+})();
+/* nsflags-core:end */
+(function(){
+  'use strict';
+  var C=NsFlagsCore;
+  var form=document.getElementById('nsf-form');
+  var input=document.getElementById('in-flags');
+  var statusEl=document.getElementById('status');
+  var errorEl=document.getElementById('error');
+  var result=document.getElementById('result');
+  var valueEl=document.getElementById('value');
+  var countsEl=document.getElementById('counts');
+  var signalRow=document.getElementById('signal-row');
+  var signalEl=document.getElementById('signal');
+  var nsBody=document.getElementById('ns-body');
+  var nsEmpty=document.getElementById('ns-empty');
+  var procBody=document.getElementById('proc-body');
+  var procEmpty=document.getElementById('proc-empty');
+  var cmdBlock=document.getElementById('cmd-block');
+  var cmdEl=document.getElementById('cmd');
+  var notesBlock=document.getElementById('notes-block');
+  var notesEl=document.getElementById('notes');
+  var unknownBlock=document.getElementById('unknown-block');
+  var unknownEl=document.getElementById('unknown');
+  var refBody=document.getElementById('ref-body');
+
+  function el(tag,className,text){
+    var node=document.createElement(tag);
+    if(className)node.className=className;
+    if(text!==undefined&&text!==null)node.textContent=text;
+    return node;
+  }
+  function cell(tag,className,text){
+    return el(tag,className,text);
+  }
+  function fillReference(){
+    refBody.textContent='';
+    var rows=C.NAMESPACE_FLAGS.map(function(flag){
+      return [flag.bit,flag.name,flag.namespace+' namespace: '+flag.isolates];
+    }).concat(C.PROCESS_FLAGS.map(function(flag){
+      return [flag.bit,flag.name,flag.effect];
+    }));
+    rows.forEach(function(row){
+      var tr=document.createElement('tr');
+      tr.appendChild(cell('td','bit',row[0]));
+      tr.appendChild(cell('td','flag',row[1]));
+      tr.appendChild(cell('td',null,row[2]));
+      refBody.appendChild(tr);
+    });
+  }
+  function clear(){
+    errorEl.hidden=true;
+    errorEl.textContent='';
+    statusEl.textContent='';
+    result.hidden=true;
+    nsBody.textContent='';
+    procBody.textContent='';
+    notesEl.textContent='';
+    cmdEl.textContent='';
+    unknownEl.textContent='';
+    cmdBlock.hidden=true;
+    notesBlock.hidden=true;
+    unknownBlock.hidden=true;
+    signalRow.hidden=true;
+  }
+  function showError(message){
+    clear();
+    errorEl.textContent=message;
+    errorEl.hidden=false;
+    input.setAttribute('aria-invalid','true');
+  }
+  function render(data){
+    clear();
+    input.removeAttribute('aria-invalid');
+    valueEl.textContent=data.value;
+    countsEl.textContent='decimal '+C.group(data.decimal)+' | '
+      +data.namespaceCount+(data.namespaceCount===1?' namespace':' namespaces')+', '
+      +data.processCount+' process '+(data.processCount===1?'flag':'flags');
+    if(data.signal){
+      signalRow.hidden=false;
+      signalEl.textContent=data.signal.number+(data.signal.name?' ('+data.signal.name+')':'');
+    }
+    if(data.namespaces.length){
+      nsEmpty.hidden=true;
+      data.namespaces.forEach(function(flag){
+        var tr=document.createElement('tr');
+        tr.appendChild(cell('td','bit',flag.bit));
+        tr.appendChild(cell('td','flag',flag.name));
+        tr.appendChild(cell('td',null,flag.namespace+': '+flag.isolates));
+        tr.appendChild(cell('td','flag',flag.option));
+        nsBody.appendChild(tr);
+      });
+    }else{
+      nsEmpty.hidden=false;
+    }
+    if(data.process.length){
+      procEmpty.hidden=true;
+      data.process.forEach(function(flag){
+        var tr=document.createElement('tr');
+        tr.appendChild(cell('td','bit',flag.bit));
+        tr.appendChild(cell('td','flag',flag.name));
+        tr.appendChild(cell('td',null,flag.effect));
+        procBody.appendChild(tr);
+      });
+    }else{
+      procEmpty.hidden=false;
+    }
+    if(data.command){
+      cmdEl.textContent=data.command;
+      cmdBlock.hidden=false;
+    }
+    if(data.notes.length){
+      data.notes.forEach(function(note){
+        var li=el('li',note.level==='err'?'err':note.level==='warn'?'warn':null,note.text);
+        notesEl.appendChild(li);
+      });
+      notesBlock.hidden=false;
+    }
+    if(data.unknownBits.length){
+      unknownEl.textContent=data.unknownBits.join('\n');
+      unknownBlock.hidden=false;
+    }
+    result.hidden=false;
+    result.setAttribute('tabindex','-1');
+    statusEl.textContent='Decoded '+data.value+'.';
+  }
+  function run(){
+    try{
+      render(C.decode(input.value));
+    }catch(error){
+      showError(error&&error.message?error.message:'That input could not be decoded.');
+    }
+  }
+  form.addEventListener('submit',function(event){event.preventDefault();run();});
+  document.getElementById('example').addEventListener('click',function(){
+    input.value=C.SAMPLE;
+    run();
+    input.focus();
+    input.setSelectionRange(0,0);
+    input.scrollLeft=0;
+  });
+  input.addEventListener('input',function(){
+    input.removeAttribute('aria-invalid');
+    clear();
+  });
+  fillReference();
+  input.value=C.SAMPLE;
+  run();
+})();
+</script>
+</body>
+</html>
