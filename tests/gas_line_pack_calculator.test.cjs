@@ -285,9 +285,9 @@ for (const tool of catalog.tools) {
 }
 
 // ---- Catalog totals and the category this tool joins.
-assert.equal(catalog.tools.length, 2902, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2640, 'public tools');
-assert.equal(catalog.tools.filter((tool) => tool.category === 'Oil, Gas & Marine Engineering').length, 72, 'Oil, gas and marine count');
+assert.equal(catalog.tools.length, 2903, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2641, 'public tools');
+assert.equal(catalog.tools.filter((tool) => tool.category === 'Oil, Gas & Marine Engineering').length, 73, 'Oil, gas and marine count');
 
 // ---- The page stays self-contained, offline, labelled and keyboard accessible.
 assert.ok(!/fetch\(|XMLHttpRequest|localStorage|sessionStorage|indexedDB/.test(html), 'page must not use the network or storage');

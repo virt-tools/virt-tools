@@ -97,8 +97,8 @@ assert.deepEqual(dateCase('<plist version="1.0"><date>2001-01-01T00:00:00Z</date
 assert.deepEqual(dateCase('<plist version="1.0"><date>1999-12-31T23:59:59Z</date></plist>'), { '$date': '1999-12-31T23:59:59Z' });
 
 // ---- Catalog record and its cases.
-assert.equal(catalog.tools.length, 2902, 'catalog total');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2640, 'public total');
+assert.equal(catalog.tools.length, 2903, 'catalog total');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2641, 'public total');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Encoding').length, 73, 'Encoding count');
 assert.equal(record.name, 'Property List Converter');
 assert.equal(record.category, 'Encoding');

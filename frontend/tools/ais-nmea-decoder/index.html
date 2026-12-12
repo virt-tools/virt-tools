@@ -1,0 +1,807 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<script src="/assets/theme-init.js"></script>
+<title>AIS NMEA Message Decoder &mdash; Virtual Tools</title>
+<meta name="description" content="Decode AIVDM/AIVDO sentences from an AIS receiver into position, course, identity and voyage fields: MMSI, speed over ground, latitude and longitude, ship name, dimensions and ETA.">
+<link rel="stylesheet" href="/assets/style.css">
+<style>
+.field{display:flex;flex-direction:column;gap:6px;margin:0}
+.field label{font-size:13px;color:var(--text-dim,#9aa3b2)}
+.field textarea{font:inherit;font-family:ui-monospace,monospace;font-size:13.5px;line-height:1.55;
+  padding:10px 12px;border-radius:8px;border:1px solid var(--border,#2a2f3a);
+  background:var(--bg-elev,#171a21);color:var(--text,#e6e6e6);min-height:150px;resize:vertical;
+  width:100%;box-sizing:border-box;overflow-wrap:anywhere;white-space:pre-wrap}
+.field textarea:focus-visible{outline:2px solid var(--accent,#6ea8fe);outline-offset:1px}
+.field textarea::placeholder{color:var(--text-dim,#9aa3b2)}
+.hint{color:var(--text-dim,#9aa3b2);font-size:12.5px;margin:10px 0 0;line-height:1.5;max-width:760px}
+.actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:16px 0 0}
+.actions button{font:inherit;font-weight:600;padding:10px 22px;border-radius:8px;border:1px solid var(--accent,#6ea8fe);
+  background:var(--accent,#6ea8fe);color:#0b1017;cursor:pointer;min-height:44px}
+.actions button.ghost{background:transparent;color:var(--text,#e6e6e6);border-color:var(--border,#2a2f3a)}
+.actions button:hover{filter:brightness(1.08)}
+.actions button:focus-visible{outline:3px solid var(--accent,#6ea8fe);outline-offset:2px}
+.err{color:var(--bad,#f87171);font-size:13px;margin:10px 0 0;min-height:1.2em}
+.out{margin:16px 0 0}
+.out:empty{display:none}
+.summary{background:var(--bg-elev,#171a21);border:1px solid var(--border,#2a2f3a);border-radius:10px;padding:14px 16px}
+.summary .label{font-size:11px;letter-spacing:.09em;text-transform:uppercase;color:var(--text-dim,#9aa3b2);margin:0}
+.summary .big{font-size:clamp(1.05rem,4.4vw,1.35rem);font-weight:800;margin:4px 0 0;line-height:1.35;overflow-wrap:anywhere}
+.summary .sub{color:var(--text-dim,#9aa3b2);font-size:13px;margin:6px 0 0;line-height:1.5}
+.message{border:1px solid var(--border,#2a2f3a);border-radius:10px;padding:14px;margin:12px 0 0;background:var(--bg,#101319)}
+.msg-head{display:flex;flex-wrap:wrap;gap:2px 12px;align-items:baseline;margin:0 0 2px}
+.msg-type{font-weight:800;font-size:14.5px;overflow-wrap:anywhere}
+.msg-id{color:var(--text-dim,#9aa3b2);font-size:12px;font-family:ui-monospace,monospace}
+dl.fields{display:grid;grid-template-columns:minmax(96px,34%) minmax(0,1fr);gap:0;margin:10px 0 0}
+dl.fields dt{margin:0;padding:7px 0;font-size:12.5px;color:var(--text-dim,#9aa3b2);border-top:1px solid var(--border,#2a2f3a);line-height:1.4}
+dl.fields dd{margin:0;padding:7px 0;font-size:13.5px;border-top:1px solid var(--border,#2a2f3a);overflow-wrap:anywhere;line-height:1.4}
+dl.fields dt:first-of-type,dl.fields dd:first-of-type{border-top:0}
+.msg-notes{margin:10px 0 0;padding:0;list-style:none;display:grid;gap:6px}
+.msg-notes li{font-size:12.5px;color:var(--warn,#fbbf24);line-height:1.45;padding-left:14px;position:relative;overflow-wrap:anywhere}
+.msg-notes li::before{content:"!";position:absolute;left:0;font-weight:700}
+.notes{margin:16px 0 0;padding:0;list-style:none;display:grid;gap:6px}
+.notes li{font-size:12.5px;line-height:1.45;color:var(--text-dim,#9aa3b2);padding-left:14px;position:relative;overflow-wrap:anywhere}
+.notes li::before{content:"i";position:absolute;left:0;color:var(--accent,#6ea8fe);font-weight:700}
+.note{color:var(--text-dim,#9aa3b2);font-size:12.5px;line-height:1.55;margin:18px 0 0;max-width:840px}
+@media (max-width:560px){
+  .actions button{flex:1 1 auto}
+  dl.fields{grid-template-columns:minmax(0,1fr)}
+  dl.fields dt{padding-bottom:0;border-top:1px solid var(--border,#2a2f3a)}
+  dl.fields dd{padding-top:2px;border-top:0}
+  .message{padding:12px}
+}
+</style>
+</head>
+<body>
+<div id="site-header"></div>
+<main>
+<div class="tool-header">
+<h1>AIS NMEA Message Decoder</h1>
+<p>Turn AIVDM/AIVDO sentences from an AIS receiver into the position, motion, identity and voyage fields they carry, including messages split over several sentences.</p>
+</div>
+<div class="panel">
+<form id="ais-form" novalidate>
+<div class="field">
+<label for="sentences">AIS sentences</label>
+<textarea id="sentences" rows="7" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="!AIVDM,1,1,,A,15M67F@01so?Vt@EWFs1j1KDP000,0*0A"></textarea>
+</div>
+<p class="hint">One sentence per line, starting with <code>!AIVDM</code> or <code>!AIVDO</code>. A long message such as a ship's static data arrives as two sentences; paste both and they are joined by their sequence number. The checksum after <code>*</code> is verified but does not stop a decode.</p>
+<div class="err" id="err" role="alert" aria-live="polite"></div>
+<div class="actions">
+<button type="submit">Decode</button>
+<button class="ghost" id="sample" type="button">Sample capture</button>
+</div>
+</form>
+<div class="out" id="out" aria-live="polite"></div>
+<p class="note" id="method">An AIVDM sentence is NMEA 0183 with the AIS payload armored six bits per printable character: subtract 48 from the character code and, when the result is over 40, subtract 8 again, then concatenate the six-bit groups most significant bit first. The payload is a bit field, so every value is read at a fixed offset: the first six bits name the message type, the next two count repeats, and bits 8 to 37 are the nine-digit MMSI. Positions are signed integers in 1/600,000 degree steps, where 181 and 91 degrees mark "not available"; speed over ground is tenths of a knot and course tenths of a degree, each with its own sentinel; rate of turn is the square of the raw byte divided by 4.733, with 127 and -127 meaning more than 5 degrees in 30 seconds. This page decodes the position reports (types 1, 2, 3, 18, 19 and 27), the base-station report (4 and 11), the static and voyage data (5), the aid-to-navigation report (21) and the Class B static report (24); other types are named with their bit length but not read. Ship names and destinations are six-bit text, so only upper case, digits and punctuation survive, and a name that ends in @ or spaces is trimmed where the field ends. The page reads sentences only: it does not demodulate radio, does not plot or filter traffic, and sends, stores and uploads nothing.</p>
+</div>
+</main>
+<script src="/assets/app.js"></script>
+<script>
+/* ais-core:start */
+var AisCore = (function(){
+  "use strict";
+
+  var TYPE_NAMES = {
+    1: "Position report (Class A)",
+    2: "Position report (Class A, assigned schedule)",
+    3: "Position report (Class A, interrogated)",
+    4: "Base station report",
+    5: "Static and voyage data",
+    6: "Binary addressed message",
+    7: "Binary acknowledge",
+    8: "Binary broadcast message",
+    9: "Standard SAR aircraft position report",
+    10: "UTC/date inquiry",
+    11: "UTC/date response",
+    12: "Addressed safety-related message",
+    13: "Safety-related acknowledgment",
+    14: "Safety-related broadcast message",
+    15: "Interrogation",
+    16: "Assignment mode command",
+    17: "DGNSS broadcast binary message",
+    18: "Standard Class B position report",
+    19: "Extended Class B position report",
+    20: "Data link management message",
+    21: "Aid-to-navigation report",
+    22: "Channel management",
+    23: "Group assignment command",
+    24: "Static data report (Class B)",
+    25: "Single-slot binary message",
+    26: "Multiple-slot binary message",
+    27: "Long-range AIS broadcast"
+  };
+
+  var NAV_STATUS = ["Under way using engine", "At anchor", "Not under command",
+    "Restricted manoeuvrability", "Constrained by draught", "Moored", "Aground",
+    "Engaged in fishing", "Under way sailing", "Reserved for high-speed craft",
+    "Reserved for wing in ground", "Towing astern", "Pushing ahead or towing alongside",
+    "Reserved", "AIS-SART active", "Not defined"];
+
+  var EPFD = { 0: "Undefined", 1: "GPS", 2: "GLONASS", 3: "GPS and GLONASS", 4: "Loran-C",
+    5: "Chayka", 6: "Integrated navigation system", 7: "Surveyed", 8: "Galileo", 15: "Internal GNSS" };
+
+  var AID_TYPE = ["Not specified", "Reference point", "RACON", "Fixed structure",
+    "Emergency wreck marking buoy", "Light, no sectors", "Light, with sectors",
+    "Leading light, front", "Leading light, rear", "Beacon, cardinal north",
+    "Beacon, cardinal east", "Beacon, cardinal south", "Beacon, cardinal west",
+    "Port hand mark", "Starboard hand mark", "Preferred channel, port",
+    "Preferred channel, starboard", "Isolated danger", "Safe water", "Special mark",
+    "Light vessel, LANBY or rig"];
+
+  var MANEUVER = ["Not available", "No special manoeuvre", "Special manoeuvre", "Reserved"];
+  var MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+  var SAMPLE = "!AIVDM,1,1,,A,15M67F@01so?Vt@EWFs1j1KDP000,0*0A\n"
+    + "!AIVDM,2,1,0,A,539S:J02;H;p@48<@01@E=B1HE=<Dh0000000016?0N<=7<BNEB0C@UDQh00,0*35\n"
+    + "!AIVDM,2,2,0,A,00000000000,2*24\n"
+    + "!AIVDM,1,1,,A,B5N7L000=h52A07Dh01hQJU4T000,0*1B";
+
+  var DECODED = { 1: true, 2: true, 3: true, 4: true, 5: true, 11: true, 18: true, 19: true, 21: true, 24: true, 27: true };
+
+  var UNAVAILABLE = "not available";
+
+  function shipTypeName(code){
+    if (code === 0) return "Not available";
+    var hazard = code % 10;
+    var suffix = hazard >= 1 && hazard <= 4 ? ", hazardous category " + "ABCD".charAt(hazard - 1)
+      : (hazard >= 5 && hazard <= 8 ? ", reserved" : (hazard === 9 ? ", no additional information" : ""));
+    if (code >= 20 && code <= 29) return "Wing in ground" + suffix;
+    if (code >= 30 && code <= 37){
+      return ["Fishing", "Towing", "Towing, length over 200 m",
+        "Dredging or underwater ops", "Diving ops", "Military ops", "Sailing", "Pleasure craft"][code - 30];
+    }
+    if (code >= 40 && code <= 49) return "High-speed craft" + suffix;
+    if (code >= 50 && code <= 59){
+      var names = { 50: "Pilot vessel", 51: "Search and rescue", 52: "Tug", 53: "Port tender",
+        54: "Anti-pollution equipment", 55: "Law enforcement", 56: "Spare", 57: "Spare",
+        58: "Medical transport", 59: "Non-combat ship" };
+      return names[code];
+    }
+    if (code >= 60 && code <= 69) return "Passenger" + suffix;
+    if (code >= 70 && code <= 79) return "Cargo" + suffix;
+    if (code >= 80 && code <= 89) return "Tanker" + suffix;
+    if (code >= 90 && code <= 99) return "Other" + suffix;
+    return "Reserved";
+  }
+
+  function navStatusName(code){
+    return NAV_STATUS[code] || "Reserved";
+  }
+
+  function epfdName(code){
+    return EPFD[code] || "Reserved";
+  }
+
+  function aidTypeName(code){
+    return AID_TYPE[code] || "Reserved";
+  }
+
+  function pad(value, width){
+    var text = String(value);
+    while (text.length < width) text = "0" + text;
+    return text;
+  }
+
+  /* ---------- sentence layer ---------- */
+
+  function checksumOf(text){
+    var sum = 0;
+    for (var i = 0; i < text.length; i += 1) sum ^= text.charCodeAt(i);
+    return sum & 0xFF;
+  }
+
+  function parseSentences(text){
+    var lines = String(text).split(/\r?\n/);
+    var sentences = [];
+    var lineNumber = 0;
+    for (var i = 0; i < lines.length; i += 1){
+      var raw = lines[i].trim();
+      if (!raw) continue;
+      lineNumber += 1;
+      var line = raw;
+      var tag = null;
+      if (line.charAt(0) === "\\"){
+        var close = line.indexOf("\\", 1);
+        if (close > 0){
+          tag = line.slice(1, close);
+          line = line.slice(close + 1).trim();
+        }
+      }
+      if (line.charAt(0) !== "!"){
+        throw new Error("Line " + lineNumber + " does not start with !; an AIS sentence begins with !AIVDM or !AIVDO.");
+      }
+      var star = line.lastIndexOf("*");
+      if (star < 0) throw new Error("Line " + lineNumber + " has no * checksum; an AIS sentence ends with * and two hexadecimal digits.");
+      var body = line.slice(1, star);
+      var given = line.slice(star + 1).trim().toUpperCase();
+      if (!/^[0-9A-F]{2}$/.test(given)){
+        throw new Error("Line " + lineNumber + " ends with \"" + given + "\", but a checksum is two hexadecimal digits.");
+      }
+      var fields = body.split(",");
+      if (fields.length < 7){
+        throw new Error("Line " + lineNumber + " has " + fields.length + " comma-separated fields, but an AIS sentence has 7.");
+      }
+      var header = fields[0];
+      var match = /^([A-Z]{2})V(DM|DO)$/.exec(header);
+      if (!match){
+        throw new Error("Line " + lineNumber + " starts with !" + header + "; AIS sentences are !<talker>VDM or !<talker>VDO.");
+      }
+      var total = Number(fields[1]);
+      var fragment = Number(fields[2]);
+      if (!(total >= 1 && total <= 9) || !(fragment >= 1 && fragment <= total)){
+        throw new Error("Line " + lineNumber + " says fragment " + fields[2] + " of " + fields[1] + "; the fragment count is 1 to 9 and the number cannot exceed it.");
+      }
+      var fillText = fields[6].trim();
+      if (!/^[0-5]$/.test(fillText)){
+        throw new Error("Line " + lineNumber + " has \"" + fillText + "\" fill bits; the count is 0 to 5.");
+      }
+      var payload = fields[5];
+      if (!payload.length) throw new Error("Line " + lineNumber + " has an empty payload.");
+      for (var p = 0; p < payload.length; p += 1){
+        var code = payload.charCodeAt(p);
+        var ok = (code >= 48 && code <= 87) || (code >= 96 && code <= 119);
+        if (!ok){
+          throw new Error("Line " + lineNumber + " has \"" + payload.charAt(p) + "\" in the payload; only the 64 armoring characters from 0 to w are used.");
+        }
+      }
+      var computed = checksumOf(body);
+      sentences.push({
+        line: lineNumber,
+        talker: match[1],
+        kind: "V" + match[2],
+        total: total,
+        fragment: fragment,
+        sequence: fields[3].trim(),
+        channel: fields[4].trim() || "none",
+        payload: payload,
+        fillBits: Number(fillText),
+        checksum: given,
+        computed: pad(computed.toString(16).toUpperCase(), 2),
+        checksumOk: given === pad(computed.toString(16).toUpperCase(), 2),
+        tag: tag
+      });
+    }
+    if (!sentences.length) throw new Error("Paste at least one AIVDM or AIVDO sentence.");
+    return sentences;
+  }
+
+  function unarmor(payload, fillBits){
+    var bits = "";
+    for (var i = 0; i < payload.length; i += 1){
+      var value = payload.charCodeAt(i) - 48;
+      if (value > 40) value -= 8;
+      bits += pad(value.toString(2), 6);
+    }
+    if (fillBits > 0) bits = bits.slice(0, bits.length - fillBits);
+    return bits;
+  }
+
+  /* ---------- bit reads ---------- */
+
+  function unsigned(bits, start, length){
+    var value = 0;
+    for (var i = 0; i < length; i += 1){
+      value = (value * 2) + (bits.charAt(start + i) === "1" ? 1 : 0);
+    }
+    return value;
+  }
+
+  function signed(bits, start, length){
+    var value = unsigned(bits, start, length);
+    var limit = Math.pow(2, length);
+    if (value >= limit / 2) value -= limit;
+    return value;
+  }
+
+  function textOf(bits, start, length){
+    var out = "";
+    var characters = Math.floor(length / 6);
+    for (var i = 0; i < characters; i += 1){
+      var value = unsigned(bits, start + (i * 6), 6);
+      out += String.fromCharCode(value < 32 ? value + 64 : value);
+    }
+    var cut = out.indexOf("@");
+    if (cut >= 0) out = out.slice(0, cut);
+    return out.replace(/\s+$/, "").replace(/^\s+/, "");
+  }
+
+  /* ---------- value formatting ---------- */
+
+  function longitudeText(raw){
+    if (raw === 181 * 600000 || raw === -181 * 600000) return UNAVAILABLE;
+    if (raw > 180 * 600000 || raw < -180 * 600000) return "outside the valid range";
+    var value = raw / 600000;
+    return Math.abs(value).toFixed(6) + "° " + (value < 0 ? "W" : "E");
+  }
+
+  function latitudeText(raw){
+    if (raw === 91 * 600000 || raw === -91 * 600000) return UNAVAILABLE;
+    if (raw > 90 * 600000 || raw < -90 * 600000) return "outside the valid range";
+    var value = raw / 600000;
+    return Math.abs(value).toFixed(6) + "° " + (value < 0 ? "S" : "N");
+  }
+
+  function speedText(raw){
+    if (raw === 1023) return UNAVAILABLE;
+    if (raw === 1022) return "102.2 kn or more";
+    return (raw / 10).toFixed(1) + " kn";
+  }
+
+  function courseText(raw){
+    if (raw === 3600) return UNAVAILABLE;
+    if (raw > 3600) return "outside the valid range";
+    return (raw / 10).toFixed(1) + "°";
+  }
+
+  function headingText(raw){
+    if (raw === 511) return UNAVAILABLE;
+    return raw + "°";
+  }
+
+  function turnText(raw){
+    if (raw === -128) return UNAVAILABLE;
+    if (raw === 127) return "more than 5°/30 s to starboard";
+    if (raw === -127) return "more than 5°/30 s to port";
+    if (raw === 0) return "no turn";
+    var magnitude = Math.pow(raw / 4.733, 2);
+    return magnitude.toFixed(1) + "°/min to " + (raw > 0 ? "starboard" : "port");
+  }
+
+  function secondText(raw){
+    if (raw <= 59) return raw + " s";
+    if (raw === 60) return UNAVAILABLE;
+    if (raw === 61) return "manual input";
+    if (raw === 62) return "dead reckoning";
+    return "inoperative";
+  }
+
+  function etaText(month, day, hour, minute){
+    if (month < 1 || month > 12 || day < 1 || day > 31) return UNAVAILABLE;
+    if (hour > 23 || minute > 59) return UNAVAILABLE;
+    return MONTHS[month - 1] + " " + day + ", " + pad(hour, 2) + ":" + pad(minute, 2) + " UTC";
+  }
+
+  function dateText(year, month, day, hour, minute, second){
+    if (!year || month < 1 || month > 12 || day < 1 || day > 31) return UNAVAILABLE;
+    if (hour > 23 || minute > 59 || second > 59) return UNAVAILABLE;
+    return pad(year, 4) + "-" + pad(month, 2) + "-" + pad(day, 2) + " "
+      + pad(hour, 2) + ":" + pad(minute, 2) + ":" + pad(second, 2) + " UTC";
+  }
+
+  function metres(raw){
+    return raw + " m";
+  }
+
+  /* ---------- message decoding ---------- */
+
+  function add(fields, key, label, value){
+    fields.push({ key: key, label: label, value: String(value) });
+  }
+
+  function decodeMotion(bits, fields){
+    add(fields, "speed", "Speed over ground", speedText(unsigned(bits, 46, 10)));
+    add(fields, "accuracy", "Position accuracy", unsigned(bits, 56, 1) ? "high (DGNSS, under 10 m)" : "low (over 10 m)");
+    add(fields, "lon", "Longitude", longitudeText(signed(bits, 57, 28)));
+    add(fields, "lat", "Latitude", latitudeText(signed(bits, 85, 27)));
+    add(fields, "course", "Course over ground", courseText(unsigned(bits, 112, 12)));
+    add(fields, "heading", "True heading", headingText(unsigned(bits, 124, 9)));
+    add(fields, "second", "UTC second", secondText(unsigned(bits, 133, 6)));
+  }
+
+  function decodePosition(bits, fields){
+    add(fields, "navStatus", "Navigation status", navStatusName(unsigned(bits, 38, 4)));
+    add(fields, "turn", "Rate of turn", turnText(signed(bits, 42, 8)));
+    add(fields, "speed", "Speed over ground", speedText(unsigned(bits, 50, 10)));
+    add(fields, "accuracy", "Position accuracy", unsigned(bits, 60, 1) ? "high (DGNSS, under 10 m)" : "low (over 10 m)");
+    add(fields, "lon", "Longitude", longitudeText(signed(bits, 61, 28)));
+    add(fields, "lat", "Latitude", latitudeText(signed(bits, 89, 27)));
+    add(fields, "course", "Course over ground", courseText(unsigned(bits, 116, 12)));
+    add(fields, "heading", "True heading", headingText(unsigned(bits, 128, 9)));
+    add(fields, "second", "UTC second", secondText(unsigned(bits, 137, 6)));
+    add(fields, "maneuver", "Manoeuvre indicator", MANEUVER[unsigned(bits, 143, 2)] || "Reserved");
+    add(fields, "raim", "RAIM", unsigned(bits, 148, 1) ? "in use" : "not in use");
+    add(fields, "radio", "Radio status", String(unsigned(bits, 149, 19)));
+  }
+
+  function decodeBaseStation(bits, fields){
+    add(fields, "utcDate", "UTC date and time", dateText(unsigned(bits, 38, 14), unsigned(bits, 52, 4),
+      unsigned(bits, 56, 5), unsigned(bits, 61, 5), unsigned(bits, 66, 6), unsigned(bits, 72, 6)));
+    add(fields, "accuracy", "Position accuracy", unsigned(bits, 78, 1) ? "high (DGNSS, under 10 m)" : "low (over 10 m)");
+    add(fields, "lon", "Longitude", longitudeText(signed(bits, 79, 28)));
+    add(fields, "lat", "Latitude", latitudeText(signed(bits, 107, 27)));
+    add(fields, "epfd", "Position fixing device", epfdName(unsigned(bits, 134, 4)));
+    add(fields, "raim", "RAIM", unsigned(bits, 148, 1) ? "in use" : "not in use");
+    add(fields, "radio", "Radio status", String(unsigned(bits, 149, 19)));
+  }
+
+  function decodeStatic(bits, fields){
+    add(fields, "aisVersion", "AIS version", unsigned(bits, 38, 2));
+    add(fields, "imo", "IMO number", unsigned(bits, 40, 30) ? String(unsigned(bits, 40, 30)) : UNAVAILABLE);
+    add(fields, "callsign", "Call sign", textOf(bits, 70, 42) || UNAVAILABLE);
+    add(fields, "shipName", "Ship name", textOf(bits, 112, 120) || UNAVAILABLE);
+    add(fields, "shipType", "Ship type", shipTypeName(unsigned(bits, 232, 8)) + " (" + unsigned(bits, 232, 8) + ")");
+    add(fields, "dimBow", "Dimension to bow", metres(unsigned(bits, 240, 9)));
+    add(fields, "dimStern", "Dimension to stern", metres(unsigned(bits, 249, 9)));
+    add(fields, "dimPort", "Dimension to port", metres(unsigned(bits, 258, 6)));
+    add(fields, "dimStarboard", "Dimension to starboard", metres(unsigned(bits, 264, 6)));
+    add(fields, "epfd", "Position fixing device", epfdName(unsigned(bits, 270, 4)));
+    add(fields, "eta", "ETA", etaText(unsigned(bits, 274, 4), unsigned(bits, 278, 5), unsigned(bits, 283, 5), unsigned(bits, 288, 6)));
+    add(fields, "draught", "Draught", unsigned(bits, 294, 8) ? (unsigned(bits, 294, 8) / 10).toFixed(1) + " m" : UNAVAILABLE);
+    add(fields, "destination", "Destination", textOf(bits, 302, 120) || UNAVAILABLE);
+    add(fields, "dte", "DTE", unsigned(bits, 422, 1) ? "not ready" : "ready");
+  }
+
+  function decodeClassB(bits, fields){
+    decodeMotion(bits, fields);
+    add(fields, "csUnit", "Carrier sense", unsigned(bits, 141, 1) ? "CS unit" : "SOTDMA unit");
+    add(fields, "display", "Display", unsigned(bits, 142, 1) ? "fitted" : "not fitted");
+    add(fields, "dsc", "DSC", unsigned(bits, 143, 1) ? "fitted" : "not fitted");
+    add(fields, "band", "Band", unsigned(bits, 144, 1) ? "12.5 kHz" : "25 kHz");
+    add(fields, "msg22", "Message 22", unsigned(bits, 145, 1) ? "accepted" : "not accepted");
+    add(fields, "assigned", "Mode", unsigned(bits, 146, 1) ? "assigned" : "autonomous");
+    add(fields, "raim", "RAIM", unsigned(bits, 147, 1) ? "in use" : "not in use");
+    add(fields, "radio", "Radio status", String(unsigned(bits, 148, 20)));
+  }
+
+  function decodeExtendedClassB(bits, fields){
+    decodeMotion(bits, fields);
+    add(fields, "shipName", "Ship name", textOf(bits, 143, 120) || UNAVAILABLE);
+    add(fields, "shipType", "Ship type", shipTypeName(unsigned(bits, 263, 8)) + " (" + unsigned(bits, 263, 8) + ")");
+    add(fields, "dimBow", "Dimension to bow", metres(unsigned(bits, 271, 9)));
+    add(fields, "dimStern", "Dimension to stern", metres(unsigned(bits, 280, 9)));
+    add(fields, "dimPort", "Dimension to port", metres(unsigned(bits, 289, 6)));
+    add(fields, "dimStarboard", "Dimension to starboard", metres(unsigned(bits, 295, 6)));
+    add(fields, "epfd", "Position fixing device", epfdName(unsigned(bits, 301, 4)));
+    add(fields, "raim", "RAIM", unsigned(bits, 305, 1) ? "in use" : "not in use");
+    add(fields, "dte", "DTE", unsigned(bits, 306, 1) ? "not ready" : "ready");
+    add(fields, "assigned", "Mode", unsigned(bits, 307, 1) ? "assigned" : "autonomous");
+  }
+
+  function decodeAid(bits, fields){
+    var aid = unsigned(bits, 38, 5);
+    add(fields, "aidType", "Aid type", aidTypeName(aid) + " (" + aid + ")");
+    add(fields, "name", "Name", textOf(bits, 43, 120) || UNAVAILABLE);
+    add(fields, "accuracy", "Position accuracy", unsigned(bits, 163, 1) ? "high (DGNSS, under 10 m)" : "low (over 10 m)");
+    add(fields, "lon", "Longitude", longitudeText(signed(bits, 164, 28)));
+    add(fields, "lat", "Latitude", latitudeText(signed(bits, 192, 27)));
+    add(fields, "dimBow", "Dimension to bow", metres(unsigned(bits, 219, 9)));
+    add(fields, "dimStern", "Dimension to stern", metres(unsigned(bits, 228, 9)));
+    add(fields, "dimPort", "Dimension to port", metres(unsigned(bits, 237, 6)));
+    add(fields, "dimStarboard", "Dimension to starboard", metres(unsigned(bits, 243, 6)));
+    add(fields, "epfd", "Position fixing device", epfdName(unsigned(bits, 249, 4)));
+    add(fields, "second", "UTC second", secondText(unsigned(bits, 253, 6)));
+    add(fields, "offPosition", "Off position", unsigned(bits, 259, 1) ? "yes" : "no");
+    add(fields, "virtual", "Virtual aid", unsigned(bits, 269, 1) ? "yes" : "no");
+    add(fields, "assigned", "Mode", unsigned(bits, 270, 1) ? "assigned" : "autonomous");
+    var extension = bits.length >= 356 ? textOf(bits, 272, 84) : "";
+    if (extension) add(fields, "nameExtension", "Name extension", extension);
+  }
+
+  function decodeStaticB(bits, fields){
+    var part = unsigned(bits, 38, 2);
+    add(fields, "part", "Part", part === 0 ? "A" : (part === 1 ? "B" : String(part)));
+    if (part === 0){
+      add(fields, "shipName", "Ship name", textOf(bits, 40, 120) || UNAVAILABLE);
+      return;
+    }
+    if (part !== 1) return;
+    add(fields, "shipType", "Ship type", shipTypeName(unsigned(bits, 40, 8)) + " (" + unsigned(bits, 40, 8) + ")");
+    add(fields, "vendorId", "Vendor ID", textOf(bits, 48, 18) || UNAVAILABLE);
+    add(fields, "modelCode", "Unit model code", unsigned(bits, 66, 4));
+    add(fields, "serial", "Serial number", unsigned(bits, 70, 20));
+    add(fields, "callsign", "Call sign", textOf(bits, 90, 42) || UNAVAILABLE);
+    add(fields, "dimBow", "Dimension to bow", metres(unsigned(bits, 132, 9)));
+    add(fields, "dimStern", "Dimension to stern", metres(unsigned(bits, 141, 9)));
+    add(fields, "dimPort", "Dimension to port", metres(unsigned(bits, 150, 6)));
+    add(fields, "dimStarboard", "Dimension to starboard", metres(unsigned(bits, 156, 6)));
+  }
+
+  function decodeLongRange(bits, fields){
+    add(fields, "accuracy", "Position accuracy", unsigned(bits, 38, 1) ? "high (under 10 m)" : "low (over 10 m)");
+    add(fields, "raim", "RAIM", unsigned(bits, 39, 1) ? "in use" : "not in use");
+    add(fields, "navStatus", "Navigation status", navStatusName(unsigned(bits, 40, 4)));
+    var lonRaw = signed(bits, 44, 18);
+    var latRaw = signed(bits, 62, 17);
+    add(fields, "lon", "Longitude", lonRaw === 181 * 600 ? UNAVAILABLE : Math.abs(lonRaw / 600).toFixed(4) + "° " + (lonRaw < 0 ? "W" : "E"));
+    add(fields, "lat", "Latitude", latRaw === 91 * 600 ? UNAVAILABLE : Math.abs(latRaw / 600).toFixed(4) + "° " + (latRaw < 0 ? "S" : "N"));
+    add(fields, "speed", "Speed over ground", unsigned(bits, 79, 6) === 63 ? UNAVAILABLE : unsigned(bits, 79, 6) + " kn");
+    add(fields, "course", "Course over ground", unsigned(bits, 85, 9) === 511 ? UNAVAILABLE : unsigned(bits, 85, 9) + "°");
+    add(fields, "gnss", "GNSS position", unsigned(bits, 94, 1) ? "current GNSS" : "not a GNSS position");
+  }
+
+  function decodeMessage(bits, meta){
+    if (bits.length < 38){
+      throw new Error("Message " + meta.index + " is only " + bits.length + " bits long; AIS messages start with a type and an MMSI, so at least 38 bits are needed.");
+    }
+    var type = unsigned(bits, 0, 6);
+    if (type === 0) throw new Error("Message " + meta.index + " has type 0, which is not a valid AIS message type.");
+    if (type > 27) throw new Error("Message " + meta.index + " has type " + type + ", but AIS defines only types 1 to 27.");
+    var fields = [];
+    add(fields, "type", "Message type", type + " - " + (TYPE_NAMES[type] || "Reserved"));
+    add(fields, "repeat", "Repeat indicator", unsigned(bits, 6, 2));
+    add(fields, "mmsi", "MMSI", pad(unsigned(bits, 8, 30), 9));
+    var needs = { 1: 168, 2: 168, 3: 168, 4: 168, 11: 168, 5: 424, 18: 168, 19: 312, 21: 272, 24: 160, 27: 96 };
+    var warnings = [];
+    if (DECODED[type]){
+      var need = needs[type];
+      if (type === 24 && bits.length >= 40 && unsigned(bits, 38, 2) === 1) need = 168;
+      if (bits.length < need){
+        throw new Error("Message " + meta.index + " is a type " + type + " report, which needs at least " + need + " bits, but its payload is " + bits.length + " bits.");
+      }
+      if (type === 1 || type === 2 || type === 3) decodePosition(bits, fields, type);
+      else if (type === 4 || type === 11) decodeBaseStation(bits, fields);
+      else if (type === 5) decodeStatic(bits, fields);
+      else if (type === 18) decodeClassB(bits, fields);
+      else if (type === 19) decodeExtendedClassB(bits, fields);
+      else if (type === 21) decodeAid(bits, fields);
+      else if (type === 24) decodeStaticB(bits, fields);
+      else if (type === 27) decodeLongRange(bits, fields);
+    } else {
+      warnings.push("Type " + type + " (" + (TYPE_NAMES[type] || "reserved") + ") is recognised but not decoded here; this page reports only its type, repeat count, MMSI and bit length.");
+    }
+    return {
+      index: meta.index,
+      type: type,
+      typeName: TYPE_NAMES[type] || "Reserved",
+      mmsi: pad(unsigned(bits, 8, 30), 9),
+      bits: bits.length,
+      channel: meta.channel,
+      fragments: meta.fragments,
+      talker: meta.talker,
+      kind: meta.kind,
+      fields: fields,
+      warnings: warnings
+    };
+  }
+
+  function group(sentences){
+    var groups = [];
+    var pending = [];
+    function flushIncomplete(){
+      for (var i = 0; i < pending.length; i += 1){
+        var item = pending[i];
+        var missing = [];
+        for (var n = 1; n <= item.total; n += 1){
+          if (item.parts.indexOf(n) < 0) missing.push(n);
+        }
+        groups.push({
+          index: -1,
+          incomplete: true,
+          total: item.total,
+          missing: missing,
+          channel: item.channel,
+          talker: item.talker,
+          kind: item.kind,
+          warnings: ["Fragment" + (missing.length > 1 ? "s " : " ") + missing.join(", ") + " of " + item.total + " never arrived, so this message is not decoded."]
+        });
+      }
+      pending = [];
+    }
+    for (var s = 0; s < sentences.length; s += 1){
+      var sentence = sentences[s];
+      if (sentence.total === 1){
+        groups.push({
+          index: groups.length + 1,
+          incomplete: false,
+          sentences: [sentence],
+          channel: sentence.channel,
+          talker: sentence.talker,
+          kind: sentence.kind,
+          warnings: sentence.checksumOk ? [] : ["The checksum of this sentence is *" + sentence.checksum + ", but its bytes give *" + sentence.computed + "; the payload is decoded anyway."]
+        });
+        continue;
+      }
+      var key = sentence.total + "|" + sentence.sequence + "|" + sentence.channel;
+      var slot = null;
+      for (var p = 0; p < pending.length; p += 1){
+        if (pending[p].key === key) slot = pending[p];
+      }
+      if (!slot){
+        flushIncomplete();
+        slot = { key: key, total: sentence.total, sequence: sentence.sequence, channel: sentence.channel,
+          talker: sentence.talker, kind: sentence.kind, parts: [], list: [] };
+        pending.push(slot);
+      }
+      if (slot.parts.indexOf(sentence.fragment) >= 0){
+        slot.warningsDuplicate = true;
+        continue;
+      }
+      slot.parts.push(sentence.fragment);
+      slot.list.push(sentence);
+      if (slot.parts.length === slot.total){
+        var ordered = slot.list.slice().sort(function(a, b){ return a.fragment - b.fragment; });
+        var warnings = [];
+        for (var w = 0; w < ordered.length; w += 1){
+          if (!ordered[w].checksumOk){
+            warnings.push("The checksum of fragment " + ordered[w].fragment + " is *" + ordered[w].checksum + ", but its bytes give *" + ordered[w].computed + "; the message is decoded anyway.");
+          }
+        }
+        groups.push({
+          index: groups.length + 1,
+          incomplete: false,
+          sentences: ordered,
+          channel: slot.channel,
+          talker: slot.talker,
+          kind: slot.kind,
+          warnings: warnings
+        });
+        var at = pending.indexOf(slot);
+        pending.splice(at, 1);
+      }
+    }
+    flushIncomplete();
+    return groups;
+  }
+
+  function decode(input){
+    var sentences = parseSentences(input);
+    var groups = group(sentences);
+    var messages = [];
+    var warnings = [];
+    for (var i = 0; i < groups.length; i += 1){
+      var item = groups[i];
+      if (item.incomplete){
+        for (var w = 0; w < item.warnings.length; w += 1) warnings.push(item.warnings[w]);
+        continue;
+      }
+      var payload = "";
+      for (var s = 0; s < item.sentences.length; s += 1) payload += item.sentences[s].payload;
+      var fillBits = item.sentences[item.sentences.length - 1].fillBits;
+      var bits = unarmor(payload, fillBits);
+      var message = decodeMessage(bits, {
+        index: messages.length + 1,
+        channel: item.channel,
+        fragments: item.sentences.length,
+        talker: item.talker,
+        kind: item.kind
+      });
+      message.warnings = item.warnings.concat(message.warnings);
+      messages.push(message);
+      for (var m = 0; m < item.warnings.length; m += 1) warnings.push(item.warnings[m]);
+    }
+    if (!messages.length && !warnings.length){
+      throw new Error("No complete AIS message was found in the input.");
+    }
+    return {
+      sentences: sentences,
+      messages: messages,
+      warnings: warnings,
+      count: messages.length
+    };
+  }
+
+  function fieldMap(result){
+    var map = {};
+    for (var i = 0; i < result.messages.length; i += 1){
+      var message = result.messages[i];
+      var row = {};
+      for (var f = 0; f < message.fields.length; f += 1){
+        row[message.fields[f].key] = message.fields[f].value;
+      }
+      map[i] = row;
+    }
+    return map;
+  }
+
+  return {
+    TYPE_NAMES: TYPE_NAMES,
+    SAMPLE: SAMPLE,
+    UNAVAILABLE: UNAVAILABLE,
+    shipTypeName: shipTypeName,
+    parseSentences: parseSentences,
+    unarmor: unarmor,
+    decode: decode,
+    fieldMap: fieldMap
+  };
+})();
+/* ais-core:end */
+(function(){
+  "use strict";
+
+  var C = AisCore;
+  var els = {
+    form: document.getElementById("ais-form"),
+    sentences: document.getElementById("sentences"),
+    err: document.getElementById("err"),
+    out: document.getElementById("out"),
+    sample: document.getElementById("sample")
+  };
+
+  function el(tag, className, text){
+    var node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined && text !== null) node.textContent = String(text);
+    return node;
+  }
+
+  function plain(tag, className, text){
+    return el(tag, className, text);
+  }
+
+  function render(result){
+    var out = els.out;
+    out.textContent = "";
+
+    var summary = el("div", "summary");
+    summary.appendChild(plain("p", "label", "Decoded"));
+    summary.appendChild(plain("p", "big", result.count === 1 ? "1 message" : result.count + " messages"));
+    var fragments = result.sentences.length;
+    summary.appendChild(plain("p", "sub", fragments + (fragments === 1 ? " sentence" : " sentences")
+      + " read" + (result.warnings.length ? ", " + result.warnings.length + (result.warnings.length === 1 ? " warning" : " warnings") : "")));
+    out.appendChild(summary);
+
+    result.messages.forEach(function(message){
+      var card = el("div", "message");
+      var head = el("div", "msg-head");
+      head.appendChild(plain("span", "msg-type", "Type " + message.type + " - " + message.typeName));
+      head.appendChild(plain("span", "msg-id", "MMSI " + message.mmsi + " / channel " + message.channel));
+      card.appendChild(head);
+      card.appendChild(plain("p", "msg-id", message.bits + " bits from " + message.fragments
+        + (message.fragments === 1 ? " sentence" : " sentences") + ", " + message.kind + " from " + message.talker));
+      var list = el("dl", "fields");
+      message.fields.forEach(function(field){
+        list.appendChild(plain("dt", null, field.label));
+        list.appendChild(el("dd", null, field.value));
+      });
+      card.appendChild(list);
+      if (message.warnings.length){
+        var notes = el("ul", "msg-notes");
+        message.warnings.forEach(function(text){ notes.appendChild(el("li", null, text)); });
+        card.appendChild(notes);
+      }
+      out.appendChild(card);
+    });
+
+    if (!result.messages.length){
+      out.appendChild(plain("p", "sub", "No message could be assembled from these sentences."));
+    }
+
+    var notes = [];
+    if (result.warnings.length){
+      notes.push("Warnings above belong to the sentence layer: a checksum or a missing fragment. The decoded fields are reported as the bits read them.");
+    }
+    notes.push("Fields are read at fixed bit offsets from the assembled payload; a value the standard reserves is reported as not available or reserved rather than guessed.");
+    notes.push("Latitude and longitude are shown to six decimal places, which is the resolution of the 1/600,000 degree field.");
+    var footer = el("ul", "notes");
+    notes.forEach(function(text){ footer.appendChild(plain("li", null, text)); });
+    out.appendChild(footer);
+  }
+
+  function showError(message){
+    els.err.textContent = message;
+    els.out.textContent = "";
+  }
+
+  function run(){
+    els.err.textContent = "";
+    try {
+      render(C.decode(els.sentences.value));
+    } catch (error){
+      showError(error.message);
+    }
+  }
+
+  els.form.addEventListener("submit", function(event){
+    event.preventDefault();
+    run();
+  });
+  els.sentences.addEventListener("keydown", function(event){
+    if (event.key === "Enter" && (event.ctrlKey || event.metaKey)){
+      event.preventDefault();
+      run();
+    }
+  });
+  els.sample.addEventListener("click", function(){
+    els.sentences.value = C.SAMPLE;
+    run();
+    els.sentences.focus();
+    els.sentences.setSelectionRange(0, 0);
+    els.sentences.scrollTop = 0;
+  });
+})();
+</script>
+</body>
+</html>
