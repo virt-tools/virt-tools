@@ -47,8 +47,8 @@ for (const source of record.sources) {
 assert.match(record.sources[0].title, /Tablature/, 'the first source documents tablature');
 assert.match(record.sources[1].title, /Standard tuning/, 'the second source documents the tuning');
 
-assert.equal(catalog.tools.length, 2916, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2654, 'public tools');
+assert.equal(catalog.tools.length, 2917, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2655, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Music').length, 73, 'Music count');
 
 // The slug, name and aliases must not be shared with another record.
