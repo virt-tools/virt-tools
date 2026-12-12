@@ -132,8 +132,8 @@ assert.equal(failure({ q: '500', t: '1', s: '1', r: '100000', time: '1' }),
   'These values put u outside the range the well function can represent; check the units of time, transmissivity and storativity.');
 
 // ---- Catalog record: counts, metadata, uniqueness and every case.
-assert.equal(catalog.tools.length, 2906, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2644, 'public tools');
+assert.equal(catalog.tools.length, 2907, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2645, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Civil & Geotechnical Engineering').length, 73,
   'Civil & Geotechnical Engineering count');
 assert.equal(record.category, 'Civil & Geotechnical Engineering');
