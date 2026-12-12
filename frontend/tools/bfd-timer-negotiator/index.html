@@ -1,0 +1,394 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<script src="/assets/theme-init.js"></script>
+<title>BFD Timer Negotiator &mdash; Virtual Tools</title>
+<meta name="description" content="Negotiate BFD control-packet timers from both sides' Desired Min TX Interval, Required Min RX Interval and Detect Multiplier: the transmit interval each direction settles on, the detection time each side ends up with, the jitter window, the RFC 7419 common-interval check and the asymmetric timers that quietly stretch a neighbour's detection time.">
+<link rel="stylesheet" href="/assets/style.css">
+<style>
+.bfd-shell{max-width:960px;margin:0 auto}
+.lead{color:var(--text-dim,#9aa3b2);max-width:840px}
+.panel,.result{background:var(--bg-elev,#171a21);border:1px solid var(--border,#2a2f3a);border-radius:10px;padding:16px;margin:16px 0}
+.sides{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin:0}
+fieldset{border:1px solid var(--border,#2a2f3a);border-radius:10px;padding:12px 14px 14px;margin:0;min-width:0}
+legend{font-weight:700;padding:0 6px}
+.field{display:flex;flex-direction:column;gap:6px;margin:10px 0 0;min-width:0}
+.field:first-of-type{margin-top:0}
+.field label{font-weight:600;font-size:14px}
+.field input,.field select{box-sizing:border-box;width:100%;max-width:none;min-width:0;min-height:44px;
+  font:14px/1.5 ui-monospace,SFMono-Regular,Consolas,monospace;padding:9px 10px;border-radius:8px;
+  border:1px solid var(--border,#2a2f3a);background:var(--background,#0d1117);color:var(--text,#e6e6e6)}
+.field input:focus,.field input:focus-visible,.field select:focus,.field select:focus-visible{
+  outline:2px solid var(--accent,#6ea8fe);outline-offset:2px;box-shadow:none}
+.field .unit{color:var(--text-dim,#9aa3b2);font-size:12.5px;margin:0;line-height:1.4}
+.hint{color:var(--text-dim,#9aa3b2);font-size:12.5px;margin:0;line-height:1.45;overflow-wrap:anywhere}
+.actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:16px 0 0}
+.actions button{font:inherit;font-weight:600;padding:10px 20px;border-radius:8px;border:1px solid var(--border,#2a2f3a);
+  background:var(--surface-raised,#21262d);color:var(--text,#e6e6e6);cursor:pointer;min-height:44px}
+.actions button.primary{border-color:var(--accent,#6ea8fe);background:var(--accent,#6ea8fe);color:var(--on-accent,#fff)}
+.actions button:focus,.actions button:focus-visible{outline:3px solid var(--accent,#6ea8fe);outline-offset:2px}
+.status{min-height:1.4em;margin:8px 0 0;font-size:13px;color:var(--text-dim,#9aa3b2)}
+.status.error{color:var(--bad,#f87171)}
+#error[hidden],.result[hidden],#notes-block[hidden]{display:none}
+.hero{margin:0;display:flex;flex-direction:column;gap:2px}
+.hero .value{font:700 30px/1.15 ui-monospace,SFMono-Regular,Consolas,monospace;overflow-wrap:anywhere}
+.hero .sub{color:var(--text-dim,#9aa3b2);font-size:13px;margin:0;line-height:1.45}
+.rows{margin:14px 0 0;display:grid;gap:10px}
+.rows .row{display:grid;grid-template-columns:minmax(10rem,13rem) minmax(0,1fr);column-gap:14px;align-items:baseline}
+.rows dt{font-weight:600;font-size:14px}
+.rows dd{margin:0;overflow-wrap:anywhere;font-size:14px}
+.rows dd .unitless{color:var(--text-dim,#9aa3b2);font-size:12.5px}
+h3{font-size:1rem;margin:20px 0 6px}
+ul.notes{margin:6px 0 0;padding-left:1.15rem;font-size:13.5px;line-height:1.55}
+ul.notes li{margin:6px 0;overflow-wrap:anywhere}
+ul.notes li.warn{color:#e3b341}
+table.ref{border-collapse:collapse;width:100%;font-size:13.5px;display:table}
+table.ref th,table.ref td{text-align:left;padding:7px 9px;border-bottom:1px solid var(--border,#2a2f3a);vertical-align:top;overflow-wrap:anywhere}
+table.ref thead th{font-weight:600;color:var(--text-dim,#9aa3b2);font-size:12px;letter-spacing:.03em}
+table.ref td.num{font:600 13px ui-monospace,SFMono-Regular,Consolas,monospace;white-space:nowrap}
+details.ref summary{cursor:pointer;font-weight:700;min-height:32px;display:flex;align-items:center}
+details.ref summary:focus-visible{outline:2px solid var(--accent,#6ea8fe);outline-offset:2px}
+@media(max-width:720px){
+  .sides{grid-template-columns:minmax(0,1fr)}
+  .actions>*{flex:1 1 10rem}
+  .panel,.result{padding:13px}
+  .rows .row{grid-template-columns:minmax(0,1fr);row-gap:2px}
+  .hero .value{font-size:26px}
+}
+@media(max-width:520px){
+  table.ref thead{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+  table.ref tr{display:grid;grid-template-columns:minmax(0,1fr);border-bottom:1px solid var(--border,#2a2f3a);padding:6px 0}
+  table.ref td{border:0;padding:1px 0}
+  table.ref td.num{white-space:normal}
+}
+</style>
+</head>
+<body>
+<div id="site-header"></div>
+<main class="tool-container"><div class="bfd-shell">
+<h1>BFD Timer Negotiator</h1>
+<p class="lead">Each side of a BFD session advertises how fast it would like to send control packets and how fast it can receive them, and each side reads its own detection time out of the packets it receives. Enter both sides' advertised values and see what the session settles on: the transmit interval in each direction, the detection time each side actually ends up with, the jitter window, and the asymmetric timers that silently stretch one neighbour's timeout. The arithmetic follows RFC 5880 and runs in your browser.</p>
+
+<form id="bfd-form" novalidate>
+<section class="panel" aria-labelledby="input-title">
+<h2 id="input-title">Advertised timers</h2>
+<div class="sides">
+<fieldset>
+<legend>Your side</legend>
+<div class="field">
+<label for="in-local-tx">Desired Min TX</label>
+<input id="in-local-tx" type="text" inputmode="decimal" spellcheck="false" autocomplete="off" value="50">
+<p class="unit">Milliseconds. How fast you would like to send control packets.</p>
+</div>
+<div class="field">
+<label for="in-local-rx">Required Min RX</label>
+<input id="in-local-rx" type="text" inputmode="decimal" spellcheck="false" autocomplete="off" value="50">
+<p class="unit">Milliseconds. How fast you can accept them; 0 asks the neighbour to stay silent.</p>
+</div>
+<div class="field">
+<label for="in-local-mult">Detect Multiplier</label>
+<input id="in-local-mult" type="text" inputmode="numeric" spellcheck="false" autocomplete="off" value="3">
+<p class="unit">1 to 255. Missed packets in a row before the neighbour is declared down.</p>
+</div>
+</fieldset>
+<fieldset>
+<legend>Neighbour</legend>
+<div class="field">
+<label for="in-remote-tx">Desired Min TX</label>
+<input id="in-remote-tx" type="text" inputmode="decimal" spellcheck="false" autocomplete="off" value="50">
+<p class="unit">Milliseconds. How fast the neighbour would like to send.</p>
+</div>
+<div class="field">
+<label for="in-remote-rx">Required Min RX</label>
+<input id="in-remote-rx" type="text" inputmode="decimal" spellcheck="false" autocomplete="off" value="50">
+<p class="unit">Milliseconds. How fast the neighbour can accept your packets.</p>
+</div>
+<div class="field">
+<label for="in-remote-mult">Detect Multiplier</label>
+<input id="in-remote-mult" type="text" inputmode="numeric" spellcheck="false" autocomplete="off" value="3">
+<p class="unit">1 to 255. The neighbour's multiplier, which sets your detection time.</p>
+</div>
+</fieldset>
+</div>
+<div class="field">
+<label for="in-mode">Mode</label>
+<select id="in-mode">
+<option value="async" selected>Asynchronous (periodic control packets)</option>
+<option value="demand">Demand (polls only, independent liveness check)</option>
+</select>
+</div>
+<div class="actions">
+<button id="negotiate" class="primary" type="submit">Negotiate the timers</button>
+<button id="example" type="button">Load the example</button>
+</div>
+<p id="status" class="status" role="status" aria-live="polite"></p>
+<p id="error" class="status error" role="alert" hidden></p>
+</section>
+</form>
+
+<section id="result" class="result" aria-labelledby="result-title" hidden>
+<h2 id="result-title">Negotiated timers</h2>
+<p class="hero"><span id="hero" class="value"></span><span id="hero-sub" class="sub"></span></p>
+<dl class="rows">
+<div class="row"><dt>Your detection time</dt><dd id="local-det"></dd></div>
+<div class="row"><dt>Neighbour transmits every</dt><dd id="remote-tx"></dd></div>
+<div class="row"><dt>Neighbour's detection time</dt><dd id="remote-det"></dd></div>
+<div class="row"><dt>Your jitter window</dt><dd id="jitter"></dd></div>
+<div class="row"><dt>RFC 7419 common interval</dt><dd id="common"></dd></div>
+</dl>
+<div id="notes-block" hidden>
+<h3>What the RFC fixes here</h3>
+<ul id="notes" class="notes"></ul>
+</div>
+</section>
+
+<details class="panel ref">
+<summary>The rules this page applies</summary>
+<table class="ref" aria-label="BFD timer rules">
+<thead><tr><th scope="col">Question</th><th scope="col">RFC 5880 answer</th></tr></thead>
+<tbody>
+<tr><td>How fast do I transmit?</td><td>The larger of my Desired Min TX and the neighbour's Required Min RX: the slower side sets the rate.</td></tr>
+<tr><td>How fast does the neighbour transmit?</td><td>The larger of its Desired Min TX and my Required Min RX.</td></tr>
+<tr><td>When do I declare it down, asynchronous mode?</td><td>Its Detect Multiplier times the interval it agreed to transmit at, which is the larger of my Required Min RX and its Desired Min TX.</td></tr>
+<tr><td>When do I declare it down, demand mode?</td><td>My Detect Multiplier times my own negotiated transmit interval, because a poll has to answer within that time.</td></tr>
+<tr><td>How much jitter?</td><td>Each packet may go out up to 25 percent early, so the gap is 75 to 100 percent of the negotiated interval; with a multiplier of 1 it must stay between 75 and 90 percent.</td></tr>
+<tr><td>What if the neighbour asks for no packets?</td><td>A Required Min RX of 0 means it does not want periodic control packets, so that direction stops transmitting.</td></tr>
+<tr><td>Which intervals interoperate?</td><td>RFC 7419 defines 3.3, 10, 20, 50, 100 and 1000 ms as the common set, and adjustments round up, never down.</td></tr>
+</tbody>
+</table>
+<p class="hint">A timer plan, not a configuration: the page does not know your round-trip time, so it cannot tell you whether a detection time is short enough to be safe on a given path.</p>
+</details>
+</div></main>
+
+<script src="/assets/app.js"></script>
+<script>
+/* bfd-timers-core:start */
+const BfdTimersCore=(()=>{'use strict';
+const SAMPLE={local:{tx:'50',rx:'50',mult:'3'},remote:{tx:'50',rx:'50',mult:'3'},mode:'async'};
+const DEFAULTS={local:{tx:50,rx:50,mult:3},remote:{tx:50,rx:50,mult:3},mode:'async'};
+const LIMITS={maxMicros:4294967295,maxMult:255,minMicros:1};
+const COMMON_US=[3300,10000,20000,50000,100000,1000000,10000000];
+const MESSAGES={
+  empty:'Enter a value in every interval and multiplier field.',
+  badNumber:'Intervals are numbers of milliseconds, for example 50 or 3.3.',
+  negative:'Intervals cannot be negative.',
+  zeroTx:'Desired Min TX Interval 0 is reserved; use at least 0.001 ms.',
+  tooLarge:'The interval field carries 32 bits of microseconds, so the largest value is 4,294,967.295 ms.',
+  badMult:'Detect Multiplier is a whole number from 1 to 255.'
+};
+function fail(message){const error=new Error(message);error.code=message;throw error;}
+function parseMicros(value,allowZero){
+  const text=String(value==null?'':value).trim();
+  if(!text)fail(MESSAGES.empty);
+  if(/^-/.test(text))fail(MESSAGES.negative);
+  if(!/^\d+(\.\d{1,3})?$/.test(text))fail(MESSAGES.badNumber);
+  const micros=Math.round(Number(text)*1000);
+  if(micros>LIMITS.maxMicros)fail(MESSAGES.tooLarge);
+  if(micros<LIMITS.minMicros&&!allowZero)fail(MESSAGES.zeroTx);
+  return micros;
+}
+function parseMult(value){
+  const text=String(value==null?'':value).trim();
+  if(!text)fail(MESSAGES.empty);
+  if(!/^\d+$/.test(text))fail(MESSAGES.badMult);
+  const mult=Number(text);
+  if(mult<1||mult>LIMITS.maxMult)fail(MESSAGES.badMult);
+  return mult;
+}
+function formatMs(micros){
+  if(micros===null||micros===undefined)return 'none';
+  const whole=Math.floor(micros/1000);
+  const rest=micros-whole*1000;
+  const grouped=String(whole).replace(/\B(?=(\d{3})+(?!\d))/g,',');
+  if(!rest)return grouped+' ms';
+  const fraction=('00'+rest).slice(-3).replace(/0+$/,'').padStart(1,'0');
+  return grouped+'.'+fraction+' ms';
+}
+function nextCommon(micros){
+  for(let index=0;index<COMMON_US.length;index+=1){
+    if(COMMON_US[index]>=micros)return COMMON_US[index];
+  }
+  return null;
+}
+function analyze(input){
+  const source=input||{};
+  const localInput=source.local||{};
+  const remoteInput=source.remote||{};
+  const local={tx:parseMicros(localInput.tx),rx:parseMicros(localInput.rx,true),mult:parseMult(localInput.mult)};
+  const remote={tx:parseMicros(remoteInput.tx),rx:parseMicros(remoteInput.rx,true),mult:parseMult(remoteInput.mult)};
+  const mode=source.mode==='demand'?'demand':'async';
+
+  const localTransmit=remote.rx===0?null:Math.max(local.tx,remote.rx);
+  const remoteTransmit=local.rx===0?null:Math.max(remote.tx,local.rx);
+
+  const localDetection=mode==='async'
+    ? remote.mult*Math.max(local.rx,remote.tx)
+    : local.mult*Math.max(local.tx,remote.rx);
+  const remoteDetection=mode==='async'
+    ? local.mult*Math.max(remote.rx,local.tx)
+    : remote.mult*Math.max(remote.tx,local.rx);
+
+  const jitterLow=localTransmit===null?null:Math.round(localTransmit*3/4);
+  const jitterHigh=localTransmit===null?null:(local.mult===1?Math.round(localTransmit*9/10):localTransmit);
+
+  const notes=[];
+  const localCommon=localTransmit!==null&&COMMON_US.indexOf(localTransmit)>-1;
+  const remoteCommon=remoteTransmit!==null&&COMMON_US.indexOf(remoteTransmit)>-1;
+
+  if(localTransmit===null){
+    notes.push({level:'warn',text:'The neighbour advertises Required Min RX 0, so you must not send periodic control packets. Detection then has to come from demand-mode polls or the echo function.'});
+  }else if(!localCommon){
+    const next=nextCommon(localTransmit);
+    notes.push({level:'warn',text:formatMs(localTransmit)+' is not in the RFC 7419 common interval set (3.3, 10, 20, 50, 100, 1000, 10000 ms). An implementation adjusts towards larger values, so the session may settle at '+(next===null?'a slower interval':formatMs(next))+'.'});
+  }
+  if(remoteTransmit===null){
+    notes.push({level:'warn',text:'Your Required Min RX of 0 tells the neighbour to stop sending periodic control packets, so the session needs demand mode or echo to notice a failure.'});
+  }else if(!remoteCommon){
+    const next=nextCommon(remoteTransmit);
+    notes.push({level:'warn',text:'The neighbour would transmit every '+formatMs(remoteTransmit)+', which is outside the common set and may be rounded up to '+(next===null?'a slower interval':formatMs(next))+'.'});
+  }
+  if(localTransmit!==null&&remoteTransmit!==null&&localTransmit!==remoteTransmit){
+    notes.push({level:'warn',text:'The two directions negotiate different intervals ('+formatMs(localTransmit)+' one way, '+formatMs(remoteTransmit)+' the other). The slower sender lengthens the other side detection time, and RFC 7419 recommends matching values in both directions.'});
+  }
+  if(local.mult===1){
+    notes.push({level:'warn',text:'Your Detect Multiplier is 1, so your packets must leave between 75 and 90 percent of the negotiated interval; that narrow band is what keeps the neighbour from timing out between packets.'});
+  }
+  if(mode==='demand'){
+    notes.push({level:'info',text:'Demand mode: your detection time is your own multiplier times your own negotiated interval, because the poll has to come back inside it. Some independent check has to cover the gaps between polls.'});
+  }
+  notes.push({level:'info',text:'Raising Desired Min TX or lowering Required Min RX while the session is Up takes effect only after a Poll Sequence completes, so the neighbour never computes a timeout against timers you are not using yet.'});
+  notes.push({level:'info',text:'While the session is not Up, each side advertises at least 1000 ms, so these timers apply once it is established.'});
+
+  return {
+    mode:mode,
+    local:{txUs:local.tx,rxUs:local.rx,mult:local.mult,transmitUs:localTransmit,detectionUs:localDetection,
+      jitterLowUs:jitterLow,jitterHighUs:jitterHigh,silent:localTransmit===null,commonInterval:localCommon},
+    remote:{txUs:remote.tx,rxUs:remote.rx,mult:remote.mult,transmitUs:remoteTransmit,detectionUs:remoteDetection,
+      silent:remoteTransmit===null,commonInterval:remoteCommon},
+    symmetric:localTransmit!==null&&localTransmit===remoteTransmit,
+    commonInterval:localCommon&&remoteCommon,
+    nextCommonUs:localTransmit===null?null:nextCommon(localTransmit),
+    notes:notes
+  };
+}
+return {SAMPLE:SAMPLE,DEFAULTS:DEFAULTS,LIMITS:LIMITS,COMMON_US:COMMON_US,MESSAGES:MESSAGES,
+  analyze:analyze,parseMicros:parseMicros,parseMult:parseMult,formatMs:formatMs,nextCommon:nextCommon};
+})();
+/* bfd-timers-core:end */
+(function(){
+  'use strict';
+  var C=BfdTimersCore;
+  var form=document.getElementById('bfd-form');
+  var statusEl=document.getElementById('status');
+  var errorEl=document.getElementById('error');
+  var result=document.getElementById('result');
+  var heroEl=document.getElementById('hero');
+  var heroSub=document.getElementById('hero-sub');
+  var localDetEl=document.getElementById('local-det');
+  var remoteTxEl=document.getElementById('remote-tx');
+  var remoteDetEl=document.getElementById('remote-det');
+  var jitterEl=document.getElementById('jitter');
+  var commonEl=document.getElementById('common');
+  var notesBlock=document.getElementById('notes-block');
+  var notesEl=document.getElementById('notes');
+  var fields={
+    local:{tx:document.getElementById('in-local-tx'),rx:document.getElementById('in-local-rx'),mult:document.getElementById('in-local-mult')},
+    remote:{tx:document.getElementById('in-remote-tx'),rx:document.getElementById('in-remote-rx'),mult:document.getElementById('in-remote-mult')},
+    mode:document.getElementById('in-mode')
+  };
+
+  function clear(){
+    errorEl.hidden=true;
+    errorEl.textContent='';
+    statusEl.textContent='';
+    result.hidden=true;
+    notesEl.textContent='';
+    notesBlock.hidden=true;
+    Object.keys(fields).forEach(function(key){
+      if(key==='mode')return;
+      fields[key].tx.removeAttribute('aria-invalid');
+      fields[key].rx.removeAttribute('aria-invalid');
+      fields[key].mult.removeAttribute('aria-invalid');
+    });
+  }
+  function showError(message){
+    clear();
+    errorEl.textContent=message;
+    errorEl.hidden=false;
+  }
+  function render(data){
+    clear();
+    if(data.local.silent){
+      heroEl.textContent='No periodic transmission';
+      heroSub.textContent='The neighbour Required Min RX is 0, so RFC 5880 stops periodic control packets in that direction.';
+    }else{
+      heroEl.textContent=C.formatMs(data.local.transmitUs);
+      heroSub.textContent='You transmit every '+C.formatMs(data.local.transmitUs)+', the larger of your Desired Min TX and the neighbour Required Min RX.';
+    }
+    localDetEl.textContent=C.formatMs(data.local.detectionUs)
+      +(data.mode==='async'
+        ? ' ('+data.remote.mult+' x '+C.formatMs(Math.max(data.local.rxUs,data.remote.txUs))+')'
+        : ' ('+data.local.mult+' x your own '+C.formatMs(Math.max(data.local.txUs,data.remote.rxUs))+')');
+    remoteTxEl.textContent=data.remote.silent
+      ? 'None: your Required Min RX is 0'
+      : C.formatMs(data.remote.transmitUs);
+    remoteDetEl.textContent=C.formatMs(data.remote.detectionUs)
+      +(data.mode==='async'
+        ? ' ('+data.local.mult+' x '+C.formatMs(Math.max(data.remote.rxUs,data.local.txUs))+')'
+        : ' ('+data.remote.mult+' x its own interval)');
+    jitterEl.textContent=data.local.silent
+      ? 'None, no packets are sent'
+      : C.formatMs(data.local.jitterLowUs)+' to '+C.formatMs(data.local.jitterHighUs)
+        +' per packet'+(data.local.mult===1?', the narrow band a multiplier of 1 requires':'');
+    commonEl.textContent=data.commonInterval
+      ? 'Both directions use a common interval'
+      : 'Outside the common set: the peer may round a timer up';
+    data.notes.forEach(function(note){
+      var li=document.createElement('li');
+      if(note.level==='warn')li.className='warn';
+      li.textContent=note.text;
+      notesEl.appendChild(li);
+    });
+    notesBlock.hidden=false;
+    result.hidden=false;
+    result.setAttribute('tabindex','-1');
+    statusEl.textContent='Negotiated '+C.formatMs(data.local.transmitUs)+'.';
+  }
+  function run(){
+    try{
+      render(C.analyze({
+        local:{tx:fields.local.tx.value,rx:fields.local.rx.value,mult:fields.local.mult.value},
+        remote:{tx:fields.remote.tx.value,rx:fields.remote.rx.value,mult:fields.remote.mult.value},
+        mode:fields.mode.value
+      }));
+      return true;
+    }catch(error){
+      showError(error&&error.message?error.message:'Those timers could not be negotiated.');
+      return false;
+    }
+  }
+  form.addEventListener('submit',function(event){event.preventDefault();run();});
+  document.getElementById('example').addEventListener('click',function(){
+    fields.local.tx.value=C.SAMPLE.local.tx;
+    fields.local.rx.value=C.SAMPLE.local.rx;
+    fields.local.mult.value=C.SAMPLE.local.mult;
+    fields.remote.tx.value=C.SAMPLE.remote.tx;
+    fields.remote.rx.value=C.SAMPLE.remote.rx;
+    fields.remote.mult.value=C.SAMPLE.remote.mult;
+    fields.mode.value=C.SAMPLE.mode;
+    run();
+  });
+  ['tx','rx','mult'].forEach(function(key){
+    fields.local[key].addEventListener('input',clear);
+    fields.remote[key].addEventListener('input',clear);
+    fields.local[key].addEventListener('change',run);
+    fields.remote[key].addEventListener('change',run);
+  });
+  fields.mode.addEventListener('change',function(){run();});
+  run();
+})();
+</script>
+</body>
+</html>

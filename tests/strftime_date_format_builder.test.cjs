@@ -181,8 +181,8 @@ assert.equal(C.MIN_EPOCH, -62135596800);
 assert.equal(C.MAX_EPOCH, 253402300799);
 
 // ---- Catalog record: totals, cases and metadata.
-assert.equal(catalog.tools.length, 2910, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2648, 'public tools');
+assert.equal(catalog.tools.length, 2911, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2649, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Time').length, 72, 'Time count');
 assert.equal(record.category, 'Time');
 assert.equal(record.subcategory, 'Generation');
