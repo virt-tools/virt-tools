@@ -174,8 +174,8 @@ assert.equal(failure({ unit: 'metric', pr: '100', pwf: '60', target: '120' }),
   'The target flowing pressure must be at or below the reservoir pressure.');
 
 // ---- Catalog record: counts, metadata and case mix.
-assert.equal(catalog.tools.length, 2913, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2651, 'public tools');
+assert.equal(catalog.tools.length, 2914, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2652, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Oil, Gas & Marine Engineering').length, 73,
   'Oil, Gas & Marine Engineering count');
 assert.equal(record.category, 'Oil, Gas & Marine Engineering');

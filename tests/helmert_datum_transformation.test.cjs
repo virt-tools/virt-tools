@@ -394,8 +394,8 @@ for (const testCase of record.testCases) {
 }
 
 // ---- The catalog keeps growing -------------------------------------------
-assert.equal(catalog.tools.length, 2913, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2651, 'public tools');
+assert.equal(catalog.tools.length, 2914, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2652, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Geography').length, 73, 'Geography count');
 
 console.log('helmert-datum-transformation: all checks passed ('

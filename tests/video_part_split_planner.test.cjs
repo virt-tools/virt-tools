@@ -305,8 +305,8 @@ assert.ok(!html.includes('http://') && !html.includes('https://'), 'no absolute 
 assert.ok(!/unsafe-eval/.test(html), 'no eval permission requested');
 assert.match(html, /min-height:44px/, 'touch targets keep a 44 px floor');
 
-assert.equal(catalog.tools.length, 2913, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2651, 'public tools');
+assert.equal(catalog.tools.length, 2914, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2652, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Video').length, 72, 'Video count');
 
 console.log('video part split planner: ' + entry.testCases.length + ' catalog cases, ' + checked + ' seeded plans (' + refused + ' refused, ' + cautions + ' cautions), refusals and page contract pass');
