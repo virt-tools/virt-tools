@@ -56,8 +56,8 @@ const rivals = catalog.tools.filter((tool) => /pages_to_scan|sleep_millisecs|sam
 assert.deepEqual(rivals.map((tool) => tool.slug), [slug], 'only the new record names the KSM tunables');
 
 // ---- Catalog totals and the System count.
-assert.equal(catalog.tools.length, 2949, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed !== false).length, 2687, 'public tools');
+assert.equal(catalog.tools.length, 2950, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed !== false).length, 2688, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'System').length, 75, 'System count');
 
 const close = (actual, expected, message) => {
