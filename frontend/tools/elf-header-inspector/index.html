@@ -1,0 +1,858 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<script src="/assets/theme-init.js"></script>
+<title>ELF Header Inspector &mdash; Virtual Tools</title>
+<meta name="description" content="Read an ELF binary's header, program headers and section headers from its hex bytes: class, byte order, ABI, type, machine, entry point, segments, sections and the extended-numbering rules.">
+<link rel="stylesheet" href="/assets/style.css">
+<style>
+.field{display:flex;flex-direction:column;gap:6px;margin:0}
+textarea#hex{box-sizing:border-box;width:100%;min-height:120px;max-width:760px;padding:10px 12px;border-radius:8px;
+  border:1px solid var(--border,#2a2f3a);background:var(--bg-elev,#171a21);color:var(--text,#e6e6e6);
+  font-family:ui-monospace,monospace;font-size:15px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere;
+  resize:vertical;outline:none}
+textarea#hex:focus-visible{outline:2px solid var(--accent,#6ea8fe);outline-offset:1px}
+textarea#hex::placeholder{color:var(--text-dim,#9aa3b2)}
+.load{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:0 0 12px}
+.load label{font-size:13px;color:var(--text-dim,#9aa3b2)}
+.load input[type=file]{font:inherit;font-size:13px;color:var(--text,#e6e6e6);max-width:100%}
+.hint{color:var(--text-dim,#9aa3b2);font-size:12.5px;margin:10px 0 0;line-height:1.45;max-width:760px}
+.actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:12px 0 0}
+.actions button{font:inherit;font-weight:600;padding:10px 22px;border-radius:8px;border:1px solid var(--accent,#6ea8fe);background:var(--accent,#6ea8fe);color:var(--on-accent,#fff);cursor:pointer;min-height:44px}
+.actions button.ghost{background:transparent;color:var(--text,#e6e6e6);border-color:var(--border,#2a2f3a)}
+.actions button:hover{filter:brightness(1.08)}
+.actions button:focus-visible{outline:3px solid var(--accent,#6ea8fe);outline-offset:2px}
+.err{color:var(--bad,#f87171);font-size:13px;margin:10px 0 0;min-height:1.2em}
+.out{background:var(--bg-elev,#171a21);border:1px solid var(--border,#2a2f3a);border-radius:10px;padding:16px;margin:16px 0 0}
+.out .label{text-align:center;font-size:11px;letter-spacing:.09em;text-transform:uppercase;color:var(--text-dim,#9aa3b2)}
+.out .big{font-size:clamp(1.1rem,5vw,1.55rem);font-weight:800;text-align:center;padding:2px 0 4px;overflow-wrap:anywhere;line-height:1.35}
+.out .sub{text-align:center;color:var(--text-dim,#9aa3b2);font-size:13px;margin:6px 0 0;line-height:1.45;overflow-wrap:anywhere}
+.summary{display:grid;grid-template-columns:minmax(120px,38%) minmax(0,1fr);gap:0;margin:16px 0 0;font-size:13.5px}
+.summary dt{color:var(--text-dim,#9aa3b2);padding:7px 10px 7px 0;border-bottom:1px solid var(--border,#2a2f3a)}
+.summary dd{margin:0;padding:7px 0;border-bottom:1px solid var(--border,#2a2f3a);font-family:ui-monospace,monospace;overflow-wrap:anywhere}
+.attr-head{font-size:11px;letter-spacing:.09em;text-transform:uppercase;color:var(--text-dim,#9aa3b2);margin:18px 0 6px}
+.attrs{margin:0;padding:0;list-style:none;display:grid;gap:8px}
+.attrs li{border:1px solid var(--border,#2a2f3a);border-radius:8px;padding:9px 11px}
+.attr-top{display:flex;justify-content:space-between;gap:10px;align-items:baseline;font-size:13px;font-weight:600}
+.attr-top .len{color:var(--text-dim,#9aa3b2);font-weight:400;font-size:12px;white-space:nowrap}
+.attr-value{font-family:ui-monospace,monospace;font-size:12.5px;margin:4px 0 0;overflow-wrap:anywhere;color:var(--text-dim,#9aa3b2)}
+.attr-extra{font-size:12.5px;margin:4px 0 0;overflow-wrap:anywhere}
+.notes{margin:14px 0 0;padding:0;list-style:none;display:grid;gap:6px}
+.notes li{font-size:12.5px;line-height:1.45;color:var(--text-dim,#9aa3b2);padding-left:14px;position:relative;overflow-wrap:anywhere}
+.notes li::before{content:"i";position:absolute;left:0;color:var(--accent,#6ea8fe);font-weight:700}
+.notes li.warn{color:var(--text,#e6e6e6)}
+.notes li.warn::before{content:"!";color:var(--warn,#fbbf24)}
+.empty{color:var(--text-dim,#9aa3b2);font-size:13px;line-height:1.5;margin:14px 0 0}
+.note{color:var(--text-dim,#9aa3b2);font-size:12.5px;line-height:1.55;margin:18px 0 0;max-width:820px}
+@media (max-width:560px){
+  .actions button{flex:1 1 auto}
+  .summary{grid-template-columns:minmax(0,1fr);font-size:12.5px}
+  .summary dt{padding:8px 0 0;border-bottom:0}
+  .summary dd{padding:2px 0 8px;border-bottom:1px solid var(--border,#2a2f3a)}
+  .attr-top{flex-wrap:wrap}
+}
+</style>
+</head>
+<body>
+<div id="site-header"></div>
+<main>
+<div class="tool-header">
+<h1>ELF Header Inspector</h1>
+<p>Paste the hex bytes of an ELF file and read its headers: the class, byte order and ABI, the object type and machine, the entry point, every program header and every section header, plus the extended-numbering rules.</p>
+</div>
+<div class="panel">
+<form id="elf-form" novalidate>
+<div class="load">
+<label for="file">Load an ELF file (read locally, first 4 MiB):</label>
+<input id="file" type="file" accept=".elf,.so,.o,.bin,.ko,application/x-executable,application/x-sharedlib,application/x-object">
+</div>
+<div class="field">
+<label for="hex">ELF bytes (hex)</label>
+<textarea id="hex" rows="6" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="7f 45 4c 46 02 01 01 00 00 00 00 00 00 00 00 00"></textarea>
+</div>
+<p class="hint">Spaces, colons, commas and line breaks separate the bytes, so a hex dump pastes straight in. The ELF header, the program header table and the section header table are read from the paste; the file itself is never run, uploaded or stored. Ctrl+Enter reads it.</p>
+<div class="err" id="err" role="alert" aria-live="polite"></div>
+<div class="actions">
+<button type="submit">Inspect</button>
+<button type="button" class="ghost" id="example">Load example</button>
+<button type="button" class="ghost" id="clear">Clear</button>
+</div>
+</form>
+<div class="out" id="out" aria-live="polite" aria-atomic="true"></div>
+<p class="note" id="method">An ELF file begins with the 16-byte identification block (7f 45 4c 46, class, data encoding, version, OS ABI, ABI version, seven pad bytes), then the header fields whose offsets depend on the class: an Elf32_Ehdr is 52 bytes and an Elf64_Ehdr is 64, with the address and offset fields widening to 64 bits. e_phoff and e_shoff point at the program header table and the section header table, whose entry sizes are e_phentsize and e_shentsize (32 and 40 bytes for ELF32, 56 and 64 for ELF64). When a count does not fit its 16-bit field the file uses the extended rules: e_phnum 0xffff takes the real program-header count from sh_info of section 0, e_shnum 0 takes the real section count from sh_size of section 0, and e_shstrndx 0xffff takes the real string-table index from sh_link of section 0. Section names are offsets into the section named by e_shstrndx. This page reads headers only: it does not map, run or trust the file, does not follow any address, and never asks the network for anything.</p>
+</div>
+</main>
+<script src="/assets/app.js"></script>
+<script>
+/* elf-header-core:start */
+var ElfHeaderCore = (function(){
+  "use strict";
+  var MAX_BYTES = 4194304;
+  var FILE_LIMIT = 4194304;
+  var PN_XNUM = 65535;
+  var SHN_XINDEX = 65535;
+
+  var MACHINES = {
+    0: { abbr: "EM_NONE", text: "no machine" },
+    2: { abbr: "EM_SPARC", text: "SPARC" },
+    3: { abbr: "EM_386", text: "Intel 80386" },
+    4: { abbr: "EM_68K", text: "Motorola 68000" },
+    5: { abbr: "EM_88K", text: "Motorola 88000" },
+    7: { abbr: "EM_860", text: "Intel 80860" },
+    8: { abbr: "EM_MIPS", text: "MIPS" },
+    15: { abbr: "EM_PARISC", text: "HP PA-RISC" },
+    18: { abbr: "EM_SPARC32PLUS", text: "SPARC v8+" },
+    20: { abbr: "EM_PPC", text: "PowerPC" },
+    21: { abbr: "EM_PPC64", text: "PowerPC 64-bit" },
+    22: { abbr: "EM_S390", text: "IBM S/390" },
+    40: { abbr: "EM_ARM", text: "ARM" },
+    42: { abbr: "EM_SH", text: "Renesas SuperH" },
+    43: { abbr: "EM_SPARCV9", text: "SPARC v9" },
+    50: { abbr: "EM_IA_64", text: "Intel Itanium" },
+    62: { abbr: "EM_X86_64", text: "AMD x86-64" },
+    75: { abbr: "EM_VAX", text: "DEC VAX" },
+    83: { abbr: "EM_AVR", text: "Atmel AVR" },
+    92: { abbr: "EM_OPENRISC", text: "OpenRISC" },
+    94: { abbr: "EM_XTENSA", text: "Tensilica Xtensa" },
+    105: { abbr: "EM_MSP430", text: "TI MSP430" },
+    113: { abbr: "EM_ALTERA_NIOS2", text: "Altera Nios II" },
+    183: { abbr: "EM_AARCH64", text: "AArch64" },
+    243: { abbr: "EM_RISCV", text: "RISC-V" },
+    247: { abbr: "EM_BPF", text: "Linux BPF" },
+    258: { abbr: "EM_LOONGARCH", text: "LoongArch" }
+  };
+  var TYPES = {
+    0: { abbr: "NONE", text: "no object type" },
+    1: { abbr: "REL", text: "relocatable object" },
+    2: { abbr: "EXEC", text: "executable" },
+    3: { abbr: "DYN", text: "shared object" },
+    4: { abbr: "CORE", text: "core dump" }
+  };
+  var OSABI = {
+    0: "System V", 1: "HP-UX", 2: "NetBSD", 3: "GNU/Linux", 6: "Solaris", 7: "AIX",
+    8: "IRIX", 9: "FreeBSD", 10: "Tru64", 11: "Novell Modesto", 12: "OpenBSD",
+    64: "ARM EABI", 97: "ARM", 255: "stand-alone"
+  };
+  var SECTION_TYPES = {
+    0: "NULL", 1: "PROGBITS", 2: "SYMTAB", 3: "STRTAB", 4: "RELA", 5: "HASH", 6: "DYNAMIC",
+    7: "NOTE", 8: "NOBITS", 9: "REL", 10: "SHLIB", 11: "DYNSYM", 14: "INIT_ARRAY",
+    15: "FINI_ARRAY", 16: "PREINIT_ARRAY", 17: "GROUP", 18: "SYMTAB_SHNDX", 19: "RELR",
+    0x6ffffff5: "GNU_ATTRIBUTES", 0x6ffffff6: "GNU_HASH", 0x6ffffff7: "GNU_LIBLIST",
+    0x6ffffff8: "CHECKSUM", 0x6ffffffd: "GNU_VERDEF", 0x6ffffffe: "GNU_VERNEED",
+    0x6fffffff: "GNU_VERSYM"
+  };
+  var SEGMENT_TYPES = {
+    0: "PT_NULL", 1: "PT_LOAD", 2: "PT_DYNAMIC", 3: "PT_INTERP", 4: "PT_NOTE", 5: "PT_SHLIB",
+    6: "PT_PHDR", 7: "PT_TLS", 0x6474e550: "PT_GNU_EH_FRAME", 0x6474e551: "PT_GNU_STACK",
+    0x6474e552: "PT_GNU_RELRO", 0x6474e553: "PT_GNU_PROPERTY", 0x6ffffffa: "PT_SUNWBSS",
+    0x6ffffffb: "PT_SUNWSTACK"
+  };
+  var SECTION_FLAGS = [[0, "W"], [1, "A"], [2, "X"], [4, "M"], [5, "S"], [6, "I"], [7, "L"],
+    [8, "O"], [9, "G"], [10, "T"], [11, "C"], [21, "R"]];
+  var SEGMENT_FLAGS = [[2, "R"], [1, "W"], [0, "X"]];
+
+  function pad16(value, width){
+    var text = value.toString(16);
+    while (text.length < width) text = "0" + text;
+    return text;
+  }
+
+  function read32(view, offset, le){
+    var value = view.getUint32(offset, le);
+    return { n: value, hex: "0x" + pad16(value, 8) };
+  }
+
+  function read64(view, offset, le){
+    var big = view.getBigUint64(offset, le);
+    var value = Number(big);
+    return {
+      n: Number.isSafeInteger(value) ? value : null,
+      hex: "0x" + pad16(big, 16)
+    };
+  }
+
+  function flagLetters(flags, table, mask){
+    var text = "";
+    table.forEach(function(pair){
+      if (flags & (1 << pair[0])) text += pair[1];
+    });
+    var rest = flags & ~mask;
+    if (rest) text += (text ? "+" : "") + "0x" + rest.toString(16);
+    return text || "-";
+  }
+
+  function parseHex(text){
+    var cleaned = String(text == null ? "" : text).replace(/0x/gi, " ").replace(/[\s:;,]+/g, " ").trim();
+    cleaned = cleaned.replace(/[|]+/g, " ").replace(/\s+/g, " ").trim();
+    if (!cleaned){
+      throw new Error("Paste the bytes of an ELF file as hexadecimal: the file starts with 7f 45 4c 46.");
+    }
+    var tokens = cleaned.split(" ");
+    var bytes = [];
+    for (var t = 0; t < tokens.length; t += 1){
+      var token = tokens[t];
+      if (!/^[0-9a-fA-F]+$/.test(token)){
+        throw new Error('"' + token + '" is not hexadecimal; paste the hex bytes only.');
+      }
+      if (token.length % 2 !== 0){
+        throw new Error("The hex digits must come in pairs; \"" + token + "\" has an odd count.");
+      }
+      for (var i = 0; i < token.length; i += 2){
+        bytes.push(parseInt(token.substr(i, 2), 16));
+      }
+    }
+    if (bytes.length > MAX_BYTES){
+      throw new Error("ELF headers are read from up to " + MAX_BYTES + " bytes; " + bytes.length
+        + " were pasted. Paste the header, the header tables and the section name table instead.");
+    }
+    return bytes;
+  }
+
+  function need(bytes, length, what){
+    if (bytes.length < length){
+      throw new Error(what + " needs " + length + " bytes; " + bytes.length + " were given.");
+    }
+  }
+
+  function plural(count, one, many){
+    return count === 1 ? one : many;
+  }
+
+  function readName(bytes, start, end, limit){
+    var text = "";
+    for (var i = start; i < end && i < bytes.length; i += 1){
+      var code = bytes[i];
+      if (code === 0) return { text: text, terminated: true };
+      text += (code >= 32 && code < 127) ? String.fromCharCode(code) : "?";
+      if (text.length >= limit) break;
+    }
+    return { text: text, terminated: false };
+  }
+
+  function readSection(view, at, le, is64){
+    var section = { nameOffset: view.getUint32(at, le), type: view.getUint32(at + 4, le) };
+    if (is64){
+      section.flags = read64(view, at + 8, le);
+      section.addr = read64(view, at + 16, le);
+      section.offset = read64(view, at + 24, le);
+      section.size = read64(view, at + 32, le);
+      section.link = view.getUint32(at + 40, le);
+      section.info = view.getUint32(at + 44, le);
+      section.addralign = read64(view, at + 48, le);
+      section.entsize = read64(view, at + 56, le);
+    } else {
+      section.flags = read32(view, at + 8, le);
+      section.addr = read32(view, at + 12, le);
+      section.offset = read32(view, at + 16, le);
+      section.size = read32(view, at + 20, le);
+      section.link = view.getUint32(at + 24, le);
+      section.info = view.getUint32(at + 28, le);
+      section.addralign = read32(view, at + 32, le);
+      section.entsize = read32(view, at + 36, le);
+    }
+    return section;
+  }
+
+  function readSegment(view, at, le, is64){
+    var segment = { type: view.getUint32(at, le) };
+    if (is64){
+      segment.flags = view.getUint32(at + 4, le);
+      segment.offset = read64(view, at + 8, le);
+      segment.vaddr = read64(view, at + 16, le);
+      segment.paddr = read64(view, at + 24, le);
+      segment.filesz = read64(view, at + 32, le);
+      segment.memsz = read64(view, at + 40, le);
+      segment.align = read64(view, at + 48, le);
+    } else {
+      segment.offset = read32(view, at + 4, le);
+      segment.vaddr = read32(view, at + 8, le);
+      segment.paddr = read32(view, at + 12, le);
+      segment.filesz = read32(view, at + 16, le);
+      segment.memsz = read32(view, at + 20, le);
+      segment.flags = view.getUint32(at + 24, le);
+      segment.align = read32(view, at + 28, le);
+    }
+    return segment;
+  }
+
+  function sizeText(value){
+    return value.n == null ? value.hex : String(value.n);
+  }
+
+  function inspect(text){
+    var bytes = parseHex(text);
+    need(bytes, 16, "An ELF identification block");
+    if (!(bytes[0] === 0x7f && bytes[1] === 0x45 && bytes[2] === 0x4c && bytes[3] === 0x46)){
+      throw new Error("The first four bytes must be 7f 45 4c 46 (\\x7fELF); they read "
+        + bytes.slice(0, 4).map(function(b){ return pad16(b, 2); }).join(" ") + ".");
+    }
+    var identityClass = bytes[4];
+    var identityData = bytes[5];
+    if (identityClass !== 1 && identityClass !== 2){
+      throw new Error("EI_CLASS reads " + identityClass + "; only 1 (ELF32) and 2 (ELF64) are defined.");
+    }
+    if (identityData !== 1 && identityData !== 2){
+      throw new Error("EI_DATA reads " + identityData + "; only 1 (little-endian) and 2 (big-endian) are defined.");
+    }
+    var le = identityData === 1;
+    var is64 = identityClass === 2;
+    var headerSize = is64 ? 64 : 52;
+    var shdrSize = is64 ? 64 : 40;
+    var phdrSize = is64 ? 56 : 32;
+    need(bytes, headerSize, is64 ? "A 64-bit ELF header" : "A 32-bit ELF header");
+
+    var payload = new Uint8Array(bytes);
+    var view = new DataView(payload.buffer);
+    var r = {
+      byteCount: bytes.length,
+      class: is64 ? "ELF64" : "ELF32",
+      bits: is64 ? 64 : 32,
+      endian: le ? "little-endian" : "big-endian",
+      identVersion: bytes[6],
+      osabi: bytes[7],
+      abiVersion: bytes[8],
+      type: 0,
+      machine: 0,
+      version: 0,
+      entry: null,
+      phoff: null,
+      shoff: null,
+      flags: 0,
+      ehsize: 0,
+      phentsize: 0,
+      phnum: 0,
+      shentsize: 0,
+      shnum: 0,
+      shstrndx: 0,
+      realPhnum: 0,
+      realShnum: 0,
+      realShstrndx: 0,
+      extended: [],
+      segments: [],
+      sections: [],
+      outsideSegments: 0,
+      outsideSections: 0,
+      interp: null,
+      rows: [],
+      notes: [],
+      warnings: []
+    };
+
+    for (var p = 9; p < 16; p += 1){
+      if (bytes[p] !== 0){
+        r.warnings.push("The identification pad bytes (EI_PAD, offsets 9 to 15) must be zero; byte " + p + " reads "
+          + pad16(bytes[p], 2) + ".");
+        break;
+      }
+    }
+    if (r.identVersion !== 1){
+      r.warnings.push("EI_VERSION reads " + r.identVersion + "; the current ELF version is 1.");
+    }
+
+    if (is64){
+      r.type = view.getUint16(16, le);
+      r.machine = view.getUint16(18, le);
+      r.version = view.getUint32(20, le);
+      r.entry = read64(view, 24, le);
+      r.phoff = read64(view, 32, le);
+      r.shoff = read64(view, 40, le);
+      r.flags = view.getUint32(48, le);
+      r.ehsize = view.getUint16(52, le);
+      r.phentsize = view.getUint16(54, le);
+      r.phnum = view.getUint16(56, le);
+      r.shentsize = view.getUint16(58, le);
+      r.shnum = view.getUint16(60, le);
+      r.shstrndx = view.getUint16(62, le);
+    } else {
+      r.type = view.getUint16(16, le);
+      r.machine = view.getUint16(18, le);
+      r.version = view.getUint32(20, le);
+      r.entry = read32(view, 24, le);
+      r.phoff = read32(view, 28, le);
+      r.shoff = read32(view, 32, le);
+      r.flags = view.getUint32(36, le);
+      r.ehsize = view.getUint16(40, le);
+      r.phentsize = view.getUint16(42, le);
+      r.phnum = view.getUint16(44, le);
+      r.shentsize = view.getUint16(46, le);
+      r.shnum = view.getUint16(48, le);
+      r.shstrndx = view.getUint16(50, le);
+    }
+
+    if (r.version !== 1){
+      r.warnings.push("The header version e_version reads " + r.version + "; the current ELF version is 1.");
+    }
+    if (r.ehsize !== headerSize){
+      r.warnings.push("e_ehsize declares " + r.ehsize + " bytes; an " + r.class + " header is " + headerSize + " bytes.");
+    }
+
+    var sectionZero = null;
+    if (r.shoff.n != null && r.shoff.n > 0 && r.shoff.n + shdrSize <= bytes.length){
+      sectionZero = readSection(view, r.shoff.n, le, is64);
+    }
+
+    r.realPhnum = r.phnum;
+    r.realShnum = r.shnum;
+    r.realShstrndx = r.shstrndx;
+    if (r.phnum === PN_XNUM && sectionZero){
+      r.realPhnum = sectionZero.info;
+      r.extended.push("e_phnum");
+    }
+    if (r.shnum === 0 && r.shoff.n != null && r.shoff.n > 0 && sectionZero){
+      r.realShnum = sectionZero.size.n == null ? 0 : sectionZero.size.n;
+      r.extended.push("e_shnum");
+    }
+    if (r.shstrndx === SHN_XINDEX && sectionZero){
+      r.realShstrndx = sectionZero.link;
+      r.extended.push("e_shstrndx");
+    }
+    if (r.extended.length){
+      r.notes.push("The file uses the extended numbering rules (" + r.extended.join(", ")
+        + "), so the counts come from section header 0.");
+    }
+    if ((r.phnum === PN_XNUM || (r.shnum === 0 && r.shoff.n) || r.shstrndx === SHN_XINDEX) && !sectionZero){
+      r.warnings.push("The header asks for extended numbering, but section header 0 lies outside the pasted bytes, so the real counts cannot be read.");
+    }
+
+    if (r.phnum > 0 && r.phoff.n === 0){
+      r.warnings.push("e_phnum is " + r.phnum + " but e_phoff is 0, so there is no program header table to read.");
+    }
+    if (r.phnum === 0 && r.phoff.n){
+      r.warnings.push("e_phoff points at byte " + r.phoff.hex + " but e_phnum is 0, so the program header table is empty.");
+    }
+    if (r.realShnum > 0 && r.shoff.n === 0){
+      r.warnings.push("The section count is " + r.realShnum + " but e_shoff is 0, so there is no section header table to read.");
+    }
+    if (r.realPhnum > 0 && r.phentsize !== phdrSize){
+      r.warnings.push("e_phentsize declares " + r.phentsize + " bytes per program header; an " + r.class
+        + " program header is " + phdrSize + " bytes.");
+    }
+    if (r.realShnum > 0 && r.shentsize !== shdrSize){
+      r.warnings.push("e_shentsize declares " + r.shentsize + " bytes per section header; an " + r.class
+        + " section header is " + shdrSize + " bytes.");
+    }
+
+    var stride = r.phentsize || phdrSize;
+    if (r.realPhnum > 0 && r.phoff.n != null && r.phoff.n > 0){
+      var loadAddresses = [];
+      for (var s = 0; s < r.realPhnum; s += 1){
+        var at = r.phoff.n + s * stride;
+        if (at + phdrSize > bytes.length){
+          r.outsideSegments += 1;
+          continue;
+        }
+        var segment = readSegment(view, at, le, is64);
+        var letters = flagLetters(segment.flags, SEGMENT_FLAGS, 0x7);
+        var entry = {
+          index: s,
+          type: segment.type,
+          typeName: SEGMENT_TYPES[segment.type] || ("type 0x" + segment.type.toString(16)),
+          flags: segment.flags,
+          flagsText: letters,
+          offset: segment.offset.hex,
+          vaddr: segment.vaddr.hex,
+          paddr: segment.paddr.hex,
+          filesz: segment.filesz.n == null ? segment.filesz.hex : segment.filesz.n,
+          memsz: segment.memsz.n == null ? segment.memsz.hex : segment.memsz.n,
+          align: segment.align.hex,
+          interp: null
+        };
+        if (segment.type === 3 && segment.offset.n != null && segment.filesz.n != null
+            && segment.offset.n + segment.filesz.n <= bytes.length){
+          var path = readName(bytes, segment.offset.n, segment.offset.n + segment.filesz.n, 256);
+          entry.interp = path.text;
+          r.interp = path.text;
+          if (!path.terminated){
+            r.warnings.push("The PT_INTERP string at byte " + segment.offset.hex + " is not NUL-terminated inside its segment.");
+          }
+        }
+        if (segment.type === 1){
+          loadAddresses.push(segment.vaddr.n);
+          if (segment.filesz.n != null && segment.memsz.n != null && segment.filesz.n > segment.memsz.n){
+            r.warnings.push("PT_LOAD " + s + " has p_filesz " + segment.filesz.n + " above p_memsz "
+              + segment.memsz.n + "; a segment cannot hold more file bytes than memory bytes.");
+          }
+          if (segment.filesz.n != null && segment.offset.n != null
+              && segment.offset.n + segment.filesz.n > bytes.length){
+            r.notes.push("PT_LOAD " + s + " maps bytes from " + segment.offset.hex + " to "
+              + "0x" + pad16(segment.offset.n + segment.filesz.n, is64 ? 16 : 8)
+              + ", which is beyond the pasted bytes.");
+          }
+        }
+        if (segment.align.n != null && segment.align.n > 1 && (segment.align.n & (segment.align.n - 1)) !== 0){
+          r.warnings.push("Program header " + s + " declares p_align " + segment.align.hex
+            + ", which is not a power of two.");
+        }
+        r.segments.push(entry);
+      }
+      for (var k = 1; k < loadAddresses.length; k += 1){
+        if (loadAddresses[k] != null && loadAddresses[k - 1] != null && loadAddresses[k] < loadAddresses[k - 1]){
+          r.warnings.push("PT_LOAD segments are out of order: the loadable segments must be sorted by p_vaddr.");
+          break;
+        }
+      }
+    }
+    if (r.outsideSegments){
+      r.notes.push(r.outsideSegments === r.realPhnum
+        ? "The program header table starts at byte " + r.phoff.hex + ", beyond the " + bytes.length
+          + " bytes pasted; paste the whole file to read it."
+        : r.outsideSegments + " of " + r.realPhnum
+          + " program headers lie outside the pasted bytes; paste the whole file to read them.");
+    }
+
+    var shStride = r.shentsize || shdrSize;
+    var rawSections = [];
+    if (r.realShnum > 0 && r.shoff.n != null && r.shoff.n > 0){
+      for (var g = 0; g < r.realShnum; g += 1){
+        var sat = r.shoff.n + g * shStride;
+        if (sat + shdrSize > bytes.length){
+          r.outsideSections += 1;
+          continue;
+        }
+        var section = readSection(view, sat, le, is64);
+        rawSections[g] = section;
+        r.sections.push({
+          index: g,
+          name: null,
+          nameOffset: section.nameOffset,
+          type: section.type,
+          typeName: SECTION_TYPES[section.type] || ("type 0x" + section.type.toString(16)),
+          flags: section.flags.n == null ? section.flags.hex : section.flags.n,
+          flagsText: flagLetters(section.flags.n == null ? 0 : section.flags.n, SECTION_FLAGS, 0x7ff),
+          addr: section.addr.hex,
+          offset: section.offset.hex,
+          size: section.size.n == null ? section.size.hex : section.size.n,
+          link: section.link,
+          info: section.info,
+          addralign: section.addralign.hex,
+          entsize: section.entsize.hex,
+          inside: section.type === 8 || (section.offset.n != null && section.size.n != null
+            && section.offset.n + section.size.n <= bytes.length)
+        });
+      }
+      if (r.outsideSections === r.realShnum){
+        r.notes.push("The section header table starts at byte " + r.shoff.hex + ", beyond the " + bytes.length
+          + " bytes pasted; paste the whole file to read it.");
+      } else if (r.outsideSections){
+        r.notes.push(r.outsideSections + " of " + r.realShnum
+          + " section headers lie outside the pasted bytes; paste the whole file to read them.");
+      }
+      var missing = r.sections.filter(function(section){ return !section.inside; }).length;
+      if (missing && !r.outsideSections){
+        r.notes.push(missing + " of " + r.sections.length
+          + " " + plural(r.sections.length, "section has", "sections have")
+          + " content outside the pasted bytes; the header fields are still shown.");
+      }
+      if (r.realShstrndx >= r.realShnum && r.realShstrndx !== 0){
+        r.warnings.push("e_shstrndx points at section " + r.realShstrndx + ", which is outside the section header table.");
+      } else if (!r.outsideSections){
+        if (r.realShstrndx === 0){
+          r.notes.push("e_shstrndx is 0 (SHN_UNDEF), so the file carries no section name string table and section names cannot be shown.");
+        } else {
+          var table = rawSections[r.realShstrndx];
+          if (table.offset.n == null || table.size.n == null
+              || table.offset.n + table.size.n > bytes.length){
+            r.notes.push("The section name string table (section " + r.realShstrndx
+              + ") lies outside the pasted bytes, so section names cannot be shown.");
+          } else {
+            var base = table.offset.n, span = table.size.n;
+            r.sections.forEach(function(item){
+              if (item.nameOffset >= span){
+                r.warnings.push("Section " + item.index + " names byte " + item.nameOffset
+                  + " of a string table that is only " + span + (span === 1 ? " byte long." : " bytes long."));
+                item.name = null;
+                return;
+              }
+              var name = readName(bytes, base + item.nameOffset, base + span, 128);
+              item.name = name.text;
+              if (!name.terminated){
+                r.warnings.push("Section " + item.index + " has a name that is not NUL-terminated inside the string table.");
+              }
+            });
+          }
+        }
+      }
+    } else if (r.realShnum === 0 && r.shoff.n === 0){
+      r.notes.push("e_shoff is 0, so the file has no section header table; the program headers alone describe what the loader maps.");
+    }
+
+    var typeInfo = TYPES[r.type];
+    var machineInfo = MACHINES[r.machine];
+    var loadable = r.segments.filter(function(segment){ return segment.type === 1; }).length;
+    var notesCount = r.segments.filter(function(segment){ return segment.type === 4; }).length;
+
+    r.rows = [
+      ["Class", r.class + " (" + r.bits + "-bit)"],
+      ["Byte order", le ? "Little-endian, two's complement" : "Big-endian, two's complement"],
+      ["ABI", (OSABI[r.osabi] || ("ABI " + r.osabi)) + ", ABI version " + r.abiVersion],
+      ["Type", "ET_" + (typeInfo ? typeInfo.abbr : "?") + " (" + r.type + ") - "
+        + (typeInfo ? typeInfo.text : "unrecognised object type")],
+      ["Machine", (machineInfo ? machineInfo.abbr : "e_machine " + r.machine) + " (" + r.machine + ") - "
+        + (machineInfo ? machineInfo.text : "unrecognised machine")],
+      ["Entry point", r.entry.hex + (r.entry.n == null ? "" : " (" + r.entry.n + ")")],
+      ["Program headers", r.realPhnum === 0 ? "none"
+        : "offset " + r.phoff.hex + ", " + r.realPhnum + " x " + r.phentsize + " bytes"
+          + (r.interp ? ", interpreter " + r.interp : "")],
+      ["Section headers", r.realShnum === 0 ? "none"
+        : "offset " + r.shoff.hex + ", " + r.realShnum + " x " + r.shentsize + " bytes"],
+      ["Section name table", (r.realShstrndx === 0 || !r.sections.length) ? "none"
+        : "section " + r.realShstrndx
+          + (r.sections[r.realShstrndx] && r.sections[r.realShstrndx].name ? " (" + r.sections[r.realShstrndx].name + ")" : "")],
+      ["Processor flags", "0x" + r.flags.toString(16)],
+      ["Header size", r.ehsize + " bytes (e_ehsize)"],
+      ["Bytes read", String(bytes.length)]
+    ];
+
+    r.headline = r.class + " " + (typeInfo ? typeInfo.text : "object");
+    r.subline = (machineInfo ? machineInfo.text : ("machine " + r.machine)) + ", " + r.endian + ", "
+      + loadable + " loadable " + plural(loadable, "segment", "segments") + ", "
+      + r.sections.length + " " + plural(r.sections.length, "section", "sections")
+      + (notesCount ? ", " + notesCount + " note " + plural(notesCount, "segment", "segments") : "");
+
+    if (r.type === 3 && r.interp){
+      r.notes.push("ET_DYN with a PT_INTERP segment is a position-independent executable: the kernel loads it through "
+        + r.interp + ".");
+    }
+    if (r.type === 4){
+      r.notes.push("A core dump records a process image; its addresses are the addresses the process had when it was dumped, not file offsets to trust.");
+    }
+
+    r.warningCount = r.warnings.length;
+    r.noteCount = r.notes.length;
+    r.segmentCount = r.segments.length;
+    r.sectionCount = r.sections.length;
+    return r;
+  }
+
+  return {
+    MAX_BYTES: MAX_BYTES,
+    FILE_LIMIT: FILE_LIMIT,
+    parseHex: parseHex,
+    inspect: inspect
+  };
+})();
+/* elf-header-core:end */
+(function(){
+  "use strict";
+  var C = ElfHeaderCore;
+  var els = {
+    form: document.getElementById("elf-form"),
+    file: document.getElementById("file"),
+    hex: document.getElementById("hex"),
+    err: document.getElementById("err"),
+    out: document.getElementById("out"),
+    clear: document.getElementById("clear"),
+    example: document.getElementById("example")
+  };
+
+  function line(text, className){
+    var node = document.createElement("div");
+    node.className = className || "sub";
+    node.textContent = text;
+    return node;
+  }
+
+  function placeholder(message){
+    els.out.textContent = "";
+    var node = document.createElement("p");
+    node.className = "empty";
+    node.textContent = message;
+    els.out.appendChild(node);
+  }
+
+  function detail(text, className){
+    var node = document.createElement("div");
+    node.className = className || "attr-value";
+    node.textContent = text;
+    return node;
+  }
+
+  function render(result){
+    els.out.textContent = "";
+    els.out.appendChild(line("Format", "label"));
+    els.out.appendChild(line(result.headline, "big"));
+    els.out.appendChild(line(result.subline));
+
+    var summary = document.createElement("dl");
+    summary.className = "summary";
+    result.rows.forEach(function(pair){
+      var term = document.createElement("dt");
+      term.textContent = pair[0];
+      var value = document.createElement("dd");
+      value.textContent = String(pair[1]);
+      summary.appendChild(term);
+      summary.appendChild(value);
+    });
+    els.out.appendChild(summary);
+
+    if (result.segments.length){
+      var segHead = document.createElement("div");
+      segHead.className = "attr-head";
+      segHead.textContent = "Program headers (" + result.segments.length + ")";
+      els.out.appendChild(segHead);
+      var segList = document.createElement("ul");
+      segList.className = "attrs";
+      result.segments.forEach(function(segment){
+        var item = document.createElement("li");
+        var top = document.createElement("div");
+        top.className = "attr-top";
+        var label = document.createElement("span");
+        label.textContent = "#" + segment.index + " " + segment.typeName;
+        var size = document.createElement("span");
+        size.className = "len";
+        size.textContent = segment.flagsText + ", " + segment.filesz + " B";
+        top.appendChild(label);
+        top.appendChild(size);
+        item.appendChild(top);
+        item.appendChild(detail("offset " + segment.offset + ", vaddr " + segment.vaddr
+          + ", filesz " + segment.filesz + ", memsz " + segment.memsz + ", align " + segment.align));
+        if (segment.interp != null){
+          item.appendChild(detail("Interpreter: " + segment.interp, "attr-extra"));
+        }
+        segList.appendChild(item);
+      });
+      els.out.appendChild(segList);
+    }
+
+    if (result.sections.length){
+      var secHead = document.createElement("div");
+      secHead.className = "attr-head";
+      secHead.textContent = "Sections (" + result.sections.length + ")";
+      els.out.appendChild(secHead);
+      var secList = document.createElement("ul");
+      secList.className = "attrs";
+      result.sections.forEach(function(section){
+        var item = document.createElement("li");
+        var top = document.createElement("div");
+        top.className = "attr-top";
+        var label = document.createElement("span");
+        label.textContent = "#" + section.index + " " + (section.name == null ? "(no name)"
+          : (section.name === "" ? "(empty name)" : section.name));
+        var size = document.createElement("span");
+        size.className = "len";
+        size.textContent = section.typeName + ", " + section.size + " B";
+        top.appendChild(label);
+        top.appendChild(size);
+        item.appendChild(top);
+        item.appendChild(detail(section.flagsText + ", addr " + section.addr + ", offset " + section.offset
+          + ", align " + section.addralign + (section.entsize === "0x0" ? "" : ", entsize " + section.entsize)));
+        secList.appendChild(item);
+      });
+      els.out.appendChild(secList);
+    }
+
+    if (result.warnings.length || result.notes.length){
+      var notes = document.createElement("ul");
+      notes.className = "notes";
+      result.warnings.forEach(function(text){
+        var item = document.createElement("li");
+        item.className = "warn";
+        item.textContent = text;
+        notes.appendChild(item);
+      });
+      result.notes.forEach(function(text){
+        var item = document.createElement("li");
+        item.textContent = text;
+        notes.appendChild(item);
+      });
+      els.out.appendChild(notes);
+    }
+  }
+
+  function autosize(){
+    els.hex.style.height = "auto";
+    els.hex.style.height = Math.min(360, Math.max(120, els.hex.scrollHeight + 2)) + "px";
+  }
+
+  function run(announce){
+    var raw = els.hex.value;
+    if (!String(raw).trim()){
+      els.err.textContent = announce ? "Paste the bytes of an ELF file as hexadecimal: the file starts with 7f 45 4c 46." : "";
+      placeholder("Paste an ELF file's hex bytes to read its headers.");
+      return;
+    }
+    var result;
+    try {
+      result = C.inspect(raw);
+    } catch (error){
+      els.err.textContent = error.message;
+      placeholder("Paste an ELF file's hex bytes to read its headers.");
+      return;
+    }
+    els.err.textContent = "";
+    render(result);
+  }
+
+  function toHex(bytes){
+    var parts = [];
+    for (var i = 0; i < bytes.length; i += 1){
+      parts.push((bytes[i] < 16 ? "0" : "") + bytes[i].toString(16));
+    }
+    return parts.join(" ");
+  }
+
+  els.file.addEventListener("change", function(event){
+    var file = event.target.files && event.target.files[0];
+    if (!file) return;
+    var reader = new FileReader();
+    reader.onload = function(){
+      var bytes = new Uint8Array(reader.result, 0, Math.min(reader.result.byteLength, C.MAX_BYTES));
+      els.hex.value = toHex(bytes);
+      if (file.size > C.MAX_BYTES){
+        els.err.textContent = "The first " + C.MAX_BYTES + " bytes of " + file.name
+          + " were loaded; a section header table near the end of a larger file is outside the paste.";
+      } else {
+        els.err.textContent = "";
+      }
+      autosize();
+      run(false);
+    };
+    reader.onerror = function(){
+      els.err.textContent = "The file could not be read in this browser.";
+    };
+    reader.readAsArrayBuffer(file.slice(0, C.MAX_BYTES));
+  });
+
+  els.form.addEventListener("submit", function(event){
+    event.preventDefault();
+    autosize();
+    run(true);
+  });
+
+  els.hex.addEventListener("input", autosize);
+
+  els.hex.addEventListener("keydown", function(event){
+    if ((event.ctrlKey || event.metaKey) && (event.key === "Enter" || event.keyCode === 13)){
+      event.preventDefault();
+      autosize();
+      run(true);
+    }
+  });
+
+  els.clear.addEventListener("click", function(){
+    els.hex.value = "";
+    els.err.textContent = "";
+    els.file.value = "";
+    autosize();
+    placeholder("Paste an ELF file's hex bytes to read its headers.");
+    els.hex.focus();
+  });
+
+  var EXAMPLE = "7f454c4602010100000000000000000002003e0001000000d000400000000000400000000000000008010000000000000000000040003800020040000400030001000000050000000000000000000000000040000000000000004000000000000802000000000000080200000000000000100000000000000300000004000000b000000000000000b000400000000000b0004000000000001c000000000000001c0000000000000001000000000000002f6c696236342f6c642d6c696e75782d7838362d36342e736f2e3200000000009090b83c000000000f0590c300000000002e696e74657270002e74657874002e7368737472746162000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000100000000000000000000000000000001000000010000000200000000000000b000400000000000b0000000000000001c0000000000000000000000000000000100000000000000000000000000000009000000010000000600000000000000d000400000000000d0000000000000000c000000000000000000000000000000100000000000000000000000000000000f0000000300000000000000000000000000000000000000e0000000000000001900000000000000000000000000000001000000000000000000000000000000";
+  els.example.addEventListener("click", function(){
+    els.hex.value = EXAMPLE;
+    els.err.textContent = "";
+    els.file.value = "";
+    autosize();
+    run(true);
+    els.hex.focus();
+  });
+
+  autosize();
+  run(false);
+})();
+</script>
+</body>
+</html>

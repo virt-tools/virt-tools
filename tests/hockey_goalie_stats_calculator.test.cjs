@@ -180,8 +180,8 @@ for (const testCase of record.testCases) {
 // ---- 6. Record metadata, totals and uniqueness against the whole catalog.
 const pageDirs = fs.readdirSync(path.join(root, 'frontend', 'tools'), { withFileTypes: true })
   .filter((entry) => entry.isDirectory()).length;
-assert.equal(catalog.tools.length, 2935, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2673, 'public tools');
+assert.equal(catalog.tools.length, 2936, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2674, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.listed !== false).length, pageDirs,
   'every listed tool record has a page');
 assert.equal(record.name, 'Hockey Goalie Stats Calculator');

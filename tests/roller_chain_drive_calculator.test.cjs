@@ -140,8 +140,8 @@ assert.equal(C.MIN_PITCH, 3);
 assert.equal(C.MAX_TEETH, 200);
 
 // ---- Catalog record: counts, cases and metadata.
-assert.equal(catalog.tools.length, 2935, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2673, 'public tools');
+assert.equal(catalog.tools.length, 2936, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2674, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Mechanical & Structural Engineering').length, 74,
   'Mechanical & Structural Engineering count');
 assert.equal(record.category, 'Mechanical & Structural Engineering');
