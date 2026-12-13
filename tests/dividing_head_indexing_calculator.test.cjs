@@ -162,9 +162,9 @@ assert.equal(JSON.stringify(C.parseCircles('49, 21 ')), '[21,49]');
 assert.equal(JSON.stringify(C.parseCircles('49 21')), '[21,49]');
 
 // ---- Catalog record: counts, cases and metadata.
-assert.equal(catalog.tools.length, 2939, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2677, 'public tools');
-assert.equal(catalog.tools.filter((tool) => tool.category === 'Mechanical & Structural Engineering').length, 74,
+assert.equal(catalog.tools.length, 2940, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2678, 'public tools');
+assert.equal(catalog.tools.filter((tool) => tool.category === 'Mechanical & Structural Engineering').length, 75,
   'Mechanical & Structural Engineering count');
 assert.equal(record.category, 'Mechanical & Structural Engineering');
 assert.equal(record.risk, 'low');
