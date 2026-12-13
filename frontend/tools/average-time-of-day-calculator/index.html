@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<script src="/assets/theme-init.js"></script>
+<title>Average Time of Day Calculator — Virtual Tools</title>
+<meta name="description" content="Average a list of clock times the way a day actually works: the circular mean of 23:50, 00:10 and 00:30 is 00:10, not 08:10. Enter one time per line and get the mean, the spread and the range. Runs locally in your browser.">
+<link rel="stylesheet" href="/assets/style.css">
+<style>
+[hidden]{display:none!important}
+.field{margin:10px 0;min-width:0}
+.field label{display:block;font-size:13px;font-weight:600;margin-bottom:5px}
+.field textarea{box-sizing:border-box;width:100%;background:var(--bg,#14181f);color:var(--text,#e6e6e6);border:1px solid var(--border,#2a2f3a);border-radius:8px;padding:10px;font:inherit;font-family:ui-monospace,monospace;font-size:13px;line-height:1.6;min-height:9rem;resize:vertical;overflow-wrap:anywhere}
+.field textarea:focus-visible{outline:3px solid var(--accent,#6ea8fe);outline-offset:1px}
+.hint{color:var(--text-dim,#9aa3b2);font-size:12px;line-height:1.5;margin:6px 0 0;overflow-wrap:anywhere}
+.actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:12px 0 4px}
+.actions button{font:inherit;font-weight:600;padding:10px 20px;border-radius:8px;border:1px solid var(--border,#2a2f3a);background:var(--bg-elev,#171a21);color:var(--text,#e6e6e6);cursor:pointer;min-height:44px}
+.actions button.primary{background:var(--accent,#6ea8fe);border-color:var(--accent,#6ea8fe);color:var(--on-accent,#fff);padding:10px 24px}
+.actions button:hover{filter:brightness(1.08)}
+.actions button:focus,.actions button:focus-visible{outline:3px solid var(--accent,#6ea8fe);outline-offset:2px}
+.out{background:var(--bg-elev,#171a21);border:1px solid var(--border,#2a2f3a);border-radius:10px;padding:16px;margin:14px 0}
+.big{font-family:ui-monospace,monospace;font-size:clamp(1.6rem,9vw,2.6rem);font-weight:800;text-align:center;padding:2px 0;overflow-wrap:anywhere;color:var(--accent,#6ea8fe);letter-spacing:-.01em}
+.big.bad{color:var(--bad,#f87171)}
+.big.weak{color:var(--warn,#fbbf24)}
+.sub{text-align:center;color:var(--text-dim,#9aa3b2);font-size:13px;margin:0 0 12px;line-height:1.5;overflow-wrap:anywhere}
+.rows .row{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:8px 0;font-size:13.5px;border-top:1px solid var(--border,#2a2f3a)}
+.rows .k{color:var(--text,#e6e6e6);flex:1 1 auto;min-width:0;overflow-wrap:anywhere}
+.rows .k small{display:block;color:var(--text-dim,#9aa3b2);font-size:11.5px;line-height:1.45;margin-top:2px}
+.rows .v{font-family:ui-monospace,monospace;font-weight:700;font-size:13px;flex:0 0 auto;overflow-wrap:anywhere}
+.errs,.notes{list-style:none;margin:10px 0 0;padding:0}
+.errs li,.notes li{font-size:13px;line-height:1.5;padding:8px 10px;border-radius:8px;margin:6px 0;overflow-wrap:anywhere}
+.errs li{color:var(--bad,#f87171);border:1px solid rgba(248,113,113,.45);background:rgba(248,113,113,.08)}
+.notes li{color:var(--warn,#fbbf24);border:1px solid rgba(251,191,36,.4);background:rgba(251,191,36,.07)}
+.note{color:var(--text-dim,#9aa3b2);font-size:.85rem;line-height:1.55;margin:14px 0 0}
+@media (max-width:360px){.rows .row{display:block}.rows .v{display:block;margin-top:2px}}
+</style>
+</head>
+<body>
+<div id="site-header"></div>
+<main>
+<div class="tool-header">
+<h1>Average Time of Day Calculator</h1>
+<p>Average clock times the way a day actually works. Three arrivals at <b>23:50</b>, <b>00:10</b> and <b>00:30</b> average to <b>00:10</b>; the arithmetic mean would tell you 08:10.</p>
+</div>
+<div class="panel">
+<form id="average-form" novalidate>
+<div class="field">
+<label for="times">Times of day, one per line</label>
+<textarea id="times" rows="7" spellcheck="false" autocapitalize="off" autocomplete="off" aria-describedby="times-hint"></textarea>
+<p class="hint" id="times-hint"><code>09:30</code>, <code>9:30 pm</code> and <code>21:45:30</code> are all accepted. Blank lines are skipped.</p>
+</div>
+<div class="actions">
+<button type="submit" class="primary" id="submit">Calculate</button>
+<button type="button" id="reset">Reset</button>
+</div>
+</form>
+<div class="out" id="average-out" aria-live="polite" aria-atomic="true"></div>
+<p class="note" id="method">The average is the circular mean: each time becomes an angle on a 24-hour circle, the angles are averaged as points on the unit circle, and the direction of the resulting point is the mean time of day. The distance of that point from the centre is reported as the concentration, 1 when every time is identical and 0 when the times are spread evenly around the clock, where no single average exists. The arithmetic mean is shown next to it so the effect of times crossing midnight is visible, and the range is the shortest arc that covers every time. The page does not know your time zone, calendar date, daylight saving or sample weights, and it treats every entry as equally weighted; it averages clock times, not dates or durations (<a href="/tools/date-duration/">Date Duration Calculator</a>) and not clock accuracy (<a href="/tools/clock-drift-calculator/">Clock Drift Calculator</a>).</p>
+</div>
+</main>
+<script src="/assets/app.js"></script>
+<script>
+/* average-time-core:start */
+var AverageTimeCore = (function () {
+"use strict";
+
+var DAY = 86400;
+var MAX_TIMES = 500;
+var DEFAULT_TIMES = "23:50\n00:10\n00:30";
+
+function parseOne(text) {
+  var m = /^(\d{1,2})\s*:\s*(\d{2})(?:\s*:\s*(\d{2}))?\s*([ap])\.?\s*m\.?$/i.exec(text);
+  var hour, minute, second, suffix = null, hasSeconds = false;
+  if (m) {
+    suffix = m[4].toLowerCase();
+  } else {
+    m = /^(\d{1,2})\s*:\s*(\d{2})(?:\s*:\s*(\d{2}))?$/.exec(text);
+  }
+  if (!m) return {ok: false, reason: "not a clock time"};
+  hour = parseInt(m[1], 10);
+  minute = parseInt(m[2], 10);
+  second = m[3] === undefined ? 0 : parseInt(m[3], 10);
+  hasSeconds = m[3] !== undefined;
+  if (minute > 59) return {ok: false, reason: "minutes must be 00-59"};
+  if (second > 59) return {ok: false, reason: "seconds must be 00-59"};
+  if (suffix) {
+    if (hour < 1 || hour > 12) return {ok: false, reason: "an am/pm time needs an hour from 1 to 12"};
+    hour = hour % 12;
+    if (suffix === "p") hour += 12;
+  } else if (hour > 23) {
+    return {ok: false, reason: "hours must be 00-23 without am/pm"};
+  }
+  return {ok: true, seconds: hour * 3600 + minute * 60 + second, hasSeconds: hasSeconds};
+}
+
+function pad(value) {
+  return (value < 10 ? "0" : "") + value;
+}
+
+function formatClock(seconds, withSeconds) {
+  var s = ((Math.round(seconds) % DAY) + DAY) % DAY;
+  var h = Math.floor(s / 3600);
+  var m = Math.floor((s % 3600) / 60);
+  var sec = s % 60;
+  if (withSeconds || sec !== 0) return pad(h) + ":" + pad(m) + ":" + pad(sec);
+  return pad(h) + ":" + pad(m);
+}
+
+function formatSpan(seconds) {
+  var s = Math.round(seconds);
+  if (s === 0) return "0 min";
+  var h = Math.floor(s / 3600);
+  var m = Math.round((s % 3600) / 60);
+  if (!h) return m + " min";
+  if (!m) return h + " h";
+  return h + " h " + m + " min";
+}
+
+function circularDistance(a, b) {
+  var d = Math.abs(a - b) % DAY;
+  return d > DAY / 2 ? DAY - d : d;
+}
+
+function average(input) {
+  var text = input && input.times != null ? String(input.times) : "";
+  var lines = text.split(/\r?\n/);
+  var errors = [], values = [], withSeconds = false, i;
+  for (i = 0; i < lines.length; i += 1) {
+    var raw = lines[i].trim();
+    if (!raw) continue;
+    var parsed = parseOne(raw);
+    if (!parsed.ok) {
+      errors.push({code: "time-not-parsed", message: "Line " + (i + 1) + " (\"" + raw + "\"): " + parsed.reason + "."});
+      continue;
+    }
+    if (parsed.hasSeconds) withSeconds = true;
+    values.push(parsed.seconds);
+  }
+  if (errors.length) return {ok: false, errors: errors};
+  if (!values.length) {
+    return {ok: false, errors: [{code: "no-times", message: "Add at least one clock time, one per line."}]};
+  }
+  if (values.length > MAX_TIMES) {
+    return {ok: false, errors: [{code: "too-many-times", message: "This page averages up to " + MAX_TIMES + " times; remove " + (values.length - MAX_TIMES) + "."}]};
+  }
+
+  var sumC = 0, sumS = 0, sum = 0;
+  for (i = 0; i < values.length; i += 1) {
+    var angle = (values[i] / DAY) * Math.PI * 2;
+    sumC += Math.cos(angle);
+    sumS += Math.sin(angle);
+    sum += values[i];
+  }
+  var n = values.length;
+  var meanC = sumC / n, meanS = sumS / n;
+  var concentration = Math.sqrt(meanC * meanC + meanS * meanS);
+  var arithmeticSeconds = sum / n;
+
+  var sorted = values.slice().sort(function (a, b) { return a - b; });
+  var gapIndex = 0, maxGap = 0;
+  for (i = 0; i < sorted.length; i += 1) {
+    var next = i + 1 < sorted.length ? sorted[i + 1] : sorted[0] + DAY;
+    var gap = next - sorted[i];
+    if (gap > maxGap) { maxGap = gap; gapIndex = i; }
+  }
+  var spanStart = sorted[(gapIndex + 1) % sorted.length];
+  var spanEnd = sorted[gapIndex];
+  var span = DAY - maxGap;
+  if (sorted.length === 1) { span = 0; spanStart = sorted[0]; spanEnd = sorted[0]; }
+
+  var notes = [];
+  var defined = concentration > 1e-9;
+  var meanSeconds = null;
+  if (defined) {
+    var meanAngle = Math.atan2(meanS, meanC);
+    if (meanAngle < 0) meanAngle += Math.PI * 2;
+    meanSeconds = (meanAngle / (Math.PI * 2)) * DAY;
+    if (meanSeconds >= DAY) meanSeconds -= DAY;
+    if (meanSeconds < 0) meanSeconds = 0;
+  }
+
+  if (!defined) {
+    notes.push({code: "no-circular-mean", message: "These times point evenly around the clock, so the averaging point sits at the centre and no single mean time exists; the arithmetic mean below is only a midpoint of the numbers."});
+  } else {
+    if (concentration < 0.35) {
+      notes.push({code: "weak-concentration", message: "The times are spread over much of the day (concentration " + concentration.toFixed(2) + "), so the mean summarises them loosely."});
+    }
+    var drift = circularDistance(meanSeconds, arithmeticSeconds);
+    var crossesMidnight = sorted.length > 1 && spanStart > spanEnd;
+    if (drift >= 1800 && crossesMidnight) {
+      notes.push({code: "midnight-wrap", message: "The arithmetic mean is " + formatClock(arithmeticSeconds, withSeconds) + ", " + formatSpan(drift) + " away: the times cross midnight, and only the circular mean accounts for the day being a loop."});
+    } else if (drift >= 1800) {
+      notes.push({code: "nonlinear-drift", message: "The arithmetic mean is " + formatClock(arithmeticSeconds, withSeconds) + ", " + formatSpan(drift) + " away: averaging clock times as plain numbers bends towards the middle of the day whenever the times are far apart."});
+    } else if (drift >= 60) {
+      notes.push({code: "arithmetic-differs", message: "The arithmetic mean is " + formatClock(arithmeticSeconds, withSeconds) + ", " + Math.round(drift) + " s away from the circular mean."});
+    }
+    if (span > DAY / 2) {
+      notes.push({code: "wide-span", message: "The shortest arc that covers every time is " + formatSpan(span) + " long, more than half a day."});
+    }
+  }
+
+  var summary;
+  if (sorted.length === 1) {
+    summary = "One time, so the average is the time itself.";
+  } else if (!defined) {
+    summary = sorted.length + " times spread evenly around the clock.";
+  } else {
+    summary = sorted.length + " times, " + formatSpan(span) + " apart at most, concentration " + concentration.toFixed(3) + ".";
+  }
+
+  return {
+    ok: true,
+    errors: [],
+    notes: notes,
+    count: sorted.length,
+    defined: defined,
+    meanSeconds: meanSeconds,
+    meanLabel: defined ? formatClock(meanSeconds, withSeconds) : null,
+    arithmeticSeconds: arithmeticSeconds,
+    arithmeticLabel: formatClock(arithmeticSeconds, withSeconds),
+    concentration: concentration,
+    earliestSeconds: sorted[0],
+    latestSeconds: sorted[sorted.length - 1],
+    spanSeconds: span,
+    spanStartSeconds: spanStart,
+    spanEndSeconds: spanEnd,
+    withSeconds: withSeconds,
+    summary: summary
+  };
+}
+
+return {
+  average: average,
+  parseOne: parseOne,
+  formatClock: formatClock,
+  formatSpan: formatSpan,
+  DAY: DAY,
+  MAX_TIMES: MAX_TIMES,
+  DEFAULT_TIMES: DEFAULT_TIMES
+};
+})();
+/* average-time-core:end */
+(function () {
+"use strict";
+var core = AverageTimeCore;
+var form = document.getElementById("average-form");
+var inputEl = document.getElementById("times");
+var out = document.getElementById("average-out");
+
+function esc(value) {
+  return String(value).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+
+function render(result) {
+  var html = "";
+  if (!result.ok) {
+    html += '<div class="big bad">Check the input</div>';
+    html += '<p class="sub">' + esc(result.errors.length === 1 ? "one problem to fix" : result.errors.length + " problems to fix") + "</p>";
+    html += '<ul class="errs">';
+    result.errors.forEach(function (error) {
+      html += "<li>" + esc(error.message) + "</li>";
+    });
+    html += "</ul>";
+    out.innerHTML = html;
+    return;
+  }
+  var weak = result.defined && result.concentration < 0.35;
+  if (!result.defined) {
+    html += '<div class="big weak">No single average</div>';
+  } else {
+    html += '<div class="big' + (weak ? " weak" : "") + '">' + esc(result.meanLabel) + "</div>";
+  }
+  html += '<p class="sub">' + esc(result.summary) + "</p>";
+
+  html += '<div class="rows">';
+  html += '<div class="row"><span class="k">Mean time of day<small>circular mean, accounts for midnight</small></span><span class="v">' + (result.defined ? esc(result.meanLabel) : "undefined") + "</span></div>";
+  html += '<div class="row"><span class="k">Arithmetic mean<small>plain average of the clock numbers</small></span><span class="v">' + esc(result.arithmeticLabel) + "</span></div>";
+  html += '<div class="row"><span class="k">Range covering all times<small>' + esc(core.formatClock(result.spanStartSeconds, result.withSeconds)) + " to " + esc(core.formatClock(result.spanEndSeconds, result.withSeconds)) + (result.spanStartSeconds > result.spanEndSeconds ? ', the short way across midnight' : ', the short way round') + '</small></span><span class="v">' + esc(core.formatSpan(result.spanSeconds)) + "</span></div>";
+  html += '<div class="row"><span class="k">Concentration<small>1 = identical times, 0 = evenly spread</small></span><span class="v">' + result.concentration.toFixed(3) + "</span></div>";
+  html += '<div class="row"><span class="k">Times averaged</span><span class="v">' + result.count + "</span></div>";
+  html += "</div>";
+
+  if (result.notes.length) {
+    html += '<ul class="notes">';
+    result.notes.forEach(function (note) {
+      html += "<li>" + esc(note.message) + "</li>";
+    });
+    html += "</ul>";
+  }
+  out.innerHTML = html;
+}
+
+function run() {
+  render(core.average({times: inputEl.value}));
+}
+
+form.addEventListener("submit", function (event) {
+  event.preventDefault();
+  run();
+});
+
+inputEl.addEventListener("keydown", function (event) {
+  if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
+    event.preventDefault();
+    run();
+  }
+});
+
+document.getElementById("reset").addEventListener("click", function () {
+  inputEl.value = core.DEFAULT_TIMES;
+  run();
+  inputEl.focus();
+});
+
+inputEl.value = core.DEFAULT_TIMES;
+run();
+})();
+</script>
+</body>
+</html>
