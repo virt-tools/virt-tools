@@ -175,8 +175,8 @@ for (const other of catalog.tools) {
 }
 
 // ---- The catalog keeps growing and stays balanced.
-assert.equal(catalog.tools.length, 2930, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2668, 'public tools');
+assert.equal(catalog.tools.length, 2931, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2669, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Food').length, 74, 'Food count');
 
 // ---- Page contract.

@@ -1,0 +1,375 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<script src="/assets/theme-init.js"></script>
+<title>Elasticsearch Shard Planner — Virtual Tools</title>
+<meta name="description" content="Turn an index size, a target shard size, replicas and data nodes into the primary and total shard counts, the disk footprint, documents per shard and the headroom under the cluster shard limit. Runs locally.">
+<link rel="stylesheet" href="/assets/style.css">
+<style>
+[hidden]{display:none!important}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:12px;margin:4px 0 6px}
+.field label{display:block;font-size:13px;font-weight:650;margin:0 0 5px;color:var(--text-dim,#9aa3b2);overflow-wrap:anywhere}
+.field input{box-sizing:border-box;width:100%;min-height:44px;padding:9px 11px;border-radius:8px;border:1px solid var(--border,#2a2f3a);background:var(--bg,#14181f);color:var(--text,#e6e6e6);font:inherit;font-variant-numeric:tabular-nums}
+.field input:focus{outline:3px solid var(--accent,#6ea8fe);outline-offset:2px}
+.hint{font-size:12px;line-height:1.45;color:var(--text-dim,#9aa3b2);margin:6px 0 0}
+.actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:14px 0 4px}
+.actions button{font:inherit;font-weight:650;padding:10px 22px;border-radius:8px;border:1px solid var(--accent,#6ea8fe);background:var(--accent,#6ea8fe);color:#0b1017;cursor:pointer;min-height:44px}
+.actions button.secondary{background:transparent;color:var(--accent,#6ea8fe)}
+.actions button:hover{filter:brightness(1.08)}
+.actions button:focus{outline:3px solid var(--accent,#6ea8fe);outline-offset:2px}
+.err{color:var(--bad,#f87171);font-size:14px;margin:10px 0 0;min-height:1.3em}
+.empty{color:var(--text-dim,#9aa3b2);margin:16px 0}
+.verdict{display:inline-block;padding:5px 13px;border-radius:999px;font-size:13px;font-weight:750;letter-spacing:.02em;border:1px solid var(--border,#2a2f3a)}
+.verdict[data-state="ok"]{border-color:#2f9e64;background:rgba(47,158,100,.14);color:#5fd394}
+.verdict[data-state="review"]{border-color:#c79a2b;background:rgba(199,154,43,.14);color:#e3bd63}
+.verdict[data-state="over"]{border-color:#c2453f;background:rgba(194,69,63,.16);color:#f08d88}
+.big{font-size:clamp(2rem,7vw,2.8rem);font-weight:800;font-variant-numeric:tabular-nums;text-align:center;padding:10px 0 0;overflow-wrap:anywhere}
+.big small{display:block;font-size:.34em;font-weight:650;color:var(--text-dim,#9aa3b2);margin-top:2px}
+.summary{text-align:center;color:var(--text-dim,#9aa3b2);font-size:13.5px;margin:6px 0 16px;line-height:1.5}
+table{width:100%;display:table;border-collapse:collapse;margin:0 0 14px}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--border,#2a2f3a);font-size:13.5px;vertical-align:top;overflow-wrap:anywhere}
+th{font-weight:600;color:var(--text-dim,#9aa3b2);width:52%}
+td{font-family:ui-monospace,monospace;font-variant-numeric:tabular-nums}
+.warnings{list-style:none;padding:0;margin:0 0 14px}
+.warnings li{font-size:13.5px;line-height:1.55;padding:10px 12px;border-left:3px solid #c79a2b;background:var(--bg-elev,#171a21);border-radius:0 8px 8px 0;margin:0 0 8px}
+.advice{font-size:13.5px;line-height:1.6;margin:0;padding:12px 14px;border-left:3px solid var(--accent,#6ea8fe);background:var(--bg-elev,#171a21);border-radius:0 8px 8px 0}
+.note{font-size:13px;color:var(--text-dim,#9aa3b2);line-height:1.55;margin:14px 0 0}
+.note code{background:var(--bg-elev-2,#1e222b);padding:1px 5px;border-radius:4px}
+@media(max-width:480px){.grid{grid-template-columns:1fr;gap:10px}.actions button{flex:1 1 140px}table,tbody,tr{display:block}th{width:100%;display:block;border-bottom:0;padding-bottom:0}td{display:block;padding-top:2px}th,td{padding:6px 6px 2px}}
+</style>
+</head>
+<body>
+<div id="site-header"></div>
+<main>
+<div class="tool-header">
+<h1>Elasticsearch Shard Planner</h1>
+<p>Turn an index's data size, a target shard size, replicas and data nodes into the primary and total shard counts, the disk footprint, the documents per shard and the room left under the cluster shard limit.</p>
+</div>
+<div class="panel">
+<form id="plan-form" novalidate>
+<div class="grid">
+<div class="field"><label for="size">Primary data size (GB)</label><input id="size" type="number" inputmode="decimal" min="0.001" max="10000000" step="0.001" value="500"><span class="hint">The total size of this index's primary shards, without replicas.</span></div>
+<div class="field"><label for="docs">Documents in the index (optional)</label><input id="docs" type="number" inputmode="numeric" min="0" max="1000000000000000" step="1" placeholder="optional"><span class="hint">Leave blank to skip the documents-per-shard check.</span></div>
+<div class="field"><label for="target">Target shard size (GB)</label><input id="target" type="number" inputmode="decimal" min="1" max="1024" step="0.001" value="30"><span class="hint">Elastic's guidance is 10 GB to 50 GB per shard; 30 GB sits in the middle.</span></div>
+<div class="field"><label for="replicas">Replica copies per primary</label><input id="replicas" type="number" inputmode="numeric" min="0" max="10" step="1" value="1"><span class="hint">1 keeps a second copy on another node; 0 means no failover copy.</span></div>
+<div class="field"><label for="nodes">Data nodes</label><input id="nodes" type="number" inputmode="numeric" min="1" max="10000" step="1" value="3"><span class="hint">Non-frozen data nodes that can hold this index.</span></div>
+<div class="field"><label for="maxShards">Max open shards per node</label><input id="maxShards" type="number" inputmode="numeric" min="1" max="100000" step="1" value="1000"><span class="hint"><code>cluster.max_shards_per_node</code>; 1,000 per node is the default.</span></div>
+</div>
+<div class="actions">
+<button type="submit" id="plan">Plan shards</button>
+<button type="button" class="secondary" id="reset">Reset</button>
+</div>
+</form>
+<p class="err" id="error" role="alert" aria-live="polite"></p>
+<p class="empty" id="empty">Choose Plan shards to see the primary count, the copies, the disk footprint and the room left under the cluster limit.</p>
+<section id="result" hidden>
+<div style="text-align:center"><span class="verdict" id="verdict" data-state="ok">Within the guidelines</span></div>
+<div class="big" id="headline">0<small>primary shards</small></div>
+<p class="summary" id="summary" role="status" aria-live="polite"></p>
+<table>
+<tbody id="rows"></tbody>
+</table>
+<ul class="warnings" id="warnings"></ul>
+<p class="advice" id="advice"></p>
+</section>
+<p class="note">This page applies Elastic's published shard-sizing guidance: aim for primary shards between 10 GB and 50 GB, keep fewer than 200 million documents on each shard, and remember that both primary and replica shards count toward <code>cluster.max_shards_per_node</code> multiplied by the number of data nodes (1,000 per node by default). The primary count is the data size divided by the target shard size, rounded up; a replica copy multiplies the shard count and the disk footprint; documents per shard are counted over the primaries only. Both size fields use the same unit, so entering TiB consistently does not change the shard count. The arithmetic is this page's own: it assumes whole shards, evenly sized primaries, full replicas, a single index on a non-frozen tier, and no rollover, shrink or dedicated frozen nodes. It does not size heap, CPU, search throughput or indexing load. Every number stays in your browser.</p>
+</div>
+</main>
+<script src="/assets/app.js"></script>
+<script>
+/* elastic-shard-core:start */
+var ElasticShardCore = (function(){
+  "use strict";
+  var DEFAULTS = {
+    size: 500,
+    docs: null,
+    target: 30,
+    replicas: 1,
+    nodes: 3,
+    maxShards: 1000
+  };
+  var MILLI = 1000;
+  var SMALL_GB = 10;
+  var LARGE_GB = 50;
+  var DOCS_PER_SHARD = 200000000;
+  var LABELS = {
+    ok: "Within the guidelines",
+    review: "Review the plan",
+    over: "Above the cluster limit"
+  };
+
+  function fail(message){ throw new Error(message); }
+  function group(value){
+    return String(value).replace(/\B(?=(?:\d{3})+(?!\d))/g, ",");
+  }
+  function roundHalf(value, places){
+    var factor = Math.pow(10, places);
+    var scaled = value * factor;
+    var rounded = scaled >= 0 ? Math.floor(scaled + 0.5) : -Math.floor(-scaled + 0.5);
+    return Object.is(rounded / factor, -0) ? 0 : rounded / factor;
+  }
+  function decimal(value){
+    var text = String(roundHalf(value, 2));
+    var parts = text.split(".");
+    return group(parts[0]) + (parts.length > 1 ? "." + parts[1] : "");
+  }
+  function pick(value, fallback){
+    if (value === undefined || value === null) return fallback;
+    return value;
+  }
+  function sizeOf(value, label, min, max, missing){
+    var whole = group(min) + " and " + group(max) + " GB";
+    if (typeof value === "number"){
+      if (!Number.isFinite(value) || value < min || value > max) fail(label + " must be between " + whole + ".");
+      var numMilli = Math.round(value * MILLI);
+      if (Math.abs(value * MILLI - numMilli) > 1e-6) fail(label + " can have at most three decimal places.");
+      return numMilli;
+    }
+    var text = String(value).trim();
+    if (text === "") fail(missing);
+    if (/^\d{1,8}\.\d{4,}$/.test(text)) fail(label + " can have at most three decimal places.");
+    if (!/^\d{1,8}(?:\.\d{1,3})?$/.test(text)) fail(label + " must be a number between " + whole + ".");
+    var parts = text.split(".");
+    var milli = Number(parts[0]) * MILLI + (parts[1] ? Number((parts[1] + "000").slice(0, 3)) : 0);
+    if (milli < min * MILLI || milli > max * MILLI) fail(label + " must be between " + whole + ".");
+    return milli;
+  }
+  function wholeOf(value, label, min, max, unit, missing){
+    var bound = " between " + group(min) + " and " + group(max) + " " + unit + ".";
+    var message = label + " must be a whole number" + bound;
+    if (typeof value === "number"){
+      if (!Number.isInteger(value) || value < min || value > max) fail(message);
+      return value;
+    }
+    var text = String(value).trim();
+    if (text === "") fail(missing);
+    if (!/^\d{1,15}$/.test(text)) fail(message);
+    var number = Number(text);
+    if (number < min || number > max) fail(message);
+    return number;
+  }
+  function optionalDocs(value){
+    if (value === undefined || value === null) return null;
+    if (typeof value === "string" && value.trim() === "") return null;
+    return wholeOf(value, "Documents", 0, 1000000000000000, "documents", "Enter a whole number of documents, or leave the field blank.");
+  }
+
+  function plan(input){
+    var data = input || {};
+    var sizeMilli = sizeOf(pick(data.size, DEFAULTS.size), "Primary data size", 0.001, 10000000, "Enter the primary data size in GB.");
+    var docs = optionalDocs(pick(data.docs, DEFAULTS.docs));
+    var targetMilli = sizeOf(pick(data.target, DEFAULTS.target), "Target shard size", 1, 1024, "Enter the target shard size in GB.");
+    var replicas = wholeOf(pick(data.replicas, DEFAULTS.replicas), "Replicas", 0, 10, "copies", "Enter the replica copies per primary.");
+    var nodes = wholeOf(pick(data.nodes, DEFAULTS.nodes), "Data nodes", 1, 10000, "nodes", "Enter the number of data nodes.");
+    var maxShards = wholeOf(pick(data.maxShards, DEFAULTS.maxShards), "Open shards per node", 1, 100000, "shards", "Enter the max open shards per node.");
+
+    var sizeGb = sizeMilli / MILLI;
+    var targetGb = targetMilli / MILLI;
+    var primaryShards = Math.floor((sizeMilli + targetMilli - 1) / targetMilli);
+    var copies = replicas + 1;
+    var totalShards = primaryShards * copies;
+    var diskGb = roundHalf(sizeMilli * copies / MILLI, 2);
+    var shardGb = roundHalf(sizeMilli / primaryShards / MILLI, 2);
+    var docsPerShard = docs === null ? null : Math.ceil(docs / primaryShards);
+    var shardsPerNode = roundHalf(totalShards / nodes, 2);
+    var nodeLimit = nodes * maxShards;
+    var headroom = nodeLimit - totalShards;
+    var minPrimaries = Math.max(1, Math.ceil(sizeMilli / (LARGE_GB * MILLI)));
+    var maxPrimaries = Math.max(1, Math.ceil(sizeMilli / (SMALL_GB * MILLI)));
+
+    var warnings = [];
+    if (shardGb > LARGE_GB){
+      warnings.push("Each primary shard holds " + decimal(shardGb) + " GB, above the " + LARGE_GB
+        + " GB upper guideline: lower the target shard size to spread the data over more shards.");
+    }
+    if (shardGb < SMALL_GB){
+      warnings.push("Each primary shard holds " + decimal(shardGb) + " GB, below the " + SMALL_GB
+        + " GB lower guideline: raise the target shard size, unless this index is small enough that one shard is all it needs.");
+    }
+    if (docsPerShard !== null && docsPerShard > DOCS_PER_SHARD){
+      warnings.push("Each primary shard would hold about " + group(docsPerShard)
+        + " documents, above the 200 million document guideline: lower the target shard size to raise the primary count.");
+    }
+    if (totalShards > nodeLimit){
+      warnings.push("The plan opens " + group(totalShards) + " shards but the cluster limit is "
+        + group(nodeLimit) + " (" + group(nodes) + " data nodes x " + group(maxShards)
+        + " per node), so creating these shards would fail until nodes are added or indices are deleted.");
+    }
+    if (replicas === 0){
+      warnings.push("No replica copies: losing a data node makes its shards unavailable until they are restored.");
+    }
+    if (nodes > totalShards){
+      warnings.push("There are " + group(nodes) + " data nodes but only " + group(totalShards)
+        + " shard copies, so some nodes hold no copy of this index.");
+    }
+
+    var status = totalShards > nodeLimit ? "over" : (warnings.length ? "review" : "ok");
+    return {
+      sizeGb: sizeGb,
+      targetGb: targetGb,
+      replicas: replicas,
+      nodes: nodes,
+      maxShards: maxShards,
+      docs: docs,
+      primaryShards: primaryShards,
+      copiesPerPrimary: copies,
+      totalShards: totalShards,
+      diskGb: diskGb,
+      shardGb: shardGb,
+      docsPerShard: docsPerShard,
+      shardsPerNode: shardsPerNode,
+      nodeLimit: nodeLimit,
+      headroom: headroom,
+      minPrimaries: minPrimaries,
+      maxPrimaries: maxPrimaries,
+      status: status,
+      statusLabel: LABELS[status],
+      warnings: warnings
+    };
+  }
+
+  return {
+    DEFAULTS: DEFAULTS,
+    LABELS: LABELS,
+    LIMITS: { smallGb: SMALL_GB, largeGb: LARGE_GB, docsPerShard: DOCS_PER_SHARD },
+    plan: plan
+  };
+}());
+/* elastic-shard-core:end */
+(function(){
+  "use strict";
+  var form = document.getElementById("plan-form");
+  var error = document.getElementById("error");
+  var empty = document.getElementById("empty");
+  var result = document.getElementById("result");
+  var rows = document.getElementById("rows");
+  var verdict = document.getElementById("verdict");
+  var headline = document.getElementById("headline");
+  var summary = document.getElementById("summary");
+  var warnings = document.getElementById("warnings");
+  var advice = document.getElementById("advice");
+  var fields = ["size", "docs", "target", "replicas", "nodes", "maxShards"];
+
+  function number(value){
+    return new Intl.NumberFormat("en-US").format(value);
+  }
+  function decimal(value){
+    var parts = String(value).split(".");
+    return number(Number(parts[0])) + (parts.length > 1 ? "." + parts[1] : "");
+  }
+  function field(id){ return document.getElementById(id); }
+  function read(){
+    return {
+      size: field("size").value,
+      docs: field("docs").value,
+      target: field("target").value,
+      replicas: field("replicas").value,
+      nodes: field("nodes").value,
+      maxShards: field("maxShards").value
+    };
+  }
+  function row(label, value){
+    var tr = document.createElement("tr");
+    var th = document.createElement("th");
+    th.scope = "row";
+    th.textContent = label;
+    var td = document.createElement("td");
+    td.textContent = value;
+    tr.appendChild(th);
+    tr.appendChild(td);
+    rows.appendChild(tr);
+  }
+  function adviceFor(plan){
+    var head = "At a " + decimal(plan.targetGb) + " GB target, " + decimal(plan.sizeGb)
+      + " GB of primary data becomes " + number(plan.primaryShards) + " primary "
+      + (plan.primaryShards === 1 ? "shard" : "shards") + " of " + decimal(plan.shardGb) + " GB each";
+    var copies = plan.replicas === 0 ? " with no replica copy."
+      : " and " + (plan.replicas === 1 ? "one replica copy" : number(plan.replicas) + " replica copies")
+        + " bring the index to " + number(plan.totalShards) + " open shards and "
+        + decimal(plan.diskGb) + " GB on disk.";
+    var band = " The 10-50 GB band allows " + number(plan.minPrimaries) + " to "
+      + number(plan.maxPrimaries) + " primary shards for this data size; "
+      + (plan.primaryShards >= plan.minPrimaries && plan.primaryShards <= plan.maxPrimaries
+        ? "the plan's " + number(plan.primaryShards) + " sit inside it."
+        : "the plan's " + number(plan.primaryShards) + " fall outside it.");
+    var nodes = " Across " + number(plan.nodes) + " data " + (plan.nodes === 1 ? "node" : "nodes")
+      + " that averages " + decimal(plan.shardsPerNode) + " shards per node, against a cluster limit of "
+      + number(plan.nodeLimit) + ".";
+    return head + copies + band + nodes;
+  }
+  function render(plan){
+    verdict.textContent = plan.statusLabel;
+    verdict.setAttribute("data-state", plan.status);
+    headline.textContent = number(plan.primaryShards) + (plan.primaryShards === 1 ? " shard" : " shards");
+    var caption = document.createElement("small");
+    caption.textContent = "across " + number(plan.nodes) + (plan.nodes === 1 ? " data node" : " data nodes");
+    headline.appendChild(caption);
+    summary.textContent = decimal(plan.sizeGb) + " GB primary · " + number(plan.totalShards)
+      + " open shards · " + decimal(plan.diskGb) + " GB on disk · "
+      + decimal(plan.shardGb) + " GB per primary shard";
+    rows.textContent = "";
+    row("Primary shards", number(plan.primaryShards) + " x " + decimal(plan.targetGb) + " GB target");
+    row("Copies per primary", number(plan.copiesPerPrimary) + (plan.replicas === 0 ? " (primary only)" : " (primary + " + number(plan.replicas) + " replica)"));
+    row("Open shards", number(plan.totalShards) + " (primary and replica shards both count toward the limit)");
+    row("Primary data", decimal(plan.sizeGb) + " GB");
+    row("Disk footprint with replicas", decimal(plan.diskGb) + " GB");
+    row("Size per primary shard", decimal(plan.shardGb) + " GB");
+    if (plan.docsPerShard !== null){
+      row("Documents per primary shard", number(plan.docsPerShard) + " of " + number(plan.docs) + " documents");
+    }
+    row("Shards per data node (average)", decimal(plan.shardsPerNode));
+    row("Cluster shard limit", number(plan.nodeLimit) + " (" + number(plan.nodes) + " nodes x " + number(plan.maxShards) + ")");
+    row("Headroom under the limit", plan.headroom >= 0
+      ? number(plan.headroom) + " open shards"
+      : "over by " + number(-plan.headroom) + " open shards");
+    row("Primary shards the 10-50 GB band allows", number(plan.minPrimaries) + " to " + number(plan.maxPrimaries));
+    warnings.textContent = "";
+    plan.warnings.forEach(function(text){
+      var item = document.createElement("li");
+      item.textContent = text;
+      warnings.appendChild(item);
+    });
+    advice.textContent = adviceFor(plan);
+    empty.hidden = true;
+    result.hidden = false;
+  }
+  function run(){
+    try {
+      var plan = ElasticShardCore.plan(read());
+      error.textContent = "";
+      render(plan);
+    } catch (problem) {
+      error.textContent = problem.message;
+      result.hidden = true;
+      empty.hidden = false;
+      warnings.textContent = "";
+    }
+  }
+  form.addEventListener("submit", function(event){
+    event.preventDefault();
+    run();
+  });
+  document.getElementById("reset").addEventListener("click", function(){
+    var values = ElasticShardCore.DEFAULTS;
+    field("size").value = values.size;
+    field("docs").value = "";
+    field("target").value = values.target;
+    field("replicas").value = values.replicas;
+    field("nodes").value = values.nodes;
+    field("maxShards").value = values.maxShards;
+    error.textContent = "";
+    run();
+    field("size").focus();
+  });
+  fields.forEach(function(id){
+    field(id).addEventListener("input", function(){
+      if (error.textContent) error.textContent = "";
+    });
+  });
+  run();
+}());
+</script>
+</body>
+</html>
