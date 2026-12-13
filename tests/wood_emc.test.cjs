@@ -45,11 +45,11 @@ assert.ok(record.sources[0].title.length > 80, 'source title is specific');
 assert.ok(/equation 4-5/.test(record.sources[0].title) && /table 4-2/i.test(record.sources[0].title),
   'the source names the equation and the table it validates against');
 
-assert.equal(catalog.tools.length, 2938, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2676, 'public tools');
+assert.equal(catalog.tools.length, 2939, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2677, 'public tools');
 assert.equal(
   catalog.tools.filter((tool) => tool.category === 'Crafts & Hobbies').length,
-  74,
+  75,
   'Crafts & Hobbies count'
 );
 
