@@ -372,8 +372,8 @@ assert.ok(html.includes('readAsArrayBuffer'), 'the file is read locally');
 assert.ok(!/form\.action|fetch\(|XMLHttpRequest/.test(html), 'the page never sends the file');
 
 // Growth pins for this cycle.
-assert.equal(catalog.tools.length, 2943, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2681, 'public tools');
+assert.equal(catalog.tools.length, 2944, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2682, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Video').length, 74, 'Video count');
 
 console.log(`${slug}: ${record.testCases.length} catalog cases, fixtures for 188/192/204-byte framing, `
