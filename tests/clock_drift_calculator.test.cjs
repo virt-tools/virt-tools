@@ -235,8 +235,8 @@ for (let index = 0; index < 300; index += 1) {
 }
 
 // ---- The catalog record replays exactly.
-assert.equal(catalog.tools.length, 2937, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2675, 'public tools');
+assert.equal(catalog.tools.length, 2938, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2676, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Time').length, 72, 'Time count');
 assert.equal(catalog.tools.filter((tool) => tool.slug === slug).length, 1, 'the slug is unique');
 assert.equal(entry.category, 'Time');
