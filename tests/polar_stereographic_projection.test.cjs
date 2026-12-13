@@ -165,8 +165,8 @@ for (const testCase of record.testCases) {
 }
 
 // Catalog-wide pins.
-assert.equal(catalog.tools.length, 2931, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2669, 'public tools');
+assert.equal(catalog.tools.length, 2932, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2670, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Geography').length, 74, 'Geography count');
 
 console.log('polar-stereographic-projection: all checks passed (' + record.testCases.length + ' catalog cases, ' + sweep + ' reference cases)');
