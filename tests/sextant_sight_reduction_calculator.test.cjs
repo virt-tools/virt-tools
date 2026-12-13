@@ -281,8 +281,8 @@ assert.equal(record.description.indexOf('Reduce a sextant sight'), 0, 'descripti
 assert.ok(record.method.length > 800, 'the method explains the arithmetic');
 
 // ---- Catalog totals and the category this tool joins.
-assert.equal(catalog.tools.length, 2927, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2665, 'public tools');
+assert.equal(catalog.tools.length, 2928, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2666, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Geography').length, 74, 'Geography count');
 
 // ---- Page contract.
