@@ -191,9 +191,9 @@ for (const testCase of record.testCases) {
 assert.ok(counts.golden >= 5 && counts.boundary >= 4 && counts.validation >= 4, JSON.stringify(counts));
 
 // ---- Counts the release ships.
-assert.equal(catalog.tools.length, 2928, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2666, 'public tools');
-assert.equal(catalog.tools.filter((tool) => tool.category === 'System').length, 74,
+assert.equal(catalog.tools.length, 2929, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2667, 'public tools');
+assert.equal(catalog.tools.filter((tool) => tool.category === 'System').length, 75,
   'System count');
 
 // ---- Uniqueness: no other record shares the slug, name, alias or tag.

@@ -1,0 +1,375 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<script src="/assets/theme-init.js"></script>
+<title>KSM Scan Rate Planner — Virtual Tools</title>
+<meta name="description" content="Turn Linux pages_to_scan and sleep_millisecs into the rate ksmd can scan, the time one full pass over mergeable memory takes, and the value that meets a target pass. Runs locally.">
+<link rel="stylesheet" href="/assets/style.css">
+<style>
+[hidden]{display:none!important}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:12px;margin:4px 0 6px}
+.field label{display:block;font-size:13px;font-weight:650;margin:0 0 5px;color:var(--text-dim,#9aa3b2);overflow-wrap:anywhere}
+.field input,.field select{box-sizing:border-box;width:100%;min-height:44px;padding:9px 11px;border-radius:8px;border:1px solid var(--border,#2a2f3a);background:var(--bg,#14181f);color:var(--text,#e6e6e6);font:inherit;font-variant-numeric:tabular-nums}
+.field input:focus,.field select:focus{outline:3px solid var(--accent,#6ea8fe);outline-offset:2px}
+.hint{font-size:12px;line-height:1.45;color:var(--text-dim,#9aa3b2);margin:6px 0 0}
+.actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:14px 0 4px}
+.actions button{font:inherit;font-weight:650;padding:10px 22px;border-radius:8px;border:1px solid var(--accent,#6ea8fe);background:var(--accent,#6ea8fe);color:#0b1017;cursor:pointer;min-height:44px}
+.actions button.secondary{background:transparent;color:var(--accent,#6ea8fe)}
+.actions button:hover{filter:brightness(1.08)}
+.actions button:focus{outline:3px solid var(--accent,#6ea8fe);outline-offset:2px}
+.err{color:var(--bad,#f87171);font-size:14px;margin:10px 0 0;min-height:1.3em}
+.empty{color:var(--text-dim,#9aa3b2);margin:16px 0}
+.verdict{display:inline-block;padding:5px 13px;border-radius:999px;font-size:13px;font-weight:750;letter-spacing:.02em;border:1px solid var(--border,#2a2f3a)}
+.verdict[data-state="meets"]{border-color:#2f9e64;background:rgba(47,158,100,.14);color:#5fd394}
+.verdict[data-state="misses"]{border-color:#c79a2b;background:rgba(199,154,43,.14);color:#e3bd63}
+.verdict[data-state="single"]{border-color:var(--accent,#6ea8fe);background:rgba(110,168,254,.14);color:#8fbaff}
+.big{font-size:clamp(2rem,7vw,2.8rem);font-weight:800;font-variant-numeric:tabular-nums;text-align:center;padding:10px 0 0;overflow-wrap:anywhere}
+.big small{display:block;font-size:.34em;font-weight:650;color:var(--text-dim,#9aa3b2);margin-top:2px}
+.summary{text-align:center;color:var(--text-dim,#9aa3b2);font-size:13.5px;margin:6px 0 16px;line-height:1.5}
+table{width:100%;display:table;border-collapse:collapse;margin:0 0 14px}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--border,#2a2f3a);font-size:13.5px;vertical-align:top;overflow-wrap:anywhere}
+th{font-weight:600;color:var(--text-dim,#9aa3b2);width:52%}
+td{font-family:ui-monospace,monospace;font-variant-numeric:tabular-nums}
+.warnings{list-style:none;padding:0;margin:0 0 14px}
+.warnings li{font-size:13.5px;line-height:1.55;padding:10px 12px;border-left:3px solid #c79a2b;background:var(--bg-elev,#171a21);border-radius:0 8px 8px 0;margin:0 0 8px}
+.advice{font-size:13.5px;line-height:1.6;margin:0;padding:12px 14px;border-left:3px solid var(--accent,#6ea8fe);background:var(--bg-elev,#171a21);border-radius:0 8px 8px 0}
+.note{font-size:13px;color:var(--text-dim,#9aa3b2);line-height:1.55;margin:14px 0 0}
+.note code{background:var(--bg-elev-2,#1e222b);padding:1px 5px;border-radius:4px}
+@media(max-width:480px){.grid{grid-template-columns:1fr;gap:10px}.actions button{flex:1 1 140px}table,tbody,tr{display:block}th{width:100%;display:block;border-bottom:0;padding-bottom:0}td{display:block;padding-top:2px}th,td{padding:6px 6px 2px}}
+</style>
+</head>
+<body>
+<div id="site-header"></div>
+<main>
+<div class="tool-header">
+<h1>KSM Scan Rate Planner</h1>
+<p>Turn <code>pages_to_scan</code> and <code>sleep_millisecs</code> into the rate ksmd can examine pages, the time one full pass over your mergeable memory takes, and the value that meets a target pass.</p>
+</div>
+<div class="panel">
+<form id="plan-form" novalidate>
+<div class="grid">
+<div class="field"><label for="mergeable">Mergeable memory (MiB)</label><input id="mergeable" type="number" inputmode="numeric" min="1" max="16777216" step="1" value="8192"><span class="hint">Anonymous memory the apps registered with <code>MADV_MERGEABLE</code>. 1 GiB = 1,024 MiB.</span></div>
+<div class="field"><label for="page">Base page size</label><select id="page"><option value="4" selected>4 KiB</option><option value="16">16 KiB</option><option value="64">64 KiB</option></select><span class="hint">The architecture's PAGE_SIZE; <code>getconf PAGESIZE</code> prints it in bytes.</span></div>
+<div class="field"><label for="scan">pages_to_scan</label><input id="scan" type="number" inputmode="numeric" min="1" max="1000000" step="1" value="100"><span class="hint">Pages ksmd examines before it sleeps. Kernel default: 100.</span></div>
+<div class="field"><label for="sleep">sleep_millisecs</label><input id="sleep" type="number" inputmode="numeric" min="1" max="600000" step="1" value="20"><span class="hint">Milliseconds it sleeps between cycles. Kernel default: 20.</span></div>
+<div class="field"><label for="target">Target full-pass time (s)</label><input id="target" type="number" inputmode="numeric" min="1" max="86400" step="1" value="200"><span class="hint">The scan-time advisor targets 200 s by default.</span></div>
+<div class="field"><label for="saving">Expected redundant share (%, optional)</label><input id="saving" type="number" inputmode="decimal" min="0" max="100" step="1" placeholder="optional"><span class="hint">Your assumption about pages that are duplicate copies.</span></div>
+</div>
+<div class="actions">
+<button type="submit" id="plan">Plan scan</button>
+<button type="button" class="secondary" id="reset">Reset</button>
+</div>
+</form>
+<p class="err" id="error" role="alert" aria-live="polite"></p>
+<p class="empty" id="empty">Choose Plan scan to see the scan rate, one full pass and the <code>pages_to_scan</code> that meets your target.</p>
+<section id="result" hidden>
+<div style="text-align:center"><span class="verdict" id="verdict" data-state="meets">Meets the target</span></div>
+<div class="big" id="headline">0<small>per full pass</small></div>
+<p class="summary" id="summary" role="status" aria-live="polite"></p>
+<table>
+<tbody id="rows"></tbody>
+</table>
+<ul class="warnings" id="warnings"></ul>
+<p class="advice" id="advice"></p>
+</section>
+<p class="note">Kernel Samepage Merging only merges private anonymous pages that an application registered with <code>madvise(MADV_MERGEABLE)</code>, and <code>CONFIG_KSM</code> must be set. The daemon ksmd examines <code>pages_to_scan</code> base pages, then sleeps <code>sleep_millisecs</code>; the 100-page and 20 ms defaults are demonstration values in the kernel documentation, not recommendations. This page assumes the scan itself is shorter than the sleep, so the rate and pass time are ceilings: a real cycle is the scan plus the sleep. Once the whole mergeable set fits inside one cycle the pass time is set by the scan rather than the sleep, so the page reports one cycle instead of a duration. The scan-time advisor (<code>advisor_mode=scan-time</code>) recomputes <code>pages_to_scan</code> after every scan, targets 200 s by default and caps the value at <code>advisor_max_pages_to_scan</code>, 30,000 pages. The expected saving is your assumption, not a measurement; <code>pages_sharing</code> in <code>/sys/kernel/mm/ksm/</code> is what ksmd actually returned. Every number stays in your browser.</p>
+</div>
+</main>
+<script src="/assets/app.js"></script>
+<script>
+/* ksm-core:start */
+var KsmScanCore = (function(){
+  "use strict";
+  var DEFAULTS = {
+    mergeableMib: 8192,
+    pageKb: 4,
+    pagesToScan: 100,
+    sleepMs: 20,
+    targetSeconds: 200,
+    savingPercent: null
+  };
+  var ADVISOR_MAX_PAGES = 30000;
+  var ADVISOR_TARGET_SECONDS = 200;
+  var MIB = 1048576;
+  var LABELS = {
+    meets: "Meets the target",
+    misses: "Slower than the target",
+    single: "One cycle"
+  };
+
+  function fail(message){ throw new Error(message); }
+  function group(value){
+    return String(value).replace(/\B(?=(?:\d{3})+(?!\d))/g, ",");
+  }
+  function pick(value, fallback){
+    if (value === undefined || value === null) return fallback;
+    return value;
+  }
+  function roundHalf(value, places){
+    var factor = Math.pow(10, places);
+    var scaled = value * factor;
+    var rounded = scaled >= 0 ? Math.floor(scaled + 0.5) : -Math.floor(-scaled + 0.5);
+    return Object.is(rounded / factor, -0) ? 0 : rounded / factor;
+  }
+  function whole(value, label, min, max, unit, missing, zeroMessage){
+    var bound = " between " + group(min) + " and " + group(max) + " " + unit + ".";
+    var message = label + " must be a whole number" + bound;
+    if (typeof value === "number"){
+      if (value === 0 && zeroMessage) fail(zeroMessage);
+      if (!Number.isInteger(value) || value < min || value > max) fail(message);
+      return value;
+    }
+    var text = String(value).trim();
+    if (text === "") fail(missing);
+    if (text === "0" && zeroMessage) fail(zeroMessage);
+    if (!/^\d{1,15}$/.test(text)) fail(message);
+    var number = Number(text);
+    if (number < min || number > max) fail(message);
+    return number;
+  }
+  function pageSize(value){
+    var text = String(value == null ? "" : value).trim().toLowerCase();
+    if (text === "4" || text === "4k" || text === "4 kib" || text === "4096") return 4;
+    if (text === "16" || text === "16k" || text === "16 kib" || text === "16384") return 16;
+    if (text === "64" || text === "64k" || text === "64 kib" || text === "65536") return 64;
+    fail("Base page size must be 4, 16 or 64 KiB.");
+  }
+  function optionalPercent(value){
+    if (value === undefined || value === null) return null;
+    if (typeof value === "string" && value.trim() === "") return null;
+    return whole(value, "Expected redundant share", 0, 100, "percent", "Enter the expected redundant share or leave it blank.");
+  }
+
+  function plan(input){
+    var data = input || {};
+    var mergeable = whole(pick(data.mergeableMib, DEFAULTS.mergeableMib), "Mergeable memory", 1, 16777216, "MiB", "Enter the mergeable memory.");
+    var pageKb = pageSize(pick(data.pageKb, DEFAULTS.pageKb));
+    var pagesToScan = whole(pick(data.pagesToScan, DEFAULTS.pagesToScan), "pages_to_scan", 1, 1000000, "pages", "Enter pages_to_scan.");
+    var sleepMs = whole(pick(data.sleepMs, DEFAULTS.sleepMs), "sleep_millisecs", 1, 600000, "milliseconds", "Enter sleep_millisecs.", "sleep_millisecs 0 removes the sleep bound, so the rate would depend on how long a scan takes; this page models 1 to 600,000 milliseconds.");
+    var targetSeconds = whole(pick(data.targetSeconds, DEFAULTS.targetSeconds), "Target full-pass time", 1, 86400, "seconds", "Enter the target full-pass time.");
+    var savingPercent = optionalPercent(pick(data.savingPercent, DEFAULTS.savingPercent));
+
+    var pageBytes = pageKb * 1024;
+    var candidatePages = Math.round(mergeable * MIB / pageBytes);
+    var sleepSeconds = sleepMs / 1000;
+    var cyclesPerMinute = 60000 / sleepMs;
+    var ratePages = pagesToScan * 1000 / sleepMs;
+    var rateMib = ratePages * pageBytes / MIB;
+    var singleCycle = candidatePages <= pagesToScan;
+    var passSeconds = singleCycle ? null : candidatePages / ratePages;
+
+    var targetMs = targetSeconds * 1000;
+    var requiredPages = Math.floor((candidatePages * sleepMs + targetMs - 1) / targetMs);
+    if (requiredPages < 1) requiredPages = 1;
+    var meetsTarget = singleCycle || passSeconds <= targetSeconds;
+
+    var savedPages = savingPercent === null ? null : Math.round(candidatePages * savingPercent / 100);
+    var savedMib = savedPages === null ? null : savedPages * pageBytes / MIB;
+
+    var warnings = [];
+    if (requiredPages > ADVISOR_MAX_PAGES){
+      warnings.push("One pass in " + group(targetSeconds) + " s needs " + group(requiredPages)
+        + " pages per cycle, but the scan-time advisor stops at advisor_max_pages_to_scan, "
+        + group(ADVISOR_MAX_PAGES) + " pages. With advisor_mode=scan-time the advisor cannot reach this target:"
+        + " raise the target, lower sleep_millisecs, or make less memory mergeable.");
+    }
+    if (sleepMs < DEFAULTS.sleepMs){
+      warnings.push("sleep_millisecs is below the 20 ms demonstration default, so ksmd gets little idle time between cycles;"
+        + " the kernel documentation warns that KSM scans can use a lot of processing power.");
+    }
+    if (singleCycle){
+      warnings.push("The mergeable set fits inside one scan cycle of " + group(pagesToScan)
+        + " pages, so the pass time is set by the scan itself rather than by the sleep. This page reports one cycle instead of a duration.");
+    }
+    if (savingPercent !== null){
+      warnings.push("The expected saving is your own assumption. " + group(savedPages)
+        + " pages at " + pageKb + " KiB is " + roundHalf(savedMib, 2)
+        + " MiB, which is what ksmd would return if that share of the set is duplicate content.");
+    }
+
+    return {
+      mergeableMib: mergeable,
+      pageKb: pageKb,
+      pageBytes: pageBytes,
+      candidatePages: candidatePages,
+      pagesToScan: pagesToScan,
+      sleepMs: sleepMs,
+      sleepSeconds: roundHalf(sleepSeconds, 3),
+      cyclesPerMinute: roundHalf(cyclesPerMinute, 2),
+      ratePagesPerSecond: roundHalf(ratePages, 2),
+      rateMibPerSecond: roundHalf(rateMib, 2),
+      singleCycle: singleCycle,
+      passSeconds: passSeconds === null ? null : roundHalf(passSeconds, 2),
+      targetSeconds: targetSeconds,
+      requiredPages: requiredPages,
+      meetsTarget: meetsTarget,
+      savingPercent: savingPercent,
+      savedPages: savedPages,
+      savedMib: savedMib === null ? null : roundHalf(savedMib, 2),
+      status: singleCycle ? "single" : (meetsTarget ? "meets" : "misses"),
+      statusLabel: LABELS[singleCycle ? "single" : (meetsTarget ? "meets" : "misses")],
+      warnings: warnings
+    };
+  }
+
+  return {
+    DEFAULTS: DEFAULTS,
+    LABELS: LABELS,
+    ADVISOR_MAX_PAGES: ADVISOR_MAX_PAGES,
+    ADVISOR_TARGET_SECONDS: ADVISOR_TARGET_SECONDS,
+    plan: plan
+  };
+}());
+/* ksm-core:end */
+(function(){
+  "use strict";
+  var form = document.getElementById("plan-form");
+  var error = document.getElementById("error");
+  var empty = document.getElementById("empty");
+  var result = document.getElementById("result");
+  var rows = document.getElementById("rows");
+  var verdict = document.getElementById("verdict");
+  var headline = document.getElementById("headline");
+  var summary = document.getElementById("summary");
+  var warnings = document.getElementById("warnings");
+  var advice = document.getElementById("advice");
+  var fields = ["mergeable", "page", "scan", "sleep", "target", "saving"];
+
+  function number(value){
+    return new Intl.NumberFormat("en-US").format(value);
+  }
+  function size(mib){
+    if (mib >= 1024) return (Math.round(mib / 1024 * 100) / 100).toFixed(2) + " GiB (" + number(Math.round(mib)) + " MiB)";
+    return number(mib) + " MiB";
+  }
+  function compactSize(mib){
+    if (mib >= 1024) return (Math.round(mib / 1024 * 100) / 100).toFixed(2) + " GiB";
+    return number(mib) + " MiB";
+  }
+  function rateText(value){
+    var rounded = value >= 100 ? Math.round(value) : Math.round(value * 10) / 10;
+    return number(rounded) + " pages/s";
+  }
+  function duration(seconds){
+    if (seconds === null) return "One cycle";
+    if (seconds < 1) return "Under 1 s";
+    if (seconds < 60) return (Math.round(seconds * 10) / 10).toFixed(1) + " s";
+    if (seconds < 3600){
+      var minutes = Math.floor(seconds / 60);
+      var rest = Math.round(seconds - minutes * 60);
+      if (rest === 60){ minutes += 1; rest = 0; }
+      return minutes + " min " + rest + " s";
+    }
+    if (seconds < 86400) return (Math.round(seconds / 360) / 10).toFixed(1) + " h";
+    return (Math.round(seconds / 8640) / 10).toFixed(1) + " days";
+  }
+  function field(id){ return document.getElementById(id); }
+  function read(){
+    return {
+      mergeableMib: field("mergeable").value,
+      pageKb: field("page").value,
+      pagesToScan: field("scan").value,
+      sleepMs: field("sleep").value,
+      targetSeconds: field("target").value,
+      savingPercent: field("saving").value
+    };
+  }
+  function row(label, value){
+    var tr = document.createElement("tr");
+    var th = document.createElement("th");
+    th.scope = "row";
+    th.textContent = label;
+    var td = document.createElement("td");
+    td.textContent = value;
+    tr.appendChild(th);
+    tr.appendChild(td);
+    rows.appendChild(tr);
+  }
+  function adviceFor(plan){
+    var rate = "At " + number(plan.pagesToScan) + " pages every " + number(plan.sleepMs) + " ms ksmd can examine up to "
+      + rateText(plan.ratePagesPerSecond) + " (" + plan.rateMibPerSecond + " MiB/s at " + plan.pageKb + " KiB)";
+    var head;
+    if (plan.singleCycle){
+      head = rate + ", and the whole " + number(plan.candidatePages) + "-page set fits inside one cycle, so a pass is one scan followed by the sleep.";
+    } else {
+      head = rate + ", so one pass over " + number(plan.candidatePages) + " mergeable pages takes at least "
+        + duration(plan.passSeconds) + ".";
+    }
+    var target = " To finish a pass within " + number(plan.targetSeconds) + " s, set pages_to_scan to "
+      + number(plan.requiredPages) + " or more" + (plan.requiredPages <= plan.pagesToScan ? " — the current value already clears it." : ".");
+    var saving = plan.savingPercent === null ? ""
+      : " At a " + plan.savingPercent + " % redundant share, ksmd would return about " + number(plan.savedPages)
+        + " pages (" + compactSize(plan.savedMib) + "), which is an assumption to check against pages_sharing, not a forecast.";
+    return head + target + saving;
+  }
+  function render(plan){
+    verdict.textContent = plan.statusLabel;
+    verdict.setAttribute("data-state", plan.status);
+    headline.textContent = plan.singleCycle ? number(plan.candidatePages) + " pages" : duration(plan.passSeconds);
+    var caption = document.createElement("small");
+    caption.textContent = plan.singleCycle ? "examined in one cycle" : "per full pass over " + compactSize(plan.mergeableMib);
+    headline.appendChild(caption);
+    summary.textContent = compactSize(plan.mergeableMib) + " mergeable · " + number(plan.pagesToScan) + " pages / "
+      + number(plan.sleepMs) + " ms · " + rateText(plan.ratePagesPerSecond) + " ceiling · target "
+      + number(plan.targetSeconds) + " s";
+    rows.textContent = "";
+    row("Mergeable base pages", number(plan.candidatePages) + " pages of " + plan.pageKb + " KiB");
+    row("Scan cycles per minute", number(plan.cyclesPerMinute));
+    row("Pages per second (ceiling)", rateText(plan.ratePagesPerSecond));
+    row("Data per second", number(plan.rateMibPerSecond) + " MiB/s");
+    row("One full pass at that rate", plan.singleCycle ? "Set by one cycle (" + number(plan.pagesToScan) + " pages)" : duration(plan.passSeconds));
+    row("pages_to_scan for a " + number(plan.targetSeconds) + " s pass", number(plan.requiredPages) + " pages"
+      + (plan.requiredPages <= plan.pagesToScan ? " — met by the current value" : " — above the current value"));
+    row("Advisor ceiling (scan-time mode)", number(KsmScanCore.ADVISOR_MAX_PAGES) + " pages");
+    if (plan.savedPages !== null){
+      row("Memory returned at " + plan.savingPercent + " % saving", number(plan.savedPages) + " pages · " + size(plan.savedMib));
+    }
+    warnings.textContent = "";
+    plan.warnings.forEach(function(text){
+      var item = document.createElement("li");
+      item.textContent = text;
+      warnings.appendChild(item);
+    });
+    advice.textContent = adviceFor(plan);
+    empty.hidden = true;
+    result.hidden = false;
+  }
+  function run(){
+    try {
+      var plan = KsmScanCore.plan(read());
+      error.textContent = "";
+      render(plan);
+    } catch (problem) {
+      error.textContent = problem.message;
+      result.hidden = true;
+      empty.hidden = false;
+      warnings.textContent = "";
+    }
+  }
+  form.addEventListener("submit", function(event){
+    event.preventDefault();
+    run();
+  });
+  document.getElementById("reset").addEventListener("click", function(){
+    var values = KsmScanCore.DEFAULTS;
+    field("mergeable").value = values.mergeableMib;
+    field("page").value = String(values.pageKb);
+    field("scan").value = values.pagesToScan;
+    field("sleep").value = values.sleepMs;
+    field("target").value = values.targetSeconds;
+    field("saving").value = "";
+    error.textContent = "";
+    run();
+    field("mergeable").focus();
+  });
+  fields.forEach(function(id){
+    field(id).addEventListener("input", function(){
+      if (error.textContent) error.textContent = "";
+    });
+  });
+}());
+</script>
+</body>
+</html>
