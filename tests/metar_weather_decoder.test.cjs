@@ -223,8 +223,8 @@ for (const tag of ['metar', 'aviation-weather', 'flight-category']) {
 }
 
 // ---- Catalog totals and the category this tool joins.
-assert.equal(catalog.tools.length, 2924, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2662, 'public tools');
+assert.equal(catalog.tools.length, 2925, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2663, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Environment').length, 74, 'Environment count');
 
 // ---- Page contract.
