@@ -45,11 +45,11 @@ for (const source of record.sources) {
 assert.ok(record.sources.some((source) => source.url.includes('R-REC-S.733-2')), 'ITU-R S.733-2 source');
 assert.ok(record.sources.some((source) => source.url.includes('Noise_figure')), 'noise figure source');
 
-assert.equal(catalog.tools.length, 2964, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2702, 'public tools');
+assert.equal(catalog.tools.length, 2965, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2703, 'public tools');
 assert.equal(
   catalog.tools.filter((tool) => tool.category === 'Communications Engineering').length,
-  76,
+  77,
   'Communications Engineering count'
 );
 
