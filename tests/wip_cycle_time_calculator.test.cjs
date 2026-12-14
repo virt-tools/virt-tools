@@ -287,8 +287,8 @@ for (const testCase of entry.testCases) {
 }
 
 // ---- Catalog totals and the Personal Productivity count.
-assert.equal(catalog.tools.length, 2951, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2689, 'public tools');
+assert.equal(catalog.tools.length, 2952, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2690, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Personal Productivity').length, 75,
   'Personal Productivity count');
 
