@@ -41,9 +41,9 @@ assert.ok(record.method.length > 700, 'method records the format and the derived
 assert.equal(record.sources.length, 1, 'one kernel documentation source');
 assert.match(record.sources[0].url, /^https:\/\/docs\.kernel\.org\/accounting\/psi\.html$/, 'source URL');
 
-assert.equal(catalog.tools.length, 2965, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2703, 'public tools');
-assert.equal(catalog.tools.filter((tool) => tool.category === 'System').length, 75, 'System count');
+assert.equal(catalog.tools.length, 2966, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2704, 'public tools');
+assert.equal(catalog.tools.filter((tool) => tool.category === 'System').length, 76, 'System count');
 assert.equal(catalog.tools.filter((tool) => tool.slug === slug).length, 1, 'the slug appears once');
 
 // The slug, name and aliases must not be shared with another record.
