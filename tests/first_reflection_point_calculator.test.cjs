@@ -187,9 +187,9 @@ assert.ok(record.sources.some((source) => source.url.includes('realtraps.com')),
 assert.ok(record.sources.some((source) => source.url.includes('wikipedia.org')), 'the law of reflection is cited');
 assert.ok(!/\bbearer\b/i.test(JSON.stringify(record)), 'no feedback identifiers');
 
-assert.equal(catalog.tools.length, 2974, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2712, 'public tools');
-assert.equal(catalog.tools.filter((tool) => tool.category === 'Audio').length, 75, 'Audio count');
+assert.equal(catalog.tools.length, 2975, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2713, 'public tools');
+assert.equal(catalog.tools.filter((tool) => tool.category === 'Audio').length, 76, 'Audio count');
 
 // ---- Every catalog case replays through the same core the page uses.
 for (const item of record.testCases) {
