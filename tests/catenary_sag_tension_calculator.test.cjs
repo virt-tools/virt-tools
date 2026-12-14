@@ -286,9 +286,9 @@ for (const tool of catalog.tools) {
 }
 
 // ---- Catalog totals and the category this tool joins.
-assert.equal(catalog.tools.length, 2959, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2697, 'public tools');
-assert.equal(catalog.tools.filter((tool) => tool.category === 'Mechanical & Structural Engineering').length, 75,
+assert.equal(catalog.tools.length, 2960, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2698, 'public tools');
+assert.equal(catalog.tools.filter((tool) => tool.category === 'Mechanical & Structural Engineering').length, 76,
   'Mechanical & structural count');
 
 // ---- The page stays self-contained, offline, labelled and keyboard accessible.
