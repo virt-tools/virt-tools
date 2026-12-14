@@ -235,5 +235,5 @@ for (const tag of ['audio', 'amplifier', 'damping-factor', 'output-impedance']){
   assert.ok(record.tags.includes(tag), 'new tag present: ' + tag);
 }
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Audio').length, 75, 'Audio count');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2707, 'public tools');
-assert.equal(catalog.tools.length, 2969, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2708, 'public tools');
+assert.equal(catalog.tools.length, 2970, 'catalog records');

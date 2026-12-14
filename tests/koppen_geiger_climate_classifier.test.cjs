@@ -416,8 +416,8 @@ for (const tag of ['koppen-geiger', 'climate-classification', 'climate-normals',
 }
 
 // ---- Catalog totals and the category this tool joins.
-assert.equal(catalog.tools.length, 2969, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2707, 'public tools');
+assert.equal(catalog.tools.length, 2970, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2708, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Geography').length, 76, 'Geography count');
 
 // ---- Page contract.
