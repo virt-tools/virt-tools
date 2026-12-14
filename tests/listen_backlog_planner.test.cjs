@@ -151,8 +151,8 @@ assert.equal(new Set(record.aliases).size, record.aliases.length, 'aliases are i
 for (const alias of ['Listen Backlog Planner', 'SOMAXCONN Calculator']) {
   assert.ok(record.aliases.includes(alias), 'alias present: ' + alias);
 }
-assert.equal(catalog.tools.length, 2962, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2700, 'public tools');
+assert.equal(catalog.tools.length, 2963, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2701, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'System').length, 75, 'System count');
 
 // ---- Slug, name and aliases are unique across every record.

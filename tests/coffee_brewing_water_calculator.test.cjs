@@ -210,6 +210,6 @@ assert.equal(html.includes('els.volume.value = "5";'), true, 'the example sets a
 assert.ok(!/fetch\(|XMLHttpRequest|form\.action/.test(html), 'the page never sends anything');
 
 // Growth pins for this cycle.
-assert.equal(catalog.tools.length, 2962, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2700, 'public tools');
+assert.equal(catalog.tools.length, 2963, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2701, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Food').length, 75, 'Food count');

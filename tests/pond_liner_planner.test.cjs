@@ -44,8 +44,8 @@ for (const source of record.sources) {
 assert.match(record.sources[0].url, /SRAC|103%20Calculating|103 .*Calculating|103%20CalculatingAreaVolume/i,
   'the first source is SRAC 103');
 
-assert.equal(catalog.tools.length, 2962, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2700, 'public tools');
+assert.equal(catalog.tools.length, 2963, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2701, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Home & Garden').length, 75, 'Home & Garden count');
 
 // The slug, name and aliases must not be shared with another record.
