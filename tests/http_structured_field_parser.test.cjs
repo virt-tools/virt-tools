@@ -160,9 +160,9 @@ for (const source of record.sources) assert.match(source.url, /^https:\/\//);
 assert.ok(record.sources.some((source) => source.title.includes('RFC 9651')));
 assert.ok(record.sources.some((source) => source.title.includes('IANA')));
 assert.ok(record.sources.some((source) => source.title.includes('structured-field-tests')));
-assert.equal(catalog.tools.length, 2973, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2711, 'public tools');
-assert.equal(catalog.tools.filter((tool) => tool.category === 'Security').length, 75, 'Security count');
+assert.equal(catalog.tools.length, 2974, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2712, 'public tools');
+assert.equal(catalog.tools.filter((tool) => tool.category === 'Security').length, 76, 'Security count');
 assert.equal(catalog.tools.filter((tool) => tool.slug === slug).length, 1, 'one record');
 assert.equal(catalog.tools.filter((tool) => tool.name === record.name).length, 1, 'one name');
 assert.equal(catalog.tools.filter((tool) => (tool.tags || []).includes('structured-field')).length, 1,

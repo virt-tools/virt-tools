@@ -212,8 +212,8 @@ for (const testCase of entry.testCases) {
 }
 
 // ---- Catalog totals and the Sports & Outdoors count.
-assert.equal(catalog.tools.length, 2973, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2711, 'public tools');
+assert.equal(catalog.tools.length, 2974, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2712, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Sports & Outdoors').length, 76,
   'Sports & Outdoors count');
 

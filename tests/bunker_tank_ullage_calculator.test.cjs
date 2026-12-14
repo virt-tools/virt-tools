@@ -198,8 +198,8 @@ assert.equal(new Set(record.aliases).size, record.aliases.length, 'aliases are i
 for (const alias of ['Bunker Tank Ullage Calculator', 'tank sounding calculator', 'marine tank gauging calculator']) {
   assert.ok(record.aliases.includes(alias), 'alias present: ' + alias);
 }
-assert.equal(catalog.tools.length, 2973, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2711, 'public tools');
+assert.equal(catalog.tools.length, 2974, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2712, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Oil, Gas & Marine Engineering').length, 74,
   'Oil, Gas & Marine Engineering count');
 

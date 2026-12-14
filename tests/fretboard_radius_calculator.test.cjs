@@ -260,8 +260,8 @@ assert.ok(!html.includes('http://') && !html.includes('https://'), 'no absolute 
 assert.ok(!/unsafe-eval/.test(html), 'no eval permission requested');
 assert.match(html, /min-height:44px/, 'touch targets keep a 44 px floor');
 
-assert.equal(catalog.tools.length, 2973, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2711, 'public tools');
+assert.equal(catalog.tools.length, 2974, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2712, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Music').length, 76, 'Music count');
 
 console.log('fretboard radius: ' + entry.testCases.length + ' catalog cases, ' + checked + ' seeded boards (' + cautioned + ' cautioned), refusals and page contract pass');

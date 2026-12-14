@@ -1,0 +1,694 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<script src="/assets/theme-init.js"></script>
+<title>OIDC Discovery Validator &mdash; Virtual Tools</title>
+<meta name="description" content="Check an OpenID Connect discovery document locally: required members, https endpoint URLs, issuer coherence with the well-known location, response types, subject types, ID Token algorithms, client authentication methods and PKCE support.">
+<link rel="stylesheet" href="/assets/style.css">
+<style>
+.doc-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
+.field{display:flex;flex-direction:column;gap:6px;margin:0;min-width:0}
+.field label{font-size:13px;color:var(--text-dim,#9aa3b2)}
+textarea#document,input#discovery-url{box-sizing:border-box;width:100%;padding:10px 12px;border-radius:8px;
+  border:1px solid var(--border,#2a2f3a);background:var(--bg-elev,#171a21);color:var(--text,#e6e6e6);
+  font:inherit;font-size:15px;line-height:1.5;outline:none}
+textarea#document{min-height:190px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px;resize:vertical}
+input#discovery-url{min-height:46px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:14px}
+textarea#document:focus-visible,input#discovery-url:focus-visible{outline:2px solid var(--accent,#6ea8fe);outline-offset:1px}
+textarea#document::placeholder,input#discovery-url::placeholder{color:var(--text-dim,#9aa3b2)}
+.hint{font-size:12px;color:var(--text-dim,#9aa3b2);margin:8px 0 0;line-height:1.5}
+.actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:14px 0 0}
+.actions button{font:inherit;font-weight:600;padding:10px 20px;border-radius:8px;border:1px solid var(--accent,#6ea8fe);
+  background:var(--accent,#6ea8fe);color:var(--on-accent,#fff);cursor:pointer;min-height:44px}
+.actions button:hover:not(:disabled){filter:brightness(1.08)}
+.actions button:disabled{opacity:.55;cursor:default}
+.actions button:focus-visible{outline:3px solid var(--accent,#6ea8fe);outline-offset:2px}
+.actions button.ghost{background:transparent;color:var(--accent,#6ea8fe)}
+.err{color:var(--bad,#f87171);font-size:13px;margin:10px 0 0;min-height:1.2em;line-height:1.45}
+.out{background:var(--bg-elev,#171a21);border:1px solid var(--border,#2a2f3a);border-radius:10px;padding:16px;margin:16px 0 0}
+.out .label{font-size:11px;letter-spacing:.09em;text-transform:uppercase;color:var(--text-dim,#9aa3b2)}
+.verdict{font-size:20px;font-weight:700;margin:6px 0 4px;line-height:1.3}
+.verdict.ok{color:var(--good,#4ade80)}
+.verdict.warn{color:var(--warn,#fbbf24)}
+.verdict.bad{color:var(--bad,#f87171)}
+.out .sub{color:var(--text-dim,#9aa3b2);font-size:13px;margin:0 0 12px;line-height:1.45;overflow-wrap:anywhere}
+.out .row{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:7px 0;
+  border-bottom:1px solid var(--border,#2a2f3a);font-size:14px}
+.out .row:last-of-type{border-bottom:none}
+.out .row .k{color:var(--text-dim,#9aa3b2);flex:1 1 auto;min-width:0}
+.out .row .v{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-weight:700;color:var(--text,#e6e6e6);
+  text-align:right;overflow-wrap:anywhere}
+.issues{margin:14px 0 0;padding:0;list-style:none;display:flex;flex-direction:column;gap:7px}
+.issues li{font-size:13px;line-height:1.5;color:var(--text,#e6e6e6);padding:0 0 0 16px;position:relative;overflow-wrap:anywhere}
+.issues li code{font-size:12px;color:var(--text-dim,#9aa3b2)}
+.issues li::before{position:absolute;left:0;font-weight:700}
+.issues li.bad::before{content:"x";color:var(--bad,#f87171)}
+.issues li.warn::before{content:"!";color:var(--warn,#fbbf24)}
+.issues li.note::before{content:"i";color:var(--text-dim,#9aa3b2)}
+.issues .tag{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;color:var(--accent,#6ea8fe);
+  margin-right:6px;overflow-wrap:anywhere}
+details.members{margin:14px 0 0;border-top:1px solid var(--border,#2a2f3a);padding-top:10px}
+details.members summary{cursor:pointer;font-size:13px;color:var(--text-dim,#9aa3b2);min-height:24px}
+.member{padding:5px 0;border-bottom:1px solid var(--border,#2a2f3a);font-size:13px;overflow-wrap:anywhere}
+.member:last-child{border-bottom:none}
+.member .name{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--text,#e6e6e6)}
+.member .state{float:right;font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--text-dim,#9aa3b2)}
+.member .state.bad{color:var(--bad,#f87171)}
+.member .state.warn{color:var(--warn,#fbbf24)}
+.member .state.ok{color:var(--good,#4ade80)}
+.status{color:var(--good,#4ade80);font-size:13px;min-height:1.2em}
+@media (max-width:560px){
+  .actions button{flex:1 1 auto}
+  .out .row{flex-direction:column;align-items:flex-start;gap:2px}
+  .out .row .v{text-align:left}
+}
+</style>
+</head>
+<body>
+<div id="site-header"></div>
+<main>
+<div class="tool-header">
+<h1>OIDC Discovery Validator</h1>
+<p>Paste the JSON from an OpenID Provider's <code>.well-known/openid-configuration</code> and check its members, endpoint URLs and issuer against the discovery specification, before you wire a relying party to it.</p>
+</div>
+<div class="panel">
+<form id="oidc-form" novalidate>
+<div class="doc-grid">
+<div class="field">
+<label for="document">Discovery document (JSON)</label>
+<textarea id="document" spellcheck="false" autocomplete="off" placeholder="{ paste the response body here }"></textarea>
+</div>
+<div class="field">
+<label for="discovery-url">Discovery URL you opened (optional)</label>
+<input id="discovery-url" type="url" inputmode="url" autocomplete="off" spellcheck="false" placeholder="the URL the document came from">
+</div>
+</div>
+<p class="hint">The URL is only compared with the issuer member to catch a document served from the wrong host or path. Nothing is requested: this page reads text you paste and never contacts the provider.</p>
+<div class="err" id="err" role="alert" aria-live="polite"></div>
+<div class="actions">
+<button type="submit">Check document</button>
+<button type="button" class="ghost" id="example">Load example</button>
+<button type="button" class="ghost" id="clear">Clear</button>
+</div>
+</form>
+<div class="out" id="out" aria-live="polite" aria-atomic="true"></div>
+<div class="actions">
+<span class="status" id="status" role="status" aria-live="polite"></span>
+</div>
+<p class="note">OpenID Connect Discovery 1.0 defines the provider metadata document served at the issuer's <code>/.well-known/openid-configuration</code> path, and this page checks that document as written: it requires <code>issuer</code>, <code>authorization_endpoint</code>, <code>jwks_uri</code>, <code>response_types_supported</code>, <code>subject_types_supported</code> and <code>id_token_signing_alg_values_supported</code>; it requires <code>token_endpoint</code> unless only the implicit flow is offered; it insists that the issuer is an https URL with no query or fragment, that the endpoint URLs use https, that <code>RS256</code> is listed for ID Token signing, that <code>openid</code> is listed among the scopes and that <code>none</code> is not listed for token-endpoint client authentication. It also checks the member types, duplicate and empty entries, the issuer against the discovery URL you paste, and reports unrecognised enumeration values as warnings, because extensions may add their own. Additional members are allowed and simply counted. This is a structural reading of one document: it does not fetch the URL, follow redirects, resolve WebFinger, verify signatures, test the endpoints, or prove that the provider behaves as advertised. Everything runs in your browser with no storage, uploads or network access.</p>
+</div>
+</main>
+<script src="/assets/app.js"></script>
+<script>
+/* oidc-core:start */
+var OidcCore = (function(){
+  "use strict";
+  var WELL_KNOWN = "/.well-known/openid-configuration";
+  var EMPTY_MESSAGE = "Paste the JSON document from the discovery endpoint.";
+  var PARSE_MESSAGE = "That is not valid JSON.";
+  var SHAPE_MESSAGE = "The document must be a JSON object.";
+  var URL_MESSAGE = "The discovery URL must be an absolute https URL.";
+  var HTTPS_PREFIX = "https:" + "//";
+
+  var FIELDS = [
+    {name: "issuer", kind: "url-issuer", level: "required"},
+    {name: "authorization_endpoint", kind: "url-https", level: "required"},
+    {name: "token_endpoint", kind: "url-https", level: "conditional"},
+    {name: "userinfo_endpoint", kind: "url-https", level: "recommended"},
+    {name: "jwks_uri", kind: "url-https", level: "required"},
+    {name: "registration_endpoint", kind: "url-https", level: "recommended"},
+    {name: "scopes_supported", kind: "string-array", level: "recommended", nonEmpty: false},
+    {name: "response_types_supported", kind: "string-array", level: "required", nonEmpty: true},
+    {name: "response_modes_supported", kind: "string-array", level: "optional"},
+    {name: "grant_types_supported", kind: "string-array", level: "optional"},
+    {name: "acr_values_supported", kind: "string-array", level: "optional"},
+    {name: "subject_types_supported", kind: "string-array", level: "required", nonEmpty: true},
+    {name: "id_token_signing_alg_values_supported", kind: "string-array", level: "required", nonEmpty: true},
+    {name: "id_token_encryption_alg_values_supported", kind: "string-array", level: "optional"},
+    {name: "id_token_encryption_enc_values_supported", kind: "string-array", level: "optional"},
+    {name: "userinfo_signing_alg_values_supported", kind: "string-array", level: "optional"},
+    {name: "userinfo_encryption_alg_values_supported", kind: "string-array", level: "optional"},
+    {name: "userinfo_encryption_enc_values_supported", kind: "string-array", level: "optional"},
+    {name: "request_object_signing_alg_values_supported", kind: "string-array", level: "optional"},
+    {name: "request_object_encryption_alg_values_supported", kind: "string-array", level: "optional"},
+    {name: "request_object_encryption_enc_values_supported", kind: "string-array", level: "optional"},
+    {name: "token_endpoint_auth_methods_supported", kind: "string-array", level: "optional"},
+    {name: "token_endpoint_auth_signing_alg_values_supported", kind: "string-array", level: "optional"},
+    {name: "display_values_supported", kind: "string-array", level: "optional"},
+    {name: "claim_types_supported", kind: "string-array", level: "optional"},
+    {name: "claims_supported", kind: "string-array", level: "recommended"},
+    {name: "service_documentation", kind: "url-any", level: "optional"},
+    {name: "claims_locales_supported", kind: "string-array", level: "optional"},
+    {name: "ui_locales_supported", kind: "string-array", level: "optional"},
+    {name: "op_policy_uri", kind: "url-any", level: "optional"},
+    {name: "op_tos_uri", kind: "url-any", level: "optional"},
+    {name: "claims_parameter_supported", kind: "boolean", level: "optional"},
+    {name: "request_parameter_supported", kind: "boolean", level: "optional"},
+    {name: "request_uri_parameter_supported", kind: "boolean", level: "optional"},
+    {name: "require_request_uri_registration", kind: "boolean", level: "optional"},
+    {name: "code_challenge_methods_supported", kind: "string-array", level: "optional"}
+  ];
+  var RESPONSE_TYPES = ["code", "id_token", "token"];
+  var RESPONSE_MODES = ["query", "fragment", "form_post"];
+  var GRANT_TYPES = ["authorization_code", "implicit", "refresh_token"];
+  var SUBJECT_TYPES = ["public", "pairwise"];
+  var AUTH_METHODS = ["client_secret_post", "client_secret_basic", "client_secret_jwt",
+    "private_key_jwt", "none", "tls_client_auth", "self_signed_tls_client_auth"];
+  var DISPLAY_VALUES = ["page", "popup", "touch", "wap"];
+  var CLAIM_TYPES = ["normal", "aggregated", "distributed"];
+  var PKCE_METHODS = ["plain", "S256"];
+
+  function fail(message){
+    throw new Error(message);
+  }
+
+  function isObject(value){
+    return !!value && typeof value === "object" && !Array.isArray(value);
+  }
+
+  function owns(object, key){
+    return Object.prototype.hasOwnProperty.call(object, key);
+  }
+
+  function contains(list, value){
+    for (var index = 0; index < list.length; index += 1){
+      if (list[index] === value) return true;
+    }
+    return false;
+  }
+
+  function parseUrl(value){
+    if (typeof value !== "string" || !value) return null;
+    if (/\s/.test(value)) return null;
+    var match = /^([A-Za-z][A-Za-z0-9+.\-]*):\/\/([^\/?#]*)([^?#]*)(\?[^#]*)?(#.*)?$/.exec(value);
+    if (!match || !match[2]) return null;
+    return {
+      scheme: match[1].toLowerCase(),
+      host: match[2],
+      path: match[3],
+      query: match[4] || "",
+      fragment: match[5] || ""
+    };
+  }
+
+  function label(name){
+    return name;
+  }
+
+  function analyze(input){
+    var source = input || {};
+    var text = String(source.document == null ? "" : source.document).trim();
+    if (!text) fail(EMPTY_MESSAGE);
+    var document;
+    try {
+      document = JSON.parse(text);
+    } catch (error){
+      fail(PARSE_MESSAGE);
+    }
+    if (!isObject(document)) fail(SHAPE_MESSAGE);
+
+    var errors = [];
+    var warnings = [];
+    var notes = [];
+    var rows = [];
+    var additional = [];
+
+    function error(field, message){
+      errors.push({field: field, message: message});
+    }
+    function warning(field, message){
+      warnings.push({field: field, message: message});
+    }
+    function note(message){
+      notes.push(message);
+    }
+
+    var known = {};
+    for (var index = 0; index < FIELDS.length; index += 1) known[FIELDS[index].name] = true;
+
+    for (var key in document){
+      if (!owns(document, key)) continue;
+      if (!known[key]) additional.push(key);
+    }
+    additional.sort();
+
+    for (var position = 0; position < FIELDS.length; position += 1){
+      var field = FIELDS[position];
+      var name = field.name;
+      var row = {name: name, level: field.level, state: "ok"};
+      rows.push(row);
+      var before = errors.length + warnings.length;
+
+      if (!owns(document, name)){
+        if (name === "token_endpoint"){
+          var declared = Array.isArray(document.grant_types_supported) ? document.grant_types_supported : null;
+          var grants = declared ? declared.filter(function(value){ return typeof value === "string"; }) : ["authorization_code", "implicit"];
+          var implicitOnly = grants.length > 0 && grants.every(function(value){ return value === "implicit"; });
+          if (implicitOnly){
+            row.state = "missing";
+            note("token_endpoint is not set; the specification requires it unless only the implicit flow is used, and the declared grant types are implicit only.");
+          } else {
+            error(name, "missing required member; it is required unless only the implicit flow is used.");
+            row.state = "bad";
+          }
+        } else if (field.level === "required"){
+          error(name, "missing required member.");
+          row.state = "bad";
+        } else if (field.level === "recommended"){
+          note(label(name) + " is recommended and is not set.");
+          row.state = "missing";
+        } else {
+          row.state = "missing";
+        }
+        continue;
+      }
+
+      var value = document[name];
+      var typeOk = true;
+      if (field.kind === "string-array"){
+        if (!Array.isArray(value)){
+          error(name, "must be a JSON array of strings.");
+          typeOk = false;
+        } else {
+          for (var entry = 0; entry < value.length; entry += 1){
+            var item = value[entry];
+            if (typeof item !== "string" || !item.trim()){
+              error(name, "entry " + (entry + 1) + " must be a non-empty string.");
+              typeOk = false;
+              continue;
+            }
+            if (value.indexOf(item) !== entry){
+              error(name, "lists " + item + " more than once.");
+              typeOk = false;
+            }
+          }
+          if (field.nonEmpty && value.length === 0){
+            error(name, "must list at least one value.");
+            typeOk = false;
+          }
+        }
+      } else if (field.kind === "boolean"){
+        if (typeof value !== "boolean"){
+          error(name, "must be true or false.");
+          typeOk = false;
+        }
+      } else if (field.kind === "url-issuer" || field.kind === "url-https" || field.kind === "url-any"){
+        if (typeof value !== "string"){
+          error(name, "must be a string URL.");
+          typeOk = false;
+        } else {
+          var parsed = parseUrl(value);
+          if (!parsed){
+            error(name, "must be an absolute URL with a host.");
+            typeOk = false;
+          } else if (field.kind === "url-issuer"){
+            if (parsed.scheme !== "https"){
+              error(name, "must use the https scheme.");
+              typeOk = false;
+            }
+            if (parsed.query){
+              error(name, "must not have a query component.");
+              typeOk = false;
+            }
+            if (parsed.fragment){
+              error(name, "must not have a fragment component.");
+              typeOk = false;
+            }
+            if (typeOk && /\/$/.test(value)){
+              warning(name, "ends with a slash; the specification removes a trailing slash before appending the well-known path, so this value is not byte-identical to the prefix.");
+            }
+          } else if (field.kind === "url-https"){
+            if (parsed.scheme !== "https"){
+              error(name, "must use the https scheme.");
+              typeOk = false;
+            }
+          } else if (parsed.scheme !== "https"){
+            warning(name, "does not use the https scheme.");
+          }
+        }
+      }
+
+      if (!typeOk){
+        row.state = errors.length > before ? "bad" : row.state;
+        continue;
+      }
+
+      if (field.kind === "string-array"){
+        var values = value;
+        if (name === "scopes_supported" && !contains(values, "openid")){
+          error(name, "must include the openid scope; the provider must support it.");
+        }
+        if (name === "response_types_supported"){
+          for (var index2 = 0; index2 < values.length; index2 += 1){
+            var tokens = values[index2].split(/\s+/);
+            var used = {};
+            for (var tokenIndex = 0; tokenIndex < tokens.length; tokenIndex += 1){
+              var token = tokens[tokenIndex];
+              if (!token) continue;
+              if (!contains(RESPONSE_TYPES, token)){
+                warning(name, "response type " + values[index2] + " contains " + token + ", which is not code, id_token or token.");
+              }
+              if (owns(used, token)){
+                error(name, "response type " + values[index2] + " repeats " + token + ".");
+              }
+              used[token] = true;
+            }
+          }
+        }
+        if (name === "response_modes_supported"){
+          for (var index3 = 0; index3 < values.length; index3 += 1){
+            if (!contains(RESPONSE_MODES, values[index3])){
+              warning(name, "response mode " + values[index3] + " is not query, fragment or form_post.");
+            }
+          }
+        }
+        if (name === "grant_types_supported"){
+          for (var index4 = 0; index4 < values.length; index4 += 1){
+            if (!contains(GRANT_TYPES, values[index4])){
+              warning(name, "grant type " + values[index4] + " is not authorization_code, implicit or refresh_token; extensions may define it.");
+            }
+          }
+        }
+        if (name === "subject_types_supported"){
+          for (var index5 = 0; index5 < values.length; index5 += 1){
+            if (!contains(SUBJECT_TYPES, values[index5])){
+              warning(name, "subject type " + values[index5] + " is not public or pairwise.");
+            }
+          }
+        }
+        if (name === "id_token_signing_alg_values_supported"){
+          if (!contains(values, "RS256")){
+            error(name, "must include RS256; the specification requires it for ID Token signing.");
+          }
+          if (contains(values, "none")){
+            warning(name, "lists none, which must not be used unless the response type returns no ID Token from the authorization endpoint.");
+          }
+        }
+        if (name === "token_endpoint_auth_methods_supported"){
+          for (var index6 = 0; index6 < values.length; index6 += 1){
+            if (!contains(AUTH_METHODS, values[index6])){
+              warning(name, "client authentication method " + values[index6] + " is not defined by OpenID Connect Core; extensions may define it.");
+            }
+          }
+        }
+        if (name === "token_endpoint_auth_signing_alg_values_supported" && contains(values, "none")){
+          error(name, "must not include none; client authentication must be signed.");
+        }
+        if (name === "display_values_supported"){
+          for (var index7 = 0; index7 < values.length; index7 += 1){
+            if (!contains(DISPLAY_VALUES, values[index7])){
+              warning(name, "display value " + values[index7] + " is not page, popup, touch or wap.");
+            }
+          }
+        }
+        if (name === "claim_types_supported"){
+          for (var index8 = 0; index8 < values.length; index8 += 1){
+            if (!contains(CLAIM_TYPES, values[index8])){
+              warning(name, "claim type " + values[index8] + " is not normal, aggregated or distributed.");
+            }
+          }
+        }
+        if (name === "code_challenge_methods_supported"){
+          for (var index9 = 0; index9 < values.length; index9 += 1){
+            if (!contains(PKCE_METHODS, values[index9])){
+              warning(name, "PKCE method " + values[index9] + " is not plain or S256.");
+            }
+          }
+          if (!contains(values, "S256")){
+            warning(name, "does not list S256, so PKCE would fall back to the weaker plain method.");
+          }
+        }
+        if (name === "request_object_signing_alg_values_supported" && !contains(values, "none") && !contains(values, "RS256")){
+          warning(name, "lists neither none nor RS256, which OpenID Connect Discovery says servers should support.");
+        }
+      }
+
+      if (errors.length > before){
+        row.state = "bad";
+      } else if (warnings.length > before){
+        row.state = "warn";
+      }
+    }
+
+    var issuer = typeof document.issuer === "string" ? document.issuer : null;
+    var discoveryUrl = String(source.discoveryUrl == null ? "" : source.discoveryUrl).trim();
+    if (discoveryUrl){
+      var target = parseUrl(discoveryUrl);
+      if (!target || target.scheme !== "https"){
+        fail(URL_MESSAGE);
+      }
+      if (issuer){
+        var issuerParsed = parseUrl(issuer);
+        var trimmed = issuer.replace(/\/$/, "");
+        var appended = trimmed + WELL_KNOWN;
+        var inserted = issuerParsed
+          ? issuerParsed.scheme + ":" + "//" + issuerParsed.host + WELL_KNOWN + issuerParsed.path.replace(/\/$/, "")
+          : null;
+        if (discoveryUrl === appended){
+          note("The issuer matches the discovery URL with the well-known path appended.");
+        } else if (inserted && discoveryUrl === inserted){
+          note("The discovery URL uses the path-insertion form defined by RFC 8414 rather than the appended form used by OpenID Connect Discovery.");
+        } else {
+          error("issuer", "does not match the discovery URL; expected " + appended + ".");
+        }
+      } else {
+        note("Issuer coherence was not checked because the issuer member is missing.");
+      }
+    } else {
+      note("Issuer coherence was not checked because no discovery URL was entered.");
+    }
+
+    if (additional.length){
+      var shown = additional.slice(0, 8).join(", ");
+      if (additional.length > 8) shown += ", and " + (additional.length - 8) + " more";
+      note("Additional members are allowed by the specification: " + shown + ".");
+    }
+
+    var setCount = 0;
+    for (var rowIndex = 0; rowIndex < rows.length; rowIndex += 1){
+      if (rows[rowIndex].state !== "missing") setCount += 1;
+    }
+
+    return {
+      verdict: errors.length ? "invalid" : (warnings.length ? "review" : "valid"),
+      issuer: issuer,
+      errors: errors,
+      warnings: warnings,
+      notes: notes,
+      rows: rows,
+      additional: additional,
+      counts: {
+        errors: errors.length,
+        warnings: warnings.length,
+        notes: notes.length,
+        set: setCount,
+        known: FIELDS.length,
+        additional: additional.length
+      }
+    };
+  }
+
+  function exampleDocument(){
+    var base = HTTPS_PREFIX;
+    return JSON.stringify({
+      issuer: base + "issuer.example.com",
+      authorization_endpoint: base + "issuer.example.com/oauth2/authorize",
+      token_endpoint: base + "issuer.example.com/oauth2/token",
+      userinfo_endpoint: base + "issuer.example.com/oauth2/userinfo",
+      jwks_uri: base + "issuer.example.com/oauth2/jwks",
+      scopes_supported: ["openid", "profile", "email"],
+      response_types_supported: ["code"],
+      response_modes_supported: ["query", "form_post"],
+      grant_types_supported: ["authorization_code", "refresh_token"],
+      subject_types_supported: ["public"],
+      id_token_signing_alg_values_supported: ["RS256", "ES256"],
+      token_endpoint_auth_methods_supported: ["client_secret_basic", "private_key_jwt"],
+      claims_supported: ["sub", "iss", "aud", "exp", "iat", "name", "email"],
+      code_challenge_methods_supported: ["S256"]
+    }, null, 2);
+  }
+
+  return {
+    WELL_KNOWN: WELL_KNOWN,
+    EMPTY_MESSAGE: EMPTY_MESSAGE,
+    PARSE_MESSAGE: PARSE_MESSAGE,
+    SHAPE_MESSAGE: SHAPE_MESSAGE,
+    URL_MESSAGE: URL_MESSAGE,
+    FIELDS: FIELDS,
+    RESPONSE_TYPES: RESPONSE_TYPES,
+    RESPONSE_MODES: RESPONSE_MODES,
+    GRANT_TYPES: GRANT_TYPES,
+    SUBJECT_TYPES: SUBJECT_TYPES,
+    AUTH_METHODS: AUTH_METHODS,
+    DISPLAY_VALUES: DISPLAY_VALUES,
+    CLAIM_TYPES: CLAIM_TYPES,
+    PKCE_METHODS: PKCE_METHODS,
+    analyze: analyze,
+    exampleDocument: exampleDocument
+  };
+})();
+/* oidc-core:end */
+(function(){
+  "use strict";
+  var C = OidcCore;
+  var els = {
+    form: document.getElementById("oidc-form"),
+    document: document.getElementById("document"),
+    discoveryUrl: document.getElementById("discovery-url"),
+    example: document.getElementById("example"),
+    clear: document.getElementById("clear"),
+    err: document.getElementById("err"),
+    status: document.getElementById("status"),
+    out: document.getElementById("out")
+  };
+
+  function addRow(key, value){
+    var row = document.createElement("div");
+    row.className = "row";
+    var k = document.createElement("span");
+    k.className = "k";
+    k.textContent = key;
+    var v = document.createElement("span");
+    v.className = "v";
+    v.textContent = value;
+    row.appendChild(k);
+    row.appendChild(v);
+    els.out.appendChild(row);
+  }
+
+  function addList(titleText, items, kind){
+    if (!items.length) return;
+    var label = document.createElement("div");
+    label.className = "label";
+    label.style.marginTop = "16px";
+    label.textContent = titleText;
+    els.out.appendChild(label);
+    var list = document.createElement("ul");
+    list.className = "issues";
+    for (var index = 0; index < items.length; index += 1){
+      var item = items[index];
+      var line = document.createElement("li");
+      line.className = kind;
+      if (typeof item === "string"){
+        line.textContent = item;
+      } else {
+        var tag = document.createElement("span");
+        tag.className = "tag";
+        tag.textContent = item.field;
+        line.appendChild(tag);
+        line.appendChild(document.createTextNode(item.message));
+      }
+      list.appendChild(line);
+    }
+    els.out.appendChild(list);
+  }
+
+  function placeholder(message){
+    els.out.textContent = "";
+    var span = document.createElement("div");
+    span.className = "sub";
+    span.style.padding = "18px 0 6px";
+    span.textContent = message;
+    els.out.appendChild(span);
+  }
+
+  function verdictText(result){
+    if (result.verdict === "invalid"){
+      return result.counts.errors === 1 ? "1 problem found" : result.counts.errors + " problems found";
+    }
+    if (result.verdict === "review"){
+      return result.counts.warnings === 1 ? "Valid, with 1 warning" : "Valid, with " + result.counts.warnings + " warnings";
+    }
+    return "Valid discovery document";
+  }
+
+  function render(result){
+    els.out.textContent = "";
+    var label = document.createElement("div");
+    label.className = "label";
+    label.textContent = "Result";
+    var verdict = document.createElement("div");
+    verdict.className = "verdict " + (result.verdict === "invalid" ? "bad" : (result.verdict === "review" ? "warn" : "ok"));
+    verdict.textContent = verdictText(result);
+    var sub = document.createElement("div");
+    sub.className = "sub";
+    sub.textContent = result.issuer ? "Issuer: " + result.issuer : "No issuer member was found.";
+    els.out.appendChild(label);
+    els.out.appendChild(verdict);
+    els.out.appendChild(sub);
+    addRow("Known members set", result.counts.set + " of " + result.counts.known);
+    addRow("Errors", String(result.counts.errors));
+    addRow("Warnings", String(result.counts.warnings));
+    addRow("Notices", String(result.counts.notes));
+    if (result.counts.additional) addRow("Additional members", String(result.counts.additional));
+    addList("Problems", result.errors, "bad");
+    addList("Warnings", result.warnings, "warn");
+    addList("Notices", result.notes, "note");
+
+    var details = document.createElement("details");
+    details.className = "members";
+    var summary = document.createElement("summary");
+    summary.textContent = "Member checklist (" + result.counts.known + ")";
+    details.appendChild(summary);
+    for (var index = 0; index < result.rows.length; index += 1){
+      var row = result.rows[index];
+      var member = document.createElement("div");
+      member.className = "member";
+      var state = document.createElement("span");
+      state.className = "state " + (row.state === "bad" ? "bad" : (row.state === "warn" ? "warn" : (row.state === "ok" ? "ok" : "")));
+      state.textContent = row.state === "bad" ? "problem" : (row.state === "warn" ? "warning" : (row.state === "ok" ? "set" : "not set"));
+      var name = document.createElement("span");
+      name.className = "name";
+      name.textContent = row.name;
+      member.appendChild(state);
+      member.appendChild(name);
+      details.appendChild(member);
+    }
+    els.out.appendChild(details);
+  }
+
+  function check(announce){
+    var result;
+    try {
+      result = C.analyze({document: els.document.value, discoveryUrl: els.discoveryUrl.value});
+    } catch (error){
+      els.err.textContent = error.message;
+      els.status.textContent = "";
+      placeholder("Fix the document or the discovery URL to see the result.");
+      return;
+    }
+    els.err.textContent = "";
+    els.status.textContent = announce ? verdictText(result) + "." : "";
+    render(result);
+  }
+
+  els.form.addEventListener("submit", function(event){
+    event.preventDefault();
+    check(true);
+  });
+  els.discoveryUrl.addEventListener("change", function(){ if (els.document.value.trim()) check(false); });
+  els.example.addEventListener("click", function(){
+    els.document.value = C.exampleDocument();
+    els.document.scrollTop = 0;
+    els.discoveryUrl.value = "";
+    els.err.textContent = "";
+    els.status.textContent = "";
+    check(false);
+    els.document.focus();
+  });
+  els.clear.addEventListener("click", function(){
+    els.document.value = "";
+    els.discoveryUrl.value = "";
+    els.err.textContent = "";
+    els.status.textContent = "";
+    placeholder("Paste a discovery document to check its members and endpoint URLs.");
+    els.document.focus();
+  });
+
+  placeholder("Paste a discovery document to check its members and endpoint URLs.");
+})();
+</script>
+</body>
+</html>
