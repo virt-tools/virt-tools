@@ -65,13 +65,13 @@ for (const value of [record.slug, record.name, ...record.aliases]) {
 }
 
 // ---- Catalog totals and the Communications Engineering count.
-assert.equal(catalog.tools.length, 2971, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed !== false).length, 2709, 'public tools');
+assert.equal(catalog.tools.length, 2972, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed !== false).length, 2710, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Communications Engineering').length, 77,
   'Communications Engineering count');
 const pageDirs = fs.readdirSync(path.join(root, 'frontend', 'tools'), { withFileTypes: true })
   .filter((entry) => entry.isDirectory()).length;
-assert.equal(pageDirs, 2709, 'one page per listed tool');
+assert.equal(pageDirs, 2710, 'one page per listed tool');
 
 const close = (actual, expected, message) => {
   assert.ok(actual === null ? expected === null : Number.isFinite(actual), `${message}: ${actual}`);
