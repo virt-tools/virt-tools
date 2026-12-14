@@ -239,7 +239,7 @@ assert.equal(new Set(ids).size, ids.length, 'duplicate element ids: ' +
   ids.filter((id, index) => ids.indexOf(id) !== index).join(','));
 
 const publicCount = catalog.tools.filter((tool) => tool.listed).length;
-assert.equal(publicCount, 2690, 'public total');
+assert.equal(publicCount, 2691, 'public total');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Music').length, 75, 'Music count');
 
 console.log(slug + ': 20 catalog cases, ' + fixture.vectors.length + ' reference vectors, ' +

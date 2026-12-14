@@ -23,8 +23,8 @@ const C = sandbox.module.exports;
 const catalog = JSON.parse(fs.readFileSync(path.join(root, 'frontend/assets/tool-catalog.json'), 'utf8'));
 const entry = catalog.tools.find((tool) => tool.slug === slug);
 assert.ok(entry, 'catalog entry missing');
-assert.equal(catalog.tools.length, 2952, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2690, 'public tools');
+assert.equal(catalog.tools.length, 2953, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2691, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Audio').length, 75, 'Audio count');
 assert.equal(entry.testCases.length, 20, 'the full case set is recorded');
 

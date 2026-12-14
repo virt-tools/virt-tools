@@ -248,8 +248,8 @@ for (const testCase of record.testCases) {
 // ---- The generated surfaces list the page and the catalog stays consistent.
 const toolsJs = fs.readFileSync(path.join(root, 'frontend/assets/tools.js'), 'utf8');
 assert.ok(toolsJs.includes(slug), 'tools.js lists the slug');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2690, 'public tools');
-assert.equal(catalog.tools.length, 2952, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2691, 'public tools');
+assert.equal(catalog.tools.length, 2953, 'catalog records');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Developer').length, 75,
   'Developer count');
 assert.equal(catalog.tools.filter((tool) => tool.slug === slug).length, 1, 'one record');

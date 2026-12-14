@@ -204,8 +204,8 @@ assert.match(html, /\.field\[hidden\] \{ display: none; \}/);
 const catalog = JSON.parse(fs.readFileSync(path.join(root, 'frontend/assets/tool-catalog.json'), 'utf8'));
 const pageDirs = fs.readdirSync(path.join(root, 'frontend', 'tools'), { withFileTypes: true })
   .filter((entry) => entry.isDirectory()).length;
-assert.equal(catalog.tools.length, 2952, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed !== false).length, 2690, 'public tools');
+assert.equal(catalog.tools.length, 2953, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed !== false).length, 2691, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.listed !== false).length, pageDirs, 'every listed tool record has a page');
 const record = catalog.tools.find((tool) => tool.slug === 'scallop-height-stepover-calculator');
 assert.ok(record, 'catalog record');
