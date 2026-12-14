@@ -187,9 +187,9 @@ const pageDirs = fs.readdirSync(path.join(root, 'frontend', 'tools'), { withFile
   .filter((entry) => entry.isDirectory()).length;
 assert.equal(catalog.tools.filter((tool) => tool.listed !== false).length, pageDirs,
   'every listed tool record has a page');
-assert.equal(catalog.tools.length, 2955, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2693, 'public tools');
-assert.equal(catalog.tools.filter((tool) => tool.category === 'Sports & Outdoors').length, 75,
+assert.equal(catalog.tools.length, 2956, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2694, 'public tools');
+assert.equal(catalog.tools.filter((tool) => tool.category === 'Sports & Outdoors').length, 76,
   'Sports & Outdoors count');
 const names = new Map();
 for (const tool of catalog.tools) {
