@@ -181,7 +181,7 @@ const refuse = (text, message) => {
 };
 refuse('', 'Enter the text to encode.');
 refuse('A'.repeat(49), 'Keep the barcode text to 48 characters or fewer.');
-const asciiMessage = 'Only printable ASCII can be encoded; remove characters outside U+0020 to U+007E.';
+const asciiMessage = 'Only printable ASCII can be encoded: remove characters outside the space to tilde range.';
 refuse('caf\u00e9', asciiMessage);
 refuse('abc\tdef', asciiMessage);
 refuse('\u20ac5', asciiMessage);
