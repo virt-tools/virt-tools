@@ -227,8 +227,8 @@ assert.ok(html.includes('2.31 ft of water column per psi'), 'the head conversion
 assert.ok(html.includes('3,960'), 'the water-horsepower constant is stated');
 
 const publicCount = catalog.tools.filter((tool) => tool.listed).length;
-assert.equal(catalog.tools.length, 2960, 'catalog total');
-assert.equal(publicCount, 2698, 'public total');
+assert.equal(catalog.tools.length, 2961, 'catalog total');
+assert.equal(publicCount, 2699, 'public total');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Home Systems').length, 75, 'Home Systems count');
 
 console.log('booster-pump: ' + entry.testCases.length + ' catalog cases, the independent oracle, the identities, 64 seeded draws and the page contracts passed');
