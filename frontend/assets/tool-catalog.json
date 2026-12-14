@@ -531163,6 +531163,486 @@
         }
       ],
       "listed": true
+    },
+    {
+      "slug": "pgbouncer-pool-sizing-planner",
+      "name": "PgBouncer Pool Sizing Planner",
+      "description": "Budget PgBouncer's server pools against PostgreSQL's max_connections: the pools per instance, the connections the configuration can demand, the headroom, the largest pool size that still fits, the CPU-based connection target and the file descriptors the pooler may need. Runs locally.",
+      "category": "IT & Networking",
+      "legacyCategory": null,
+      "subcategory": "Databases",
+      "tags": [
+        "it-&-networking",
+        "postgresql",
+        "pgbouncer",
+        "connection-pooling",
+        "capacity-planning",
+        "database"
+      ],
+      "aliases": [
+        "PgBouncer Connection Pool Calculator",
+        "PostgreSQL Connection Pool Sizing",
+        "PgBouncer max_connections Planner",
+        "Database Connection Pool Planner"
+      ],
+      "icon": "🔌",
+      "added": "2026-12-14T08:25:00Z",
+      "risk": "low",
+      "maturity": "draft",
+      "reviewedAt": null,
+      "guidance": "A connection-budget estimate from PgBouncer's published pool settings and the PostgreSQL wiki's connection formula, not a tuned configuration: memory per connection, query latency and failover are out of scope.",
+      "method": "The page sizes PgBouncer's server pools against one PostgreSQL server's connection budget. PgBouncer keeps one pool per user and database pair, and default_pool_size is the maximum number of server connections a pool may hold; reserve_pool_size adds connections a busy pool may borrow after reserve_pool_timeout, so a pool's ceiling is the pool size plus the reserve. The server connections the configuration can demand are therefore instances multiplied by databases multiplied by users multiplied by the pool size plus the reserve, and the page prints the pool count, the ceiling per pool, the per-instance total and the total across instances. PostgreSQL accepts max_connections connections in total and holds superuser_reserved_connections back for superusers (three by default), and PostgreSQL 16 adds reserved_connections on top, so the usable budget is max_connections minus the reserved slots; the headroom is that budget minus the demand, and the page reports an overshoot rather than clamping it. The largest default_pool_size that still fits is the usable budget divided by the instances and the pool count, with the reserve subtracted and the result floored at zero. The CPU-based target is the long-standing PostgreSQL wiki formula, physical cores multiplied by two plus the effective spindle count, for the number of connections actively doing work; the page uses it as a soft comparison rather than a limit and follows the wiki in excluding hyper-threads, letting 0 stand for a fully cached working set, and leaving SSD behaviour to tuning. Client capacity comes from max_client_conn, and clients per server connection is max_client_conn divided by the pool count times the pool size; in session pooling a client holds its server connection until it disconnects, so only as many clients work at once as there are server connections, while transaction and statement pooling return the server after each transaction or statement. The file-descriptor figure is PgBouncer's documented theoretical maximum, max_client_conn plus the server connections one instance may hold. Refusals: max_connections 1 to 1,000,000; reserved slots fewer than max_connections; cores 1 to 4,096; spindles 0 to 1,000; instances 1 to 1,000; databases and users 1 to 10,000 each; default_pool_size 1 to 100,000; reserve_pool_size 0 to 100,000; max_client_conn 1 to 10,000,000; pool_mode session, transaction or statement. The model assumes every pool reaches its configured size against a single database server with no max_db_connections or max_user_connections caps and no replication or monitoring connections beyond the reserved slots; it does not size memory per connection, CPU load, latency, statement caching or failover.",
+      "sources": [
+        {
+          "title": "PgBouncer — Configuration: default_pool_size sets the server connections per user/database pair (20 by default), reserve_pool_size is disabled by default and max_client_conn defaults to 100",
+          "url": "https://www.pgbouncer.org/config.html"
+        },
+        {
+          "title": "PostgreSQL wiki — Number Of Database Connections: optimal throughput is near (core_count * 2) + effective_spindle_count, counted on physical cores",
+          "url": "https://wiki.postgresql.org/wiki/Number_Of_Database_Connections"
+        },
+        {
+          "title": "PostgreSQL Docs — Connections and Authentication: max_connections defaults to 100 and superuser_reserved_connections to three reserved slots",
+          "url": "https://www.postgresql.org/docs/current/runtime-config-connection.html"
+        }
+      ],
+      "testCases": [
+        {
+          "name": "Defaults: one pool of 20 on a 16-core server",
+          "kind": "golden",
+          "input": {},
+          "expected": {
+            "pools": 1,
+            "perPool": 20,
+            "serverPerInstance": 20,
+            "totalServers": 20,
+            "usable": 97,
+            "headroom": 77,
+            "largestPoolSize": 97,
+            "cpuTarget": 33,
+            "clientsTotal": 100,
+            "clientRatio": 5.0,
+            "descriptors": 120,
+            "servedClients": 100,
+            "status": "ok"
+          }
+        },
+        {
+          "name": "Two poolers, 500 clients each, on 8 cores",
+          "kind": "golden",
+          "input": {
+            "maxConnections": 300,
+            "cores": 8,
+            "instances": 2,
+            "poolSize": 20,
+            "maxClientConn": 500
+          },
+          "expected": {
+            "pools": 1,
+            "perPool": 20,
+            "serverPerInstance": 20,
+            "totalServers": 40,
+            "usable": 297,
+            "headroom": 257,
+            "largestPoolSize": 148,
+            "cpuTarget": 17,
+            "clientsTotal": 1000,
+            "clientRatio": 25.0,
+            "descriptors": 520,
+            "servedClients": 500,
+            "status": "review"
+          }
+        },
+        {
+          "name": "Fifteen pools across two poolers overshoot 500",
+          "kind": "golden",
+          "input": {
+            "maxConnections": 500,
+            "databases": 5,
+            "users": 3,
+            "poolSize": 20,
+            "instances": 2
+          },
+          "expected": {
+            "pools": 15,
+            "perPool": 20,
+            "serverPerInstance": 300,
+            "totalServers": 600,
+            "usable": 497,
+            "headroom": -103,
+            "largestPoolSize": 16,
+            "cpuTarget": 33,
+            "clientsTotal": 200,
+            "clientRatio": 0.33,
+            "descriptors": 400,
+            "servedClients": 100,
+            "status": "over"
+          }
+        },
+        {
+          "name": "Session pooling keeps one client per server",
+          "kind": "golden",
+          "input": {
+            "maxConnections": 500,
+            "databases": 5,
+            "users": 3,
+            "poolSize": 20,
+            "instances": 2,
+            "poolMode": "session"
+          },
+          "expected": {
+            "pools": 15,
+            "perPool": 20,
+            "serverPerInstance": 300,
+            "totalServers": 600,
+            "usable": 497,
+            "headroom": -103,
+            "largestPoolSize": 16,
+            "cpuTarget": 33,
+            "clientsTotal": 200,
+            "clientRatio": 0.33,
+            "descriptors": 400,
+            "servedClients": 100,
+            "status": "over"
+          }
+        },
+        {
+          "name": "Four pools with a five-connection reserve",
+          "kind": "golden",
+          "input": {
+            "databases": 2,
+            "users": 2,
+            "poolSize": 20,
+            "reserveSize": 5
+          },
+          "expected": {
+            "pools": 4,
+            "perPool": 25,
+            "serverPerInstance": 100,
+            "totalServers": 100,
+            "usable": 97,
+            "headroom": -3,
+            "largestPoolSize": 19,
+            "cpuTarget": 33,
+            "clientsTotal": 100,
+            "clientRatio": 1.25,
+            "descriptors": 200,
+            "servedClients": 100,
+            "status": "over"
+          }
+        },
+        {
+          "name": "Statement pooling with a thousand clients",
+          "kind": "golden",
+          "input": {
+            "databases": 2,
+            "poolSize": 10,
+            "maxClientConn": 1000,
+            "poolMode": "statement"
+          },
+          "expected": {
+            "pools": 2,
+            "perPool": 10,
+            "serverPerInstance": 20,
+            "totalServers": 20,
+            "usable": 97,
+            "headroom": 77,
+            "largestPoolSize": 48,
+            "cpuTarget": 33,
+            "clientsTotal": 1000,
+            "clientRatio": 50.0,
+            "descriptors": 1020,
+            "servedClients": 1000,
+            "status": "ok"
+          }
+        },
+        {
+          "name": "Fully cached data set: zero spindles",
+          "kind": "golden",
+          "input": {
+            "cores": 4,
+            "spindles": 0,
+            "poolSize": 8
+          },
+          "expected": {
+            "pools": 1,
+            "perPool": 8,
+            "serverPerInstance": 8,
+            "totalServers": 8,
+            "usable": 97,
+            "headroom": 89,
+            "largestPoolSize": 97,
+            "cpuTarget": 8,
+            "clientsTotal": 100,
+            "clientRatio": 12.5,
+            "descriptors": 108,
+            "servedClients": 100,
+            "status": "ok"
+          }
+        },
+        {
+          "name": "Largest pool size that fits exactly",
+          "kind": "golden",
+          "input": {
+            "cores": 48,
+            "databases": 3,
+            "poolSize": 31,
+            "reserveSize": 1
+          },
+          "expected": {
+            "pools": 3,
+            "perPool": 32,
+            "serverPerInstance": 96,
+            "totalServers": 96,
+            "usable": 97,
+            "headroom": 1,
+            "largestPoolSize": 31,
+            "cpuTarget": 97,
+            "clientsTotal": 100,
+            "clientRatio": 1.08,
+            "descriptors": 196,
+            "servedClients": 100,
+            "status": "ok"
+          }
+        },
+        {
+          "name": "Ten-connection server with three reserved",
+          "kind": "boundary",
+          "input": {
+            "maxConnections": 10,
+            "cores": 2,
+            "poolSize": 20
+          },
+          "expected": {
+            "pools": 1,
+            "perPool": 20,
+            "serverPerInstance": 20,
+            "totalServers": 20,
+            "usable": 7,
+            "headroom": -13,
+            "largestPoolSize": 7,
+            "cpuTarget": 5,
+            "clientsTotal": 100,
+            "clientRatio": 5.0,
+            "descriptors": 120,
+            "servedClients": 100,
+            "status": "over"
+          }
+        },
+        {
+          "name": "One client connection allowed",
+          "kind": "boundary",
+          "input": {
+            "maxClientConn": 1,
+            "poolSize": 1
+          },
+          "expected": {
+            "pools": 1,
+            "perPool": 1,
+            "serverPerInstance": 1,
+            "totalServers": 1,
+            "usable": 97,
+            "headroom": 96,
+            "largestPoolSize": 97,
+            "cpuTarget": 33,
+            "clientsTotal": 1,
+            "clientRatio": 1.0,
+            "descriptors": 2,
+            "servedClients": 1,
+            "status": "ok"
+          }
+        },
+        {
+          "name": "Every knob pushed high at once",
+          "kind": "boundary",
+          "input": {
+            "maxConnections": 1000000,
+            "superuserReserved": 0,
+            "cores": 4096,
+            "spindles": 1000,
+            "instances": 1000,
+            "databases": 100,
+            "users": 100,
+            "poolSize": 100,
+            "reserveSize": 100,
+            "maxClientConn": 10000000
+          },
+          "expected": {
+            "pools": 10000,
+            "perPool": 200,
+            "serverPerInstance": 2000000,
+            "totalServers": 2000000000,
+            "usable": 1000000,
+            "headroom": -1999000000,
+            "largestPoolSize": 0,
+            "cpuTarget": 9192,
+            "clientsTotal": 10000000000,
+            "clientRatio": 10.0,
+            "descriptors": 12000000,
+            "servedClients": 10000000,
+            "status": "over"
+          }
+        },
+        {
+          "name": "Single core, one spindle, one connection",
+          "kind": "boundary",
+          "input": {
+            "maxConnections": 1,
+            "superuserReserved": 0,
+            "cores": 1,
+            "spindles": 1,
+            "poolSize": 1,
+            "maxClientConn": 1
+          },
+          "expected": {
+            "pools": 1,
+            "perPool": 1,
+            "serverPerInstance": 1,
+            "totalServers": 1,
+            "usable": 1,
+            "headroom": 0,
+            "largestPoolSize": 1,
+            "cpuTarget": 3,
+            "clientsTotal": 1,
+            "clientRatio": 1.0,
+            "descriptors": 2,
+            "servedClients": 1,
+            "status": "ok"
+          }
+        },
+        {
+          "name": "Empty max_connections is refused",
+          "kind": "validation",
+          "input": {
+            "maxConnections": ""
+          },
+          "expected": {
+            "error": "Enter the server's max_connections."
+          }
+        },
+        {
+          "name": "Zero max_connections is refused",
+          "kind": "validation",
+          "input": {
+            "maxConnections": "0"
+          },
+          "expected": {
+            "error": "max_connections must be a whole number between 1 and 1,000,000 connections."
+          }
+        },
+        {
+          "name": "Fractional max_connections is refused",
+          "kind": "validation",
+          "input": {
+            "maxConnections": "1.5"
+          },
+          "expected": {
+            "error": "max_connections must be a whole number between 1 and 1,000,000 connections."
+          }
+        },
+        {
+          "name": "Reserving every connection is refused",
+          "kind": "validation",
+          "input": {
+            "maxConnections": 100,
+            "superuserReserved": 100
+          },
+          "expected": {
+            "error": "Reserved superuser connections must be fewer than max_connections."
+          }
+        },
+        {
+          "name": "Zero cores is refused",
+          "kind": "validation",
+          "input": {
+            "cores": "0"
+          },
+          "expected": {
+            "error": "Database CPU cores must be a whole number between 1 and 4,096 cores."
+          }
+        },
+        {
+          "name": "Negative spindles are refused",
+          "kind": "validation",
+          "input": {
+            "spindles": "-1"
+          },
+          "expected": {
+            "error": "Effective spindles must be a whole number between 0 and 1,000 spindles."
+          }
+        },
+        {
+          "name": "Zero instances is refused",
+          "kind": "validation",
+          "input": {
+            "instances": "0"
+          },
+          "expected": {
+            "error": "PgBouncer instances must be a whole number between 1 and 1,000 instances."
+          }
+        },
+        {
+          "name": "Word databases are refused",
+          "kind": "validation",
+          "input": {
+            "databases": "abc"
+          },
+          "expected": {
+            "error": "Databases in the pool set must be a whole number between 1 and 10,000 databases."
+          }
+        },
+        {
+          "name": "Empty users is refused",
+          "kind": "validation",
+          "input": {
+            "users": ""
+          },
+          "expected": {
+            "error": "Enter how many users each database is pooled for."
+          }
+        },
+        {
+          "name": "Zero pool size is refused",
+          "kind": "validation",
+          "input": {
+            "poolSize": "0"
+          },
+          "expected": {
+            "error": "default_pool_size must be a whole number between 1 and 100,000 connections."
+          }
+        },
+        {
+          "name": "Negative reserve is refused",
+          "kind": "validation",
+          "input": {
+            "reserveSize": "-5"
+          },
+          "expected": {
+            "error": "reserve_pool_size must be a whole number between 0 and 100,000 connections."
+          }
+        },
+        {
+          "name": "Zero max_client_conn is refused",
+          "kind": "validation",
+          "input": {
+            "maxClientConn": "0"
+          },
+          "expected": {
+            "error": "max_client_conn must be a whole number between 1 and 10,000,000 connections."
+          }
+        },
+        {
+          "name": "Unknown pool mode is refused",
+          "kind": "validation",
+          "input": {
+            "poolMode": "mixed"
+          },
+          "expected": {
+            "error": "Pool mode must be session, transaction or statement."
+          }
+        }
+      ],
+      "listed": true
     }
   ]
 }

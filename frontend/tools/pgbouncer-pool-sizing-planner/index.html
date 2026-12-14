@@ -1,0 +1,398 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<script src="/assets/theme-init.js"></script>
+<title>PgBouncer Pool Sizing Planner — Virtual Tools</title>
+<meta name="description" content="Turn the PostgreSQL connection budget, CPU cores and your PgBouncer pools into the server connections the configuration demands, the headroom under max_connections, the largest pool size that fits and the file descriptors the pooler needs. Runs locally.">
+<link rel="stylesheet" href="/assets/style.css">
+<style>
+[hidden]{display:none!important}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:12px;margin:4px 0 6px}
+.field label{display:block;font-size:13px;font-weight:650;margin:0 0 5px;color:var(--text-dim,#9aa3b2);overflow-wrap:anywhere}
+.field input,.field select{box-sizing:border-box;width:100%;min-height:44px;padding:9px 11px;border-radius:8px;border:1px solid var(--border,#2a2f3a);background:var(--bg,#14181f);color:var(--text,#e6e6e6);font:inherit;font-variant-numeric:tabular-nums}
+.field select{cursor:pointer}
+.field input:focus,.field select:focus{outline:3px solid var(--accent,#6ea8fe);outline-offset:2px}
+.hint{font-size:12px;line-height:1.45;color:var(--text-dim,#9aa3b2);margin:6px 0 0}
+.actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:14px 0 4px}
+.actions button{font:inherit;font-weight:650;padding:10px 22px;border-radius:8px;border:1px solid var(--accent,#6ea8fe);background:var(--accent,#6ea8fe);color:#0b1017;cursor:pointer;min-height:44px}
+.actions button.secondary{background:transparent;color:var(--accent,#6ea8fe)}
+.actions button:hover{filter:brightness(1.08)}
+.actions button:focus{outline:3px solid var(--accent,#6ea8fe);outline-offset:2px}
+.err{color:var(--bad,#f87171);font-size:14px;margin:10px 0 0;min-height:1.3em}
+.empty{color:var(--text-dim,#9aa3b2);margin:16px 0}
+.verdict{display:inline-block;padding:5px 13px;border-radius:999px;font-size:13px;font-weight:750;letter-spacing:.02em;border:1px solid var(--border,#2a2f3a)}
+.verdict[data-state="ok"]{border-color:#2f9e64;background:rgba(47,158,100,.14);color:#5fd394}
+.verdict[data-state="review"]{border-color:#c79a2b;background:rgba(199,154,43,.14);color:#e3bd63}
+.verdict[data-state="over"]{border-color:#c2453f;background:rgba(194,69,63,.16);color:#f08d88}
+.big{font-size:clamp(2rem,7vw,2.8rem);font-weight:800;font-variant-numeric:tabular-nums;text-align:center;padding:10px 0 0;overflow-wrap:anywhere}
+.big small{display:block;font-size:.34em;font-weight:650;color:var(--text-dim,#9aa3b2);margin-top:2px}
+.summary{text-align:center;color:var(--text-dim,#9aa3b2);font-size:13.5px;margin:6px 0 16px;line-height:1.5}
+table{width:100%;display:table;border-collapse:collapse;margin:0 0 14px}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--border,#2a2f3a);font-size:13.5px;vertical-align:top;overflow-wrap:anywhere}
+th{font-weight:600;color:var(--text-dim,#9aa3b2);width:52%}
+td{font-family:ui-monospace,monospace;font-variant-numeric:tabular-nums}
+.warnings{list-style:none;padding:0;margin:0 0 14px}
+.warnings li{font-size:13.5px;line-height:1.55;padding:10px 12px;border-left:3px solid #c79a2b;background:var(--bg-elev,#171a21);border-radius:0 8px 8px 0;margin:0 0 8px}
+.advice{font-size:13.5px;line-height:1.6;margin:0;padding:12px 14px;border-left:3px solid var(--accent,#6ea8fe);background:var(--bg-elev,#171a21);border-radius:0 8px 8px 0}
+.note{font-size:13px;color:var(--text-dim,#9aa3b2);line-height:1.55;margin:14px 0 0}
+.note code{background:var(--bg-elev-2,#1e222b);padding:1px 5px;border-radius:4px}
+@media(max-width:480px){.grid{grid-template-columns:1fr;gap:10px}.actions button{flex:1 1 140px}table,tbody,tr{display:block}th{width:100%;display:block;border-bottom:0;padding-bottom:0}td{display:block;padding-top:2px}th,td{padding:6px 6px 2px}}
+</style>
+</head>
+<body>
+<div id="site-header"></div>
+<main>
+<div class="tool-header">
+<h1>PgBouncer Pool Sizing Planner</h1>
+<p>Turn the PostgreSQL connection budget, the server's cores and your PgBouncer pool layout into the server connections the configuration demands, the headroom under <code>max_connections</code>, the largest pool size that fits and the file descriptors the pooler may open.</p>
+</div>
+<div class="panel">
+<form id="pool-form" novalidate>
+<div class="grid">
+<div class="field"><label for="maxConnections">PostgreSQL max_connections</label><input id="maxConnections" type="number" inputmode="numeric" min="1" max="1000000" step="1" value="100"><span class="hint">The server's accepted connection limit; 100 is the default.</span></div>
+<div class="field"><label for="superuserReserved">Reserved for superusers</label><input id="superuserReserved" type="number" inputmode="numeric" min="0" max="1000000" step="1" value="3"><span class="hint"><code>superuser_reserved_connections</code>, 3 by default; PostgreSQL 16 also reserves <code>reserved_connections</code> on top.</span></div>
+<div class="field"><label for="cores">Database CPU cores</label><input id="cores" type="number" inputmode="numeric" min="1" max="4096" step="1" value="16"><span class="hint">Physical cores, not hyper-threads: the published sizing formula doubles this number.</span></div>
+<div class="field"><label for="spindles">Effective spindles</label><input id="spindles" type="number" inputmode="numeric" min="0" max="1000" step="1" value="1"><span class="hint">0 when the working set is fully cached, up to the real spindle count as the cache hit rate falls; a single SSD is usually counted as 1.</span></div>
+<div class="field"><label for="instances">PgBouncer instances</label><input id="instances" type="number" inputmode="numeric" min="1" max="1000" step="1" value="1"><span class="hint">Each pooler process keeps its own pools against the same database server.</span></div>
+<div class="field"><label for="databases">Databases in the pool set</label><input id="databases" type="number" inputmode="numeric" min="1" max="10000" step="1" value="1"><span class="hint">Databases configured in <code>[databases]</code>; a <code>*</code> entry gives every database its own pool.</span></div>
+<div class="field"><label for="users">Users per database</label><input id="users" type="number" inputmode="numeric" min="1" max="10000" step="1" value="1"><span class="hint">A pool exists per user and database pair, so 2 users on 3 databases make 6 pools.</span></div>
+<div class="field"><label for="poolSize">default_pool_size</label><input id="poolSize" type="number" inputmode="numeric" min="1" max="100000" step="1" value="20"><span class="hint">Server connections allowed per user/database pool; 20 is the PgBouncer default.</span></div>
+<div class="field"><label for="reserveSize">reserve_pool_size</label><input id="reserveSize" type="number" inputmode="numeric" min="0" max="100000" step="1" value="0"><span class="hint">Extra connections a busy pool may borrow; 0 disables the reserve.</span></div>
+<div class="field"><label for="maxClientConn">max_client_conn</label><input id="maxClientConn" type="number" inputmode="numeric" min="1" max="10000000" step="1" value="100"><span class="hint">Client connections per instance; 100 is the PgBouncer default.</span></div>
+<div class="field"><label for="poolMode">pool_mode</label><select id="poolMode"><option value="session">session</option><option value="transaction" selected>transaction</option><option value="statement">statement</option></select><span class="hint">Session pooling holds a server for the whole client session; transaction pooling returns it after each transaction.</span></div>
+</div>
+<div class="actions">
+<button type="submit" id="plan">Size the pools</button>
+<button type="button" class="secondary" id="reset">Reset</button>
+</div>
+</form>
+<p class="err" id="error" role="alert" aria-live="polite"></p>
+<p class="empty" id="empty">Choose Size the pools to see the server connections the configuration demands and the room left under max_connections.</p>
+<section id="result" hidden>
+<div style="text-align:center"><span class="verdict" id="verdict" data-state="ok">Fits max_connections</span></div>
+<div class="big" id="headline">0<small>server connections</small></div>
+<p class="summary" id="summary" role="status" aria-live="polite"></p>
+<table>
+<tbody id="rows"></tbody>
+</table>
+<ul class="warnings" id="warnings"></ul>
+<p class="advice" id="advice"></p>
+</section>
+<p class="note">PgBouncer allows <code>default_pool_size</code> server connections per user/database pair and <code>reserve_pool_size</code> more that a pool only borrows after <code>reserve_pool_timeout</code>, so the connections this configuration can open are the pools multiplied by the pool size plus the reserve, once per instance. Those connections all land on one PostgreSQL server, which accepts <code>max_connections</code> in total and holds <code>superuser_reserved_connections</code> back for superusers, so the usable budget is the difference. The CPU-based target follows the long-standing PostgreSQL wiki formula <code>(cores x 2) + effective spindles</code> for the number of connections actively doing work, counted on physical cores; it is a starting point for tuning, not a hard limit, and the page treats 0 spindles as a fully cached working set. The file-descriptor figure is PgBouncer's own theoretical maximum, <code>max_client_conn</code> plus the server connections one instance may hold, and it usually needs a raised <code>ulimit -n</code>. The arithmetic is this page's own: it assumes every pool reaches its configured size, one database server behind the poolers, no <code>max_db_connections</code> or <code>max_user_connections</code> caps, and no replication or monitoring connections beyond the reserved slots. It sizes connections only: memory per connection, CPU load, query latency and failover are out of scope. Every number stays in your browser.</p>
+</div>
+</main>
+<script src="/assets/app.js"></script>
+<script>
+/* pgbouncer-pool-core:start */
+var PgBouncerPoolCore = (function(){
+  "use strict";
+  var DEFAULTS = {
+    maxConnections: 100,
+    superuserReserved: 3,
+    cores: 16,
+    spindles: 1,
+    instances: 1,
+    databases: 1,
+    users: 1,
+    poolSize: 20,
+    reserveSize: 0,
+    maxClientConn: 100,
+    poolMode: "transaction"
+  };
+  var MODES = {
+    session: "session pooling: the server stays with the client until it disconnects",
+    transaction: "transaction pooling: the server returns to the pool after each transaction",
+    statement: "statement pooling: the server returns after each statement and multi-statement transactions are refused"
+  };
+  var LABELS = {
+    ok: "Fits max_connections",
+    review: "Review the pool size",
+    over: "Over max_connections"
+  };
+
+  function fail(message){ throw new Error(message); }
+  function group(value){
+    return String(value).replace(/\B(?=(?:\d{3})+(?!\d))/g, ",");
+  }
+  function roundHalf(value, places){
+    var factor = Math.pow(10, places);
+    var scaled = value * factor;
+    var rounded = scaled >= 0 ? Math.floor(scaled + 0.5) : -Math.floor(-scaled + 0.5);
+    return Object.is(rounded / factor, -0) ? 0 : rounded / factor;
+  }
+  function decimal(value){
+    var text = String(roundHalf(value, 2));
+    var parts = text.split(".");
+    return group(parts[0]) + (parts.length > 1 ? "." + parts[1] : "");
+  }
+  function pick(value, fallback){
+    if (value === undefined || value === null) return fallback;
+    return value;
+  }
+  function wholeOf(value, label, min, max, unit, missing){
+    var bound = " between " + group(min) + " and " + group(max) + " " + unit + ".";
+    var message = label + " must be a whole number" + bound;
+    if (typeof value === "number"){
+      if (!Number.isInteger(value) || value < min || value > max) fail(message);
+      return value;
+    }
+    var text = String(value).trim();
+    if (text === "") fail(missing);
+    if (!/^\d{1,15}$/.test(text)) fail(message);
+    var number = Number(text);
+    if (number < min || number > max) fail(message);
+    return number;
+  }
+  function modeOf(value){
+    var text = String(value === undefined || value === null ? DEFAULTS.poolMode : value).trim().toLowerCase();
+    if (!MODES[text]) fail("Pool mode must be session, transaction or statement.");
+    return text;
+  }
+
+  function plan(input){
+    var data = input || {};
+    var maxConnections = wholeOf(pick(data.maxConnections, DEFAULTS.maxConnections), "max_connections", 1, 1000000, "connections", "Enter the server's max_connections.");
+    var superuserReserved = wholeOf(pick(data.superuserReserved, DEFAULTS.superuserReserved), "Superuser reserved connections", 0, 1000000, "connections", "Enter the reserved superuser connections, or 0.");
+    if (superuserReserved >= maxConnections) fail("Reserved superuser connections must be fewer than max_connections.");
+    var cores = wholeOf(pick(data.cores, DEFAULTS.cores), "Database CPU cores", 1, 4096, "cores", "Enter the database server's physical core count.");
+    var spindles = wholeOf(pick(data.spindles, DEFAULTS.spindles), "Effective spindles", 0, 1000, "spindles", "Enter the effective spindle count, or 0 when the working set is cached.");
+    var instances = wholeOf(pick(data.instances, DEFAULTS.instances), "PgBouncer instances", 1, 1000, "instances", "Enter the number of PgBouncer instances.");
+    var databases = wholeOf(pick(data.databases, DEFAULTS.databases), "Databases in the pool set", 1, 10000, "databases", "Enter how many databases the poolers serve.");
+    var users = wholeOf(pick(data.users, DEFAULTS.users), "Users per database", 1, 10000, "users", "Enter how many users each database is pooled for.");
+    var poolSize = wholeOf(pick(data.poolSize, DEFAULTS.poolSize), "default_pool_size", 1, 100000, "connections", "Enter the default_pool_size, at least 1.");
+    var reserveSize = wholeOf(pick(data.reserveSize, DEFAULTS.reserveSize), "reserve_pool_size", 0, 100000, "connections", "Enter the reserve pool size, or 0 to disable it.");
+    var maxClientConn = wholeOf(pick(data.maxClientConn, DEFAULTS.maxClientConn), "max_client_conn", 1, 10000000, "connections", "Enter the client connection limit, at least 1.");
+    var poolMode = modeOf(pick(data.poolMode, DEFAULTS.poolMode));
+
+    var pools = databases * users;
+    var perPool = poolSize + reserveSize;
+    var serverPerInstance = pools * perPool;
+    var totalServers = instances * serverPerInstance;
+    var usable = maxConnections - superuserReserved;
+    var headroom = usable - totalServers;
+    var poolsPerInstance = pools;
+    var largestPoolSize = Math.floor(usable / (instances * poolsPerInstance)) - reserveSize;
+    if (largestPoolSize < 0) largestPoolSize = 0;
+    var cpuTarget = cores * 2 + spindles;
+    var clientsTotal = instances * maxClientConn;
+    var clientRatio = roundHalf(maxClientConn / (pools * poolSize), 2);
+    var descriptors = maxClientConn + serverPerInstance;
+    var servedClients = poolMode === "session"
+      ? Math.min(maxClientConn, serverPerInstance)
+      : maxClientConn;
+
+    var warnings = [];
+    if (headroom < 0){
+      warnings.push("The pools may open " + group(totalServers) + " server connections but only "
+        + group(usable) + " are usable (" + group(maxConnections) + " max_connections minus "
+        + group(superuserReserved) + " reserved), so clients will start to fail with \"too many connections\"."
+        + " Lower default_pool_size, the reserve, the pool count or the number of instances.");
+    }
+    if (totalServers > cpuTarget){
+      warnings.push(group(totalServers) + " server connections sit above the CPU-based target of "
+        + group(cpuTarget) + " (" + group(cores) + " cores x 2 + " + group(spindles)
+        + " spindles): PostgreSQL throughput normally falls away once more connections than that compete for the same cores.");
+    }
+    if (poolMode === "session" && clientRatio > 1){
+      warnings.push("In session pooling a client holds its server connection until it disconnects, so only "
+        + group(serverPerInstance) + " clients per instance can work at once and the rest of "
+        + group(maxClientConn) + " wait; transaction pooling returns the server after every transaction.");
+    }
+    if (reserveSize > 0){
+      warnings.push("The reserve of " + group(reserveSize) + " per pool only opens after reserve_pool_timeout,"
+        + " so it is committed headroom rather than spare capacity.");
+    }
+    if (descriptors > 1024){
+      warnings.push("PgBouncer may need " + group(descriptors) + " file descriptors per instance, above the usual"
+        + " 1024 soft limit, so raise ulimit -n on the pooler hosts.");
+    }
+    if (maxClientConn > serverPerInstance * 10 && poolMode !== "session"){
+      warnings.push("max_client_conn allows " + group(maxClientConn) + " clients per instance against "
+        + group(serverPerInstance) + " server connections, a ratio of " + decimal(clientRatio)
+        + ":1 — fine for short transactions, but long transactions will queue at this depth.");
+    }
+
+    var status = headroom < 0 ? "over" : ((totalServers > cpuTarget || (poolMode === "session" && clientRatio > 1)) ? "review" : "ok");
+    return {
+      maxConnections: maxConnections,
+      superuserReserved: superuserReserved,
+      cores: cores,
+      spindles: spindles,
+      instances: instances,
+      databases: databases,
+      users: users,
+      poolSize: poolSize,
+      reserveSize: reserveSize,
+      maxClientConn: maxClientConn,
+      poolMode: poolMode,
+      poolModeNote: MODES[poolMode],
+      pools: pools,
+      perPool: perPool,
+      serverPerInstance: serverPerInstance,
+      totalServers: totalServers,
+      usable: usable,
+      headroom: headroom,
+      largestPoolSize: largestPoolSize,
+      cpuTarget: cpuTarget,
+      clientsTotal: clientsTotal,
+      clientRatio: clientRatio,
+      descriptors: descriptors,
+      servedClients: servedClients,
+      status: status,
+      statusLabel: LABELS[status],
+      warnings: warnings
+    };
+  }
+
+  return {
+    DEFAULTS: DEFAULTS,
+    LABELS: LABELS,
+    MODES: MODES,
+    plan: plan
+  };
+}());
+/* pgbouncer-pool-core:end */
+(function(){
+  "use strict";
+  var form = document.getElementById("pool-form");
+  var error = document.getElementById("error");
+  var empty = document.getElementById("empty");
+  var result = document.getElementById("result");
+  var rows = document.getElementById("rows");
+  var verdict = document.getElementById("verdict");
+  var headline = document.getElementById("headline");
+  var summary = document.getElementById("summary");
+  var warnings = document.getElementById("warnings");
+  var advice = document.getElementById("advice");
+  var fields = ["maxConnections", "superuserReserved", "cores", "spindles", "instances", "databases", "users", "poolSize", "reserveSize", "maxClientConn", "poolMode"];
+
+  function number(value){
+    return new Intl.NumberFormat("en-US").format(value);
+  }
+  function decimal(value){
+    var parts = String(value).split(".");
+    return number(Number(parts[0])) + (parts.length > 1 ? "." + parts[1] : "");
+  }
+  function field(id){ return document.getElementById(id); }
+  function read(){
+    return {
+      maxConnections: field("maxConnections").value,
+      superuserReserved: field("superuserReserved").value,
+      cores: field("cores").value,
+      spindles: field("spindles").value,
+      instances: field("instances").value,
+      databases: field("databases").value,
+      users: field("users").value,
+      poolSize: field("poolSize").value,
+      reserveSize: field("reserveSize").value,
+      maxClientConn: field("maxClientConn").value,
+      poolMode: field("poolMode").value
+    };
+  }
+  function row(label, value){
+    var tr = document.createElement("tr");
+    var th = document.createElement("th");
+    th.scope = "row";
+    th.textContent = label;
+    var td = document.createElement("td");
+    td.textContent = value;
+    tr.appendChild(th);
+    tr.appendChild(td);
+    rows.appendChild(tr);
+  }
+  function plural(count, one, many){
+    return number(count) + " " + (count === 1 ? one : many);
+  }
+  function adviceFor(plan){
+    var perPool = plan.reserveSize > 0
+      ? plan.poolSize + " plus a " + plan.reserveSize + " reserve"
+      : String(plan.poolSize);
+    var head = plan.pools + " user/database " + (plan.pools === 1 ? "pool" : "pools")
+      + " at a pool size of " + perPool + " allow " + number(plan.serverPerInstance)
+      + " server " + (plan.serverPerInstance === 1 ? "connection" : "connections") + " per instance, "
+      + number(plan.totalServers) + " in total against a usable budget of " + number(plan.usable) + ".";
+    var fit = plan.headroom >= 0
+      ? " That leaves " + number(plan.headroom) + " connections spare, and the largest default_pool_size "
+        + "that still fits is " + number(plan.largestPoolSize) + "."
+      : " That overshoots the budget by " + number(-plan.headroom) + " connections.";
+    var target = " The CPU-based target for " + plural(plan.cores, "core", "cores") + " and "
+      + plural(plan.spindles, "spindle", "spindles") + " is " + number(plan.cpuTarget) + " active connections";
+    if (plan.totalServers > plan.cpuTarget){
+      target += ", which this layout exceeds even though the pools themselves fit: PgBouncer queues the clients, but the database will be the bottleneck.";
+    } else {
+      target += ", so the layout stays inside what the server can work on at once.";
+    }
+    return head + fit + target;
+  }
+  function render(plan){
+    verdict.textContent = plan.statusLabel;
+    verdict.setAttribute("data-state", plan.status);
+    headline.textContent = number(plan.totalServers) + (plan.totalServers === 1 ? " server connection" : " server connections");
+    var caption = document.createElement("small");
+    caption.textContent = "across " + plural(plan.instances, "PgBouncer instance", "PgBouncer instances");
+    headline.appendChild(caption);
+    summary.textContent = number(plan.usable) + " usable of " + number(plan.maxConnections) + " max_connections · "
+      + (plan.headroom >= 0 ? number(plan.headroom) + " spare" : "over by " + number(-plan.headroom))
+      + " · largest pool size that fits " + number(plan.largestPoolSize)
+      + " · CPU-based target " + number(plan.cpuTarget);
+    rows.textContent = "";
+    row("Usable server connections", number(plan.usable) + " (" + number(plan.maxConnections) + " max_connections − " + number(plan.superuserReserved) + " reserved)");
+    row("Pools per instance", number(plan.pools) + " (" + number(plan.databases) + " databases x " + number(plan.users) + " users)");
+    row("Server connections per pool", number(plan.perPool) + " (" + number(plan.poolSize) + " pool size" + (plan.reserveSize > 0 ? " + " + number(plan.reserveSize) + " reserve" : "") + ")");
+    row("Server connections per instance", number(plan.serverPerInstance));
+    row("Server connections in total", number(plan.totalServers) + " across " + plural(plan.instances, "instance", "instances"));
+    row("Headroom under the budget", plan.headroom >= 0 ? number(plan.headroom) + " connections" : "over by " + number(-plan.headroom) + " connections");
+    row("Largest default_pool_size that fits", plan.largestPoolSize > 0 ? number(plan.largestPoolSize) + " per pool" : "no pool size fits this layout");
+    row("CPU-based target (cores x 2 + spindles)", number(plan.cpuTarget) + " active connections");
+    row("Client connections", number(plan.maxClientConn) + " per instance, " + number(plan.clientsTotal) + " in total");
+    row("Clients per server connection", decimal(plan.clientRatio) + ":1" + (plan.poolMode === "session" ? " (session pooling serves one client per server at a time)" : ""));
+    row("Clients working at once per instance", number(plan.servedClients));
+    row("File descriptors PgBouncer may need", number(plan.descriptors) + " per instance");
+    row("pool_mode", plan.poolMode + " — " + plan.poolModeNote);
+    warnings.textContent = "";
+    plan.warnings.forEach(function(text){
+      var item = document.createElement("li");
+      item.textContent = text;
+      warnings.appendChild(item);
+    });
+    advice.textContent = adviceFor(plan);
+    empty.hidden = true;
+    result.hidden = false;
+  }
+  function run(){
+    try {
+      var plan = PgBouncerPoolCore.plan(read());
+      error.textContent = "";
+      render(plan);
+    } catch (problem) {
+      error.textContent = problem.message;
+      result.hidden = true;
+      empty.hidden = false;
+      warnings.textContent = "";
+    }
+  }
+  form.addEventListener("submit", function(event){
+    event.preventDefault();
+    run();
+  });
+  document.getElementById("reset").addEventListener("click", function(){
+    var values = PgBouncerPoolCore.DEFAULTS;
+    fields.forEach(function(id){
+      field(id).value = values[id];
+    });
+    error.textContent = "";
+    run();
+    field("maxConnections").focus();
+  });
+  fields.forEach(function(id){
+    field(id).addEventListener("input", function(){
+      if (error.textContent) error.textContent = "";
+    });
+  });
+  run();
+}());
+</script>
+</body>
+</html>
