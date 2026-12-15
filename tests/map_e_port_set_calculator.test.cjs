@@ -55,8 +55,8 @@ assert.deepEqual(rivals.map((tool) => tool.slug), [slug], 'only the new record m
 assert.equal(fs.readdirSync(path.join(root, 'frontend/tools')).filter((name) => name === slug).length, 1);
 
 // ---- Catalog totals and the Networking count.
-assert.equal(catalog.tools.length, 2990, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed !== false).length, 2728, 'public tools');
+assert.equal(catalog.tools.length, 2991, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed !== false).length, 2729, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Networking').length, 77, 'Networking count');
 
 const close = (actual, expected, message) => {
