@@ -286,8 +286,8 @@ for (const tool of catalog.tools) {
 }
 
 // ---- Catalog totals and the category this tool joins.
-assert.equal(catalog.tools.length, 2997, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2735, 'public tools');
+assert.equal(catalog.tools.length, 2998, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2736, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Mechanical & Structural Engineering').length, 77,
   'Mechanical & structural count');
 
