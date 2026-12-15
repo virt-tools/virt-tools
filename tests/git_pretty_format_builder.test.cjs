@@ -128,24 +128,28 @@ assert.equal(C.relativeDate(referenceNow - 364 * 86400, referenceNow), '12 month
 assert.equal(C.relativeDate(referenceNow - 1825 * 86400, referenceNow), '5 years ago');
 assert.equal(C.relativeDate(referenceNow - 730 * 86400, referenceNow), '2 years ago');
 
-// ---- A real git binary is the oracle when it is on PATH.
+// ---- A real git binary is the oracle when it is on PATH. The fixture runs in
+// its own directory, so ambient GIT_* variables (set when this suite is called
+// from a git hook) are stripped; otherwise git would act on the calling repo.
+const ambient = Object.fromEntries(
+  Object.entries(process.env).filter(([key]) => !key.startsWith('GIT_')));
 let gitAvailable = true;
 try {
-  execFileSync('git', ['--version'], { stdio: 'ignore' });
+  execFileSync('git', ['--version'], { stdio: 'ignore', env: ambient });
 } catch {
   gitAvailable = false;
 }
 
 if (gitAvailable){
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gpf-suite-'));
-  const git = (...args) => execFileSync('git', args, { cwd: dir, encoding: 'utf8' });
   const identity = {
     GIT_AUTHOR_NAME: 'Alice Adams', GIT_AUTHOR_EMAIL: 'alice.adams@example.com',
     GIT_COMMITTER_NAME: 'Bob Brown', GIT_COMMITTER_EMAIL: 'bob.brown@example.org',
     GIT_AUTHOR_DATE: '2024-03-11T07:00:00+02:00', GIT_COMMITTER_DATE: '2024-03-11T07:02:00+02:00'
   };
+  const fixtureEnv = { ...ambient, ...identity };
+  const git = (...args) => execFileSync('git', args, { cwd: dir, encoding: 'utf8', env: fixtureEnv });
   try {
-    Object.assign(process.env, identity);
     git('init', '-q', '-b', 'main', dir);
     git('config', 'user.name', 'Fixture Bot');
     git('config', 'user.email', 'fixture@example.invalid');
@@ -243,7 +247,7 @@ if (gitAvailable){
       const dateText = new Date(epoch * 1000).toISOString().replace('Z', '+00:00');
       execFileSync('git', ['-c', 'user.name=R', '-c', 'user.email=r@example.invalid', 'commit', '-q',
         '--allow-empty', '-m', 'probe ' + offset],
-      { cwd: dir, env: { ...process.env, GIT_AUTHOR_DATE: dateText, GIT_COMMITTER_DATE: dateText }, encoding: 'utf8' });
+      { cwd: dir, env: { ...fixtureEnv, GIT_AUTHOR_DATE: dateText, GIT_COMMITTER_DATE: dateText }, encoding: 'utf8' });
       assert.equal(C.relativeDate(epoch, Math.floor(Date.now() / 1000)),
         git('log', '-1', '--date=relative', '--pretty=format:%ad'), 'offset ' + offset);
     }
