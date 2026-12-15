@@ -1,0 +1,547 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<script src="/assets/theme-init.js"></script>
+<title>Kernel Command Line Builder &mdash; Virtual Tools</title>
+<meta name="description" content="Check a Linux kernel command line parameter by parameter: which options the kernel reads, which belong to the initramfs, systemd or a driver, which value shapes are documented, and which risky switches are set.">
+<link rel="stylesheet" href="/assets/style.css">
+<style>
+[hidden]{display:none !important}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,160px),1fr));gap:10px}
+.field{display:flex;flex-direction:column;gap:5px;margin:0;min-width:0}
+.field label{font-size:12.5px;color:var(--text-dim,#9aa3b2);line-height:1.3}
+textarea.cmd,input.num,select.sel{box-sizing:border-box;width:100%;padding:9px 11px;border-radius:8px;min-height:46px;
+  border:1px solid var(--border,#2a2f3a);background:var(--bg-elev,#171a21);color:var(--text,#e6e6e6);
+  font:inherit;font-size:16px;line-height:1.45;outline:none}
+textarea.cmd{min-height:84px;resize:vertical;font-family:ui-monospace,monospace;font-size:14px}
+input.num{font-family:ui-monospace,monospace}
+select.sel{cursor:pointer}
+textarea.cmd:focus-visible,input.num:focus-visible,select.sel:focus-visible{outline:2px solid var(--accent,#6ea8fe);outline-offset:1px}
+input.num:disabled{opacity:.55}
+.hint{color:var(--text-dim,#9aa3b2);font-size:12.5px;margin:12px 0 0;line-height:1.5}
+.actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:14px 0 0}
+.actions button{font:inherit;font-weight:600;padding:10px 22px;border-radius:8px;min-height:46px;cursor:pointer;
+  border:1px solid var(--border,#2a2f3a);background:var(--bg-elev,#171a21);color:var(--text,#e6e6e6)}
+.actions button.primary{background:var(--accent,#6ea8fe);border-color:var(--accent,#6ea8fe);color:#0b1017;padding:10px 24px}
+.actions button:hover{filter:brightness(1.08)}
+.actions button:focus-visible{outline:3px solid var(--accent,#6ea8fe);outline-offset:2px}
+.addbox{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;gap:10px;align-items:end;margin:14px 0 0}
+@media (max-width:640px){.addbox{grid-template-columns:minmax(0,1fr)}}
+.err{color:var(--bad,#f87171);font-size:13px;margin:10px 0 0;min-height:1.2em;line-height:1.45}
+.out{background:var(--bg-elev,#171a21);border:1px solid var(--border,#2a2f3a);border-radius:10px;padding:16px;margin:16px 0 0}
+.out .label{text-align:center;font-size:11px;letter-spacing:.09em;text-transform:uppercase;color:var(--text-dim,#9aa3b2)}
+.out .big{font-size:clamp(1.2rem,5.2vw,1.6rem);font-weight:800;text-align:center;padding:2px 0 4px;overflow-wrap:anywhere;line-height:1.3}
+.out .sub{text-align:center;color:var(--text-dim,#9aa3b2);font-size:13px;margin:6px 0 0;line-height:1.5;overflow-wrap:anywhere}
+.warn{margin:12px 0 0;padding:0;list-style:none}
+.warn li{background:rgba(248,113,113,.10);border-left:3px solid var(--bad,#f87171);border-radius:4px;
+  padding:7px 10px;margin:6px 0 0;font-size:13px;line-height:1.45}
+.warn li.note{background:rgba(110,168,254,.10);border-left-color:var(--accent,#6ea8fe)}
+.stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:14px 0 0}
+.stat{background:var(--bg,#0e1117);border:1px solid var(--border,#2a2f3a);border-radius:8px;padding:8px 10px;min-width:0}
+.stat .k{display:block;font-size:11px;color:var(--text-dim,#9aa3b2);letter-spacing:.04em;text-transform:uppercase}
+.stat .v{display:block;font-family:ui-monospace,monospace;font-size:14px;margin-top:3px;overflow-wrap:anywhere}
+.line{background:var(--bg,#0e1117);border:1px solid var(--border,#2a2f3a);border-radius:8px;padding:10px 12px;margin:14px 0 0;
+  font-family:ui-monospace,monospace;font-size:13.5px;line-height:1.55;overflow-wrap:anywhere;white-space:pre-wrap}
+.ref{width:100%;border-collapse:collapse;margin:18px 0 0;font-size:13.5px}
+.ref caption{caption-side:top;text-align:left;color:var(--text-dim,#9aa3b2);font-size:12.5px;padding:0 0 6px;line-height:1.45}
+.ref th,.ref td{border-bottom:1px solid var(--border,#2a2f3a);padding:7px 8px;text-align:left;vertical-align:top}
+.ref thead th{color:var(--text-dim,#9aa3b2);font-weight:600;font-size:12px;letter-spacing:.03em}
+.ref tbody th{font-weight:500}
+.ref td.mono{font-family:ui-monospace,monospace;overflow-wrap:anywhere}
+.ref td.what{color:var(--text,#e6e6e6)}
+.ref td.what .bad{color:var(--bad,#f87171);font-weight:600}
+.note{color:var(--text-dim,#9aa3b2);font-size:12.5px;line-height:1.55;margin:18px 0 0}
+@media (min-width:700px){.stats{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media (max-width:640px){
+  .actions button{flex:1 1 auto}
+  .ref thead{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+  .ref,.ref tbody{display:block;width:100%}
+  .ref caption{display:block;width:100%}
+  .ref tr{display:block;border-bottom:1px solid var(--border,#2a2f3a);padding:8px 0}
+  .ref th,.ref td{display:block;width:auto;border:0;padding:1px 0;white-space:normal}
+  .ref tbody th{font-size:14px;font-weight:600;margin-bottom:3px}
+  .ref td.mono,.ref td.what{font-size:13.5px}
+}
+</style>
+</head>
+<body>
+<div id="site-header"></div>
+<main>
+<div class="tool-header">
+<h1>Kernel Command Line Builder</h1>
+<p>Paste the kernel command line from your boot loader and read it one parameter at a time: what the kernel itself parses, what belongs to the initramfs, systemd or a driver, what falls through to init, and whether the value matches the documented format.</p>
+</div>
+<div class="panel">
+<form id="cmd-form" novalidate>
+<div class="field">
+<label for="cmdline">Kernel command line</label>
+<textarea class="cmd" id="cmdline" rows="3" spellcheck="false" autocomplete="off" aria-describedby="cmd-help">root=/dev/nvme0n1p2 ro quiet splash intel_iommu=on iommu=pt mitigations=auto,nosmt</textarea>
+</div>
+<p class="hint" id="cmd-help">Spaces separate parameters, and quotes hold a value that contains spaces. Everything after a lone <code>--</code> is passed to init, not to the kernel.</p>
+<div class="addbox">
+<div class="field">
+<label for="add-name">Add a parameter</label>
+<select class="sel" id="add-name" aria-describedby="cmd-help"></select>
+</div>
+<div class="field">
+<label for="add-value">Value</label>
+<input class="num" id="add-value" type="text" inputmode="text" autocomplete="off" spellcheck="false" value="">
+</div>
+<button type="button" id="add">Add to line</button>
+</div>
+<div class="err" id="cmd-err" role="alert" aria-live="polite"></div>
+<div class="actions">
+<button type="submit" class="primary" id="submit">Check the line</button>
+<button type="reset" id="reset">Reset</button>
+</div>
+</form>
+<div class="out" id="cmd-out" aria-live="polite" aria-atomic="true"></div>
+<table class="ref" id="cmd-table" hidden>
+<caption id="cmd-caption">Parameters in the order they were written. Nothing is removed or reordered, so a parameter that appears twice is listed twice and flagged.</caption>
+<thead>
+<tr><th scope="col">Parameter</th><th scope="col">Read as</th><th scope="col">What it does</th></tr>
+</thead>
+<tbody id="cmd-rows"></tbody>
+</table>
+<p class="note" id="note">The kernel reads the command line up to a lone <code>--</code>. An option it recognizes is applied; a name it does not recognize and that has no dot is not an error, because it is handed to init instead: written as <code>name=value</code> it becomes an environment variable for the first process, and written bare it becomes one of that process's arguments, which is how <code>splash</code> and <code>single</code> reach the init system. A name with a dot is a module or subsystem parameter, so the kernel passes it to that driver and the value cannot be checked here. The <code>rd.</code> prefix marks the initramfs copy of a parameter, read before the root filesystem exists. This page knows a curated set of kernel options from the kernel's own parameter list and a handful of systemd options; anything else is reported as unlisted rather than guessed at. It checks shapes, not suitability: whether an option is right for your machine, and whether it is accepted on your kernel version, is a question for the documentation for that version. Nothing is stored, uploaded or sent anywhere.</p>
+</div>
+</main>
+<script src="/assets/app.js"></script>
+<script>
+/* kcmdline-core:start */
+var KernelCmdlineCore = (function(){
+  "use strict";
+  var PARAMS = {
+    "root": { c: "kernel", v: "text", m: "Root filesystem device, or one of ram, nfs, cifs, mtd or ubi." },
+    "rootfstype": { c: "kernel", v: "text", m: "Filesystem type used for the root device." },
+    "rootwait": { c: "kernel", v: "none", m: "Waits for the root device indefinitely before mounting it." },
+    "ro": { c: "kernel", v: "none", m: "Mounts the root filesystem read-only at boot." },
+    "rw": { c: "kernel", v: "none", m: "Mounts the root filesystem read-write at boot." },
+    "quiet": { c: "kernel", v: "none", m: "Disables most log messages." },
+    "debug": { c: "kernel", v: "none", m: "Enables kernel debugging messages (events log level)." },
+    "ignore_loglevel": { c: "kernel", v: "none", m: "Prints every kernel message to the console, ignoring the loglevel." },
+    "loglevel": { c: "kernel", v: "int", min: 0, max: 7, m: "Console loglevel: messages below it reach the console. 0 is KERN_EMERG and 7 is KERN_DEBUG." },
+    "console": { c: "kernel", v: "text", m: "Output console device and options, such as ttyS0,115200n8." },
+    "init": { c: "kernel", v: "path", m: "Runs this binary instead of /sbin/init." },
+    "rdinit": { c: "kernel", v: "path", m: "Runs this binary instead of /init from the initramfs." },
+    "mitigations": { c: "kernel", v: "enum", e: ["off", "auto", "auto,nosmt"], extra: true, dv: "auto",
+      m: "Controls the optional mitigations for CPU vulnerabilities; auto is the default, auto,nosmt also turns SMT off where a mitigation needs it.",
+      advisory: { "off": "mitigations=off disables every optional CPU mitigation: it buys performance by leaving the machine exposed to the CPU vulnerabilities those mitigations were built for." } },
+    "maxcpus": { c: "kernel", v: "int", min: 0, m: "Limits how many CPUs the kernel brings up at boot; maxcpus=0 is the same as nosmp." },
+    "nosmp": { c: "kernel", v: "none", m: "Makes an SMP kernel act as a uniprocessor and disables the IO APIC." },
+    "nosmt": { c: "kernel", v: "force", m: "Disables symmetric multithreading; nosmt=force also stops it being re-enabled through sysfs." },
+    "isolcpus": { c: "kernel", v: "cpu", m: "Isolates the listed CPUs from the scheduler's load balancing and other disturbance." },
+    "nohz_full": { c: "kernel", v: "cpu", m: "Stops the tick on the listed CPUs whenever possible, in a kernel built with CONFIG_NO_HZ_FULL." },
+    "transparent_hugepage": { c: "kernel", v: "enum", e: ["always", "madvise", "never"], m: "Default policy for transparent hugepages." },
+    "iommu": { c: "kernel", v: "enum", e: ["off", "force", "noforce", "merge", "nomerge", "biomerge", "panic", "nopanic", "pt", "nopt", "soft", "usedac"], dv: "pt",
+      m: "Controls the x86 IOMMU: force and noforce decide whether it is used, pt selects passthrough mode, soft falls back to bounce buffering.",
+      advisory: { "off": "iommu=off leaves the IOMMU uninitialised, so DMA is no longer confined to the addresses a driver was given." } },
+    "intel_iommu": { c: "kernel", v: "enum", e: ["on", "off", "igfx_off", "strict", "sp_off", "sm_on", "sm_off", "tboot_noforce"], dv: "on", m: "Option for the Intel IOMMU (DMAR) driver: on and off switch it, igfx_off keeps the graphics device outside it." },
+    "amd_iommu": { c: "kernel", v: "text", m: "Option for the AMD IOMMU driver." },
+    "pcie_aspm": { c: "kernel", v: "enum", e: ["off", "force"],
+      m: "off leaves the PCIe link power state as the firmware configured it, force enables Active State Power Management on devices that claim not to support it.",
+      advisory: { "force": "pcie_aspm=force can lock a machine up: the kernel's own documentation warns about it." } },
+    "panic": { c: "kernel", v: "int", min: -2147483648, m: "Seconds to wait after a panic before rebooting; 0 waits forever and a negative value reboots at once." },
+    "oops": { c: "kernel", v: "enum", e: ["panic"], m: "oops=panic panics on an oops instead of only killing the faulty process." },
+    "nowatchdog": { c: "kernel", v: "none", m: "Disables both lockup detectors, the soft-lockup detector and the NMI hard-lockup watchdog.",
+      warn: "nowatchdog turns off both lockup detectors, so a CPU that stops responding no longer triggers a panic or a reboot." },
+    "nokaslr": { c: "kernel", v: "none", m: "Disables kernel and module base address randomisation, which helps a debugger but weakens a mitigation.",
+      warn: "nokaslr disables address space layout randomisation for the kernel and its modules." },
+    "nomodeset": { c: "kernel", v: "none", m: "Keeps DRM and fbdev drivers from taking over the display the firmware already set up; only the system framebuffer remains." },
+    "resume": { c: "kernel", v: "text", m: "Partition holding the hibernation image." },
+    "module_blacklist": { c: "kernel", v: "list", m: "Comma-separated module names the kernel refuses to load." },
+    "acpi": { c: "kernel", v: "enum", e: ["force", "on", "off", "strict", "noirq", "rsdt", "copy_dsdt", "nospcr"], m: "How Advanced Configuration and Power Interface support is used: force and off override the default, noirq keeps ACPI out of IRQ routing." },
+    "systemd.unit": { c: "systemd", v: "text", m: "Boots the given unit instead of the default target." },
+    "systemd.mask": { c: "systemd", v: "list", m: "Masks the named units at boot." },
+    "systemd.wants": { c: "systemd", v: "list", m: "Starts the named units at boot." },
+    "systemd.debug_shell": { c: "systemd", v: "none", m: "Starts a debug shell on tty9." },
+    "systemd.crash_shell": { c: "systemd", v: "none", m: "Spawns a shell when the service manager crashes." },
+    "systemd.log_level": { c: "systemd", v: "enum", e: ["emerg", "alert", "crit", "err", "warning", "notice", "info", "debug"], m: "Log level for the boot process." },
+    "systemd.setenv": { c: "systemd", v: "text", m: "Sets an environment variable for the service manager." }
+  };
+  var CPU_RE = /^(?:[a-z_]+(?:,[a-z_]+)*,)?\d+(?:-\d+)?(?:,\d+(?:-\d+)?)*$/i;
+  var LIST_RE = /^[^,\s]+(?:,[^,\s]+)*$/;
+
+  var SUGGEST = ["quiet", "loglevel", "console", "ro", "rw", "root", "rootwait", "mitigations", "intel_iommu",
+    "iommu", "pcie_aspm", "panic", "nowatchdog", "nokaslr", "nomodeset", "maxcpus", "nosmt", "isolcpus",
+    "module_blacklist", "systemd.unit", "systemd.mask", "systemd.debug_shell"];
+
+  function text(value){
+    return String(value === undefined || value === null ? "" : value);
+  }
+
+  function tokenize(line){
+    var out = [];
+    var cur = "";
+    var quote = null;
+    var started = false;
+    var source = text(line);
+    for (var index = 0; index < source.length; index += 1){
+      var ch = source.charAt(index);
+      if (quote){
+        if (ch === quote){ quote = null; continue; }
+        if (ch === "\\" && index + 1 < source.length){ index += 1; cur += source.charAt(index); started = true; continue; }
+        cur += ch; started = true; continue;
+      }
+      if (ch === "\\" && index + 1 < source.length){ index += 1; cur += source.charAt(index); started = true; continue; }
+      if (ch === "\"" || ch === "'"){ quote = ch; started = true; continue; }
+      if (/\s/.test(ch)){
+        if (started){ out.push(cur); cur = ""; started = false; }
+        continue;
+      }
+      cur += ch; started = true;
+    }
+    if (quote) throw new Error("A quote is never closed: the command line has an unmatched " + (quote === "\"" ? "double" : "single") + " quote.");
+    if (started) out.push(cur);
+    return out;
+  }
+
+  function quoteToken(token){
+    if (/[\s"'\\]/.test(token)) return "\"" + token.replace(/\\/g, "\\\\").replace(/"/g, "\\\"") + "\"";
+    return token;
+  }
+
+  function splitToken(token){
+    var at = token.indexOf("=");
+    if (at < 0) return { name: token, value: null };
+    return { name: token.slice(0, at), value: token.slice(at + 1) };
+  }
+
+  function checkValue(name, spec, value){
+    if (value === null){
+      if (spec.v === "none" || spec.v === "force") return null;
+      return "\u201c" + name + "\u201d needs a value.";
+    }
+    if (spec.v === "none") return "\u201c" + name + "\u201d takes no value, so drop the \u201c=" + value + "\u201d.";
+    if (spec.v === "force") return value === "force" ? null : "\u201c" + name + "\u201d only accepts the value force, not \u201c" + value + "\u201d.";
+    if (spec.v === "enum"){
+      if (spec.e.indexOf(value) >= 0) return null;
+      if (spec.extra) return null;
+      return "\u201c" + name + "=" + value + "\u201d is not a documented value: use " + spec.e.join(", ") + ".";
+    }
+    if (spec.v === "int"){
+      if (!/^-?\d+$/.test(value)) return "\u201c" + name + "=" + value + "\u201d is not a whole number.";
+      var number = Number(value);
+      if (spec.min !== undefined && number < spec.min) return "\u201c" + name + "=" + value + "\u201d is below the documented minimum of " + spec.min + ".";
+      if (spec.max !== undefined && number > spec.max) return "\u201c" + name + "=" + value + "\u201d is above the documented maximum of " + spec.max + ".";
+      return null;
+    }
+    if (spec.v === "path"){
+      return value.charAt(0) === "/" ? null : "\u201c" + name + "\u201d wants an absolute path, so \u201c" + value + "\u201d needs a leading slash.";
+    }
+    if (spec.v === "cpu"){
+      return CPU_RE.test(value) ? null : "\u201c" + name + "=" + value + "\u201d is not a CPU list such as 2,4-6.";
+    }
+    if (spec.v === "list"){
+      return LIST_RE.test(value) ? null : "\u201c" + name + "=" + value + "\u201d is not a comma-separated list without spaces.";
+    }
+    return value.length ? null : "\u201c" + name + "\u201d has an empty value.";
+  }
+
+  function classify(token, isInitArg){
+    if (isInitArg){
+      return { token: token, kind: "after", read: "Argument to init",
+        what: "The kernel stops parsing at a lone -- and passes everything after it to init as an argument." };
+    }
+    if (!token.length){
+      return { token: "\u201c\u201d", kind: "empty", read: "Empty token", what: "An empty quoted token does nothing; remove the quotes." };
+    }
+    var parts = splitToken(token);
+    var name = parts.name;
+    var spec = PARAMS[name];
+    if (!name.length){
+      return { token: token, kind: "empty", read: "No parameter name", what: "There is an equals sign but no name in front of it." };
+    }
+    if (spec){
+      var problem = checkValue(name, spec, parts.value);
+      var advisory = null;
+      if (!problem){
+        if (spec.warn) advisory = spec.warn;
+        else if (spec.advisory && parts.value !== null && Object.prototype.hasOwnProperty.call(spec.advisory, parts.value)) advisory = spec.advisory[parts.value];
+      }
+      return {
+        token: token,
+        kind: spec.c,
+        read: (spec.c === "systemd" ? "systemd option" : "Kernel option") + (problem ? ", invalid value" : ""),
+        what: spec.m,
+        warn: advisory,
+        problem: problem
+      };
+    }
+    if (name.slice(0, 3) === "rd."){
+      return { token: token, kind: "initrd", read: "Initramfs option",
+        what: "The rd. prefix marks the initramfs copy of a parameter, read before the root filesystem is mounted." };
+    }
+    if (name.indexOf(".") > 0){
+      return { token: token, kind: "module", read: "Module parameter",
+        what: "A name with a dot belongs to a driver or subsystem, so the kernel hands it to that module and the value is not checked here." };
+    }
+    return { token: token, kind: "init", read: "Passed to init",
+      what: "The kernel does not know this name and it has no dot, so it goes to init: with a value it becomes an environment variable, without one it becomes an argument." };
+  }
+
+  function analyze(line){
+    var tokens = tokenize(line);
+    if (!tokens.length) throw new Error("Enter a kernel command line to check.");
+    var rows = [];
+    var warnings = [];
+    var counts = { kernel: 0, systemd: 0, initrd: 0, module: 0, init: 0, after: 0 };
+    var invalid = 0;
+    var seen = {};
+    var flags = {};
+    var after = false;
+    tokens.forEach(function(token){
+      if (!after && token === "--"){
+        after = true;
+        rows.push({ token: "--", kind: "sep", read: "Separator",
+          what: "The kernel stops parsing here; everything after it is an argument to init." });
+        return;
+      }
+      var row = classify(token, after);
+      if (Object.prototype.hasOwnProperty.call(counts, row.kind)) counts[row.kind] += 1;
+      rows.push(row);
+      if (row.problem){
+        invalid += 1;
+        warnings.push(row.problem);
+        return;
+      }
+      if (!after){
+        var parts = splitToken(token);
+        if (parts.name === "quiet") flags.quiet = true;
+        if (parts.name === "debug" || parts.name === "ignore_loglevel") flags.loud = true;
+        if (Object.prototype.hasOwnProperty.call(seen, parts.name)){
+          warnings.push("\u201c" + parts.name + "\u201d is written more than once; keep one occurrence so the intent is unambiguous.");
+        }
+        seen[parts.name] = true;
+        if (row.warn) warnings.push(row.warn);
+        if (parts.name === "maxcpus" && parts.value === "0"){
+          warnings.push("maxcpus=0 is the same as nosmp: it makes the kernel act as a uniprocessor and disables the IO APIC.");
+        }
+      }
+    });
+    if (flags.quiet && flags.loud){
+      warnings.push("quiet and debug pull in opposite directions: quiet disables most log messages while debug and ignore_loglevel turn them back on.");
+    }
+    var cleaned = rows.map(function(row){
+      return row.kind === "empty" ? "" : quoteToken(row.token);
+    }).filter(function(part){ return part.length; }).join(" ");
+    var parameters = rows.filter(function(row){
+      return row.kind !== "sep" && row.kind !== "empty";
+    }).length;
+    return {
+      rows: rows,
+      counts: counts,
+      warnings: warnings,
+      invalid: invalid,
+      parameters: parameters,
+      cleaned: cleaned,
+      characters: cleaned.length,
+      supported: Object.keys(PARAMS).length,
+      unlisted: counts.init + counts.after
+    };
+  }
+
+  function suggestion(name){
+    var spec = PARAMS[name];
+    if (!spec) return "";
+    if (spec.v === "none") return "";
+    if (spec.v === "force") return "force";
+    if (spec.v === "enum") return spec.dv || spec.e[0];
+    if (spec.v === "int") return spec.min !== undefined && spec.min > 0 ? String(spec.min) : "0";
+    if (spec.v === "path") return "/bin/sh";
+    if (spec.v === "cpu") return "2,4-6";
+    if (spec.v === "list") return "module_name";
+    if (name === "console") return "ttyS0,115200n8";
+    if (name === "root") return "/dev/nvme0n1p2";
+    if (name === "module_blacklist") return "pcspkr";
+    if (name === "systemd.unit") return "multi-user.target";
+    return "";
+  }
+
+  return {
+    PARAMS: PARAMS,
+    SUGGEST: SUGGEST,
+    tokenize: tokenize,
+    quoteToken: quoteToken,
+    splitToken: splitToken,
+    checkValue: checkValue,
+    classify: classify,
+    analyze: analyze,
+    suggestion: suggestion
+  };
+})();
+/* kcmdline-core:end */
+(function(){
+  "use strict";
+  var els = {
+    form: document.getElementById("cmd-form"),
+    line: document.getElementById("cmdline"),
+    addName: document.getElementById("add-name"),
+    addValue: document.getElementById("add-value"),
+    add: document.getElementById("add"),
+    err: document.getElementById("cmd-err"),
+    out: document.getElementById("cmd-out"),
+    table: document.getElementById("cmd-table"),
+    rows: document.getElementById("cmd-rows"),
+    reset: document.getElementById("reset")
+  };
+  var DEFAULTS = {
+    line: "root=/dev/nvme0n1p2 ro quiet splash intel_iommu=on iommu=pt mitigations=auto,nosmt",
+    name: "quiet"
+  };
+
+  function node(tag, className, content){
+    var element = document.createElement(tag);
+    if (className) element.className = className;
+    if (content !== undefined) element.textContent = content;
+    return element;
+  }
+
+  function stat(parent, key, value){
+    var cell = node("div", "stat");
+    cell.appendChild(node("span", "k", key));
+    cell.appendChild(node("span", "v", value));
+    parent.appendChild(cell);
+  }
+
+  function plural(count, one, many){
+    return count + " " + (count === 1 ? one : many);
+  }
+
+  function render(result){
+    els.out.textContent = "";
+    var verdict;
+    if (result.invalid){
+      verdict = plural(result.invalid, "invalid value", "invalid values");
+    } else if (result.warnings.length){
+      verdict = plural(result.warnings.length, "note", "notes");
+    } else {
+      verdict = "Line reads clean";
+    }
+    els.out.appendChild(node("div", "label", "Verdict"));
+    els.out.appendChild(node("div", "big", verdict));
+    els.out.appendChild(node("p", "sub", plural(result.parameters, "parameter", "parameters") + ": " +
+      result.counts.kernel + " kernel, " + result.counts.systemd + " systemd, " +
+      result.counts.module + " driver, " + result.counts.initrd + " initramfs, " +
+      result.counts.init + " to init" + (result.counts.after ? ", " + result.counts.after + " after --" : "") + "."));
+
+    if (result.warnings.length){
+      var list = node("ul", "warn");
+      result.warnings.forEach(function(text){ list.appendChild(node("li", null, text)); });
+      els.out.appendChild(list);
+    }
+
+    var stats = node("div", "stats");
+    stat(stats, "Parameters", String(result.parameters));
+    stat(stats, "Kernel options", String(result.counts.kernel));
+    stat(stats, "Passed to init", String(result.unlisted));
+    stat(stats, "Driver parameters", String(result.counts.module));
+    stat(stats, "Characters", String(result.characters));
+    stat(stats, "Options known", String(result.supported));
+    els.out.appendChild(stats);
+
+    els.out.appendChild(node("div", "label", "Line, tidied"));
+    els.out.appendChild(node("div", "line", result.cleaned));
+
+    els.rows.textContent = "";
+    result.rows.forEach(function(row){
+      var tr = document.createElement("tr");
+      var head = document.createElement("th");
+      head.setAttribute("scope", "row");
+      head.textContent = row.token;
+      tr.appendChild(head);
+      var read = node("td", "mono", row.read);
+      read.setAttribute("data-label", "Read as");
+      tr.appendChild(read);
+      var what = document.createElement("td");
+      what.className = "what";
+      what.setAttribute("data-label", "What it does");
+      what.textContent = row.what;
+      if (row.problem){
+        what.appendChild(document.createTextNode(" "));
+        what.appendChild(node("span", "bad", row.problem));
+      }
+      tr.appendChild(what);
+      els.rows.appendChild(tr);
+    });
+    els.table.hidden = false;
+  }
+
+  function run(){
+    try {
+      els.err.textContent = "";
+      render(KernelCmdlineCore.analyze(els.line.value));
+    } catch (error){
+      els.err.textContent = error.message;
+      els.out.textContent = "";
+      els.rows.textContent = "";
+      els.table.hidden = true;
+    }
+  }
+
+  function fillAdd(){
+    els.addName.textContent = "";
+    KernelCmdlineCore.SUGGEST.forEach(function(name){
+      var option = document.createElement("option");
+      option.value = name;
+      option.textContent = name;
+      els.addName.appendChild(option);
+    });
+    els.addName.value = DEFAULTS.name;
+    syncAdd();
+  }
+
+  function syncAdd(){
+    var name = els.addName.value;
+    var spec = KernelCmdlineCore.PARAMS[name];
+    var free = spec && spec.v !== "none";
+    els.addValue.disabled = !free;
+    els.addValue.value = free ? KernelCmdlineCore.suggestion(name) : "";
+    els.addValue.placeholder = free ? "value" : "no value";
+    els.addValue.setAttribute("aria-label", free ? "Value for " + name : name + " takes no value");
+  }
+
+  els.form.addEventListener("submit", function(event){
+    event.preventDefault();
+    run();
+  });
+
+  els.addName.addEventListener("change", syncAdd);
+
+  els.add.addEventListener("click", function(){
+    var name = els.addName.value;
+    var spec = KernelCmdlineCore.PARAMS[name];
+    var value = spec && spec.v !== "none" ? els.addValue.value.trim() : "";
+    var token = value ? name + "=" + value : name;
+    var parts = KernelCmdlineCore.tokenize(els.line.value);
+    var replaced = false;
+    var next = parts.map(function(part){
+      if (!replaced && part !== "--" && KernelCmdlineCore.splitToken(part).name === name){
+        replaced = true;
+        return token;
+      }
+      return part;
+    });
+    if (!replaced) next.push(token);
+    els.line.value = next.join(" ");
+    run();
+  });
+
+  els.reset.addEventListener("click", function(event){
+    event.preventDefault();
+    els.line.value = DEFAULTS.line;
+    els.addName.value = DEFAULTS.name;
+    syncAdd();
+    els.err.textContent = "";
+    run();
+    els.line.focus();
+  });
+
+  fillAdd();
+  run();
+})();
+</script>
+</body>
+</html>

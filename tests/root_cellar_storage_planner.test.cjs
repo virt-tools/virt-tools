@@ -318,8 +318,8 @@ assert.equal(new Set(record.tags).size, record.tags.length, 'tags are internally
 for (const tag of ['home-&-garden', 'root-cellar', 'cold-storage', 'vegetable-storage', 'estimation-calculation']) {
   assert.ok(record.tags.includes(tag), 'new tag present: ' + tag);
 }
-assert.equal(catalog.tools.length, 2985, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2723, 'public tools');
+assert.equal(catalog.tools.length, 2986, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2724, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Home & Garden').length, 76, 'Home & Garden records');
 
 // ---- Page contract: shared assets, labelled controls, no storage or network.

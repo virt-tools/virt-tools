@@ -115,7 +115,7 @@ assert.equal(failure('METAR ' + 'KJFK 121851Z 21014KT 10SM '.repeat(400) + '24/1
 const CONVERSION_REPORTS = [
   C.SAMPLE,
   'METAR EGLL 121850Z 24010KT 210V270 9999 -RA BKN012 OVC030 12/10 Q1008',
-  'KORD 121851Z 09012G25KT 1/2SM +TSRA BR OVC008CB 22/21 A2985 RMK AO2 PK WND 09032/25 SLP132 P0012 T02220211',
+  'KORD 121851Z 09012G25KT 1/2SM +TSRA BR OVC008CB 22/21 A2986 RMK AO2 PK WND 09032/25 SLP132 P0012 T02220211',
   'SPECI KDCA 121905Z 00000KT M1/4SM FG VV002 15/15 A3001',
   'METAR YSSY 121900Z AUTO 18005KT CAVOK 21/12 Q1013 NOSIG',
   'KSEA 121853Z 19006KT 1 1/2SM -RA BR OVC007 09/08 A3012 RMK AO2 SLP201',
@@ -223,8 +223,8 @@ for (const tag of ['metar', 'aviation-weather', 'flight-category']) {
 }
 
 // ---- Catalog totals and the category this tool joins.
-assert.equal(catalog.tools.length, 2985, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2723, 'public tools');
+assert.equal(catalog.tools.length, 2986, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2724, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Environment').length, 77, 'Environment count');
 
 // ---- Page contract.
