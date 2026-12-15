@@ -1,0 +1,891 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<script src="/assets/theme-init.js"></script>
+<title>ZIP Archive Inspector &mdash; Virtual Tools</title>
+<meta name="description" content="Read a ZIP archive's index from its bytes: the end-of-central-directory record, the central directory entries with their method, flags, CRC and sizes, the local headers behind them, Zip64 records, comments and the defects that stop an archive from opening.">
+<link rel="stylesheet" href="/assets/style.css">
+<style>
+.field{display:flex;flex-direction:column;gap:6px;margin:0}
+textarea#hex{box-sizing:border-box;width:100%;min-height:120px;max-width:760px;padding:10px 12px;border-radius:8px;
+  border:1px solid var(--border,#2a2f3a);background:var(--bg-elev,#171a21);color:var(--text,#e6e6e6);
+  font-family:ui-monospace,monospace;font-size:15px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere;
+  resize:vertical;outline:none}
+textarea#hex:focus-visible{outline:2px solid var(--accent,#6ea8fe);outline-offset:1px}
+textarea#hex::placeholder{color:var(--text-dim,#9aa3b2)}
+.load{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:0 0 12px}
+.load label{font-size:13px;color:var(--text-dim,#9aa3b2)}
+.load input[type=file]{font:inherit;font-size:13px;color:var(--text,#e6e6e6);max-width:100%}
+.hint{color:var(--text-dim,#9aa3b2);font-size:12.5px;margin:10px 0 0;line-height:1.45;max-width:760px}
+.actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:12px 0 0}
+.actions button{font:inherit;font-weight:600;padding:10px 22px;border-radius:8px;border:1px solid var(--accent,#6ea8fe);background:var(--accent,#6ea8fe);color:var(--on-accent,#fff);cursor:pointer;min-height:44px}
+.actions button.ghost{background:transparent;color:var(--text,#e6e6e6);border-color:var(--border,#2a2f3a)}
+.actions button:hover{filter:brightness(1.08)}
+.actions button:focus-visible{outline:3px solid var(--accent,#6ea8fe);outline-offset:2px}
+.err{color:var(--bad,#f87171);font-size:13px;margin:10px 0 0;min-height:1.2em}
+.out{background:var(--bg-elev,#171a21);border:1px solid var(--border,#2a2f3a);border-radius:10px;padding:16px;margin:16px 0 0}
+.out .label{text-align:center;font-size:11px;letter-spacing:.09em;text-transform:uppercase;color:var(--text-dim,#9aa3b2)}
+.out .big{font-size:clamp(1.1rem,5vw,1.55rem);font-weight:800;text-align:center;padding:2px 0 4px;overflow-wrap:anywhere;line-height:1.35}
+.out .sub{text-align:center;color:var(--text-dim,#9aa3b2);font-size:13px;margin:6px 0 0;line-height:1.45;overflow-wrap:anywhere}
+.summary{display:grid;grid-template-columns:minmax(120px,38%) minmax(0,1fr);gap:0;margin:16px 0 0;font-size:13.5px}
+.summary dt{color:var(--text-dim,#9aa3b2);padding:7px 10px 7px 0;border-bottom:1px solid var(--border,#2a2f3a)}
+.summary dd{margin:0;padding:7px 0;border-bottom:1px solid var(--border,#2a2f3a);font-family:ui-monospace,monospace;overflow-wrap:anywhere}
+.attr-head{font-size:11px;letter-spacing:.09em;text-transform:uppercase;color:var(--text-dim,#9aa3b2);margin:18px 0 6px}
+.attrs{margin:0;padding:0;list-style:none;display:grid;gap:8px}
+.attrs li{border:1px solid var(--border,#2a2f3a);border-radius:8px;padding:9px 11px}
+.attr-top{display:flex;justify-content:space-between;gap:10px;align-items:baseline;font-size:13px;font-weight:600}
+.attr-top .len{color:var(--text-dim,#9aa3b2);font-weight:400;font-size:12px;white-space:nowrap}
+.attr-value{font-family:ui-monospace,monospace;font-size:12.5px;margin:4px 0 0;overflow-wrap:anywhere;color:var(--text-dim,#9aa3b2)}
+.attr-extra{font-size:12.5px;margin:4px 0 0;overflow-wrap:anywhere}
+.notes{margin:14px 0 0;padding:0;list-style:none;display:grid;gap:6px}
+.notes li{font-size:12.5px;line-height:1.45;color:var(--text-dim,#9aa3b2);padding-left:14px;position:relative;overflow-wrap:anywhere}
+.notes li::before{content:"i";position:absolute;left:0;color:var(--accent,#6ea8fe);font-weight:700}
+.notes li.warn{color:var(--text,#e6e6e6)}
+.notes li.warn::before{content:"!";color:var(--warn,#fbbf24)}
+.empty{color:var(--text-dim,#9aa3b2);font-size:13px;line-height:1.5;margin:14px 0 0}
+.note{color:var(--text-dim,#9aa3b2);font-size:12.5px;line-height:1.55;margin:18px 0 0;max-width:820px}
+@media (max-width:560px){
+  .actions button{flex:1 1 auto}
+  .summary{grid-template-columns:minmax(0,1fr);font-size:12.5px}
+  .summary dt{padding:8px 0 0;border-bottom:0}
+  .summary dd{padding:2px 0 8px;border-bottom:1px solid var(--border,#2a2f3a)}
+  .attr-top{flex-wrap:wrap}
+}
+</style>
+</head>
+<body>
+<div id="site-header"></div>
+<main>
+<div class="tool-header">
+<h1>ZIP Archive Inspector</h1>
+<p>Open a .zip, .jar, .apk, .docx or any other ZIP-based file and read its index: the end-of-central-directory record, every entry with its method, flags, CRC-32, sizes and timestamp, the local headers behind them, the Zip64 records and the mismatches that stop an archive from opening.</p>
+</div>
+<div class="panel">
+<form id="zip-form" novalidate>
+<div class="load">
+<label for="file">Open a ZIP archive (read locally, up to 64 MiB):</label>
+<input id="file" type="file" accept=".zip,.jar,.apk,.docx,.xlsx,.pptx,.odt,.epub,.whl,.ipa,.xpi,application/zip,application/x-zip-compressed">
+</div>
+<div class="field">
+<label for="hex">Archive bytes (hex)</label>
+<textarea id="hex" rows="6" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="50 4b 03 04 14 00 00 00 08 00"></textarea>
+</div>
+<p class="hint">The file is decoded in this tab and never uploaded, extracted or executed. Pasting hex reads the bytes directly, which is how a small archive or the tail of a damaged one can be inspected; the directory index sits at the end of the file. Ctrl+Enter reads it.</p>
+<div class="err" id="err" role="alert" aria-live="polite"></div>
+<div class="actions">
+<button type="submit">Inspect</button>
+<button type="button" class="ghost" id="example">Load example</button>
+<button type="button" class="ghost" id="clear">Clear</button>
+</div>
+</form>
+<div class="out" id="out" aria-live="polite" aria-atomic="true"></div>
+<p class="note" id="method">A ZIP archive is read from its index, not from its beginning. The last structure is the end-of-central-directory record: signature 50 4b 05 06, the disk numbers, the entry counts for this disk and in total, the size and offset of the central directory, and a comment of up to 65535 bytes. Each central-directory record (50 4b 01 02) carries the version that made and needs the entry, the general-purpose flags, the compression method, the DOS date and time, the CRC-32, the compressed and uncompressed sizes, the lengths of the name, extra field and comment, the internal and external attributes and the offset of the local file header (50 4b 03 04) that precedes the data. Flag bit 0 marks encryption, bit 3 defers the CRC and sizes to a data descriptor after the data, bit 11 marks a UTF-8 name and bit 6 a strong-encryption header. When a classic field overflows its 16-bit or 32-bit slot the archive becomes Zip64: the real values move into a 0x0001 extra field in the order uncompressed size, compressed size, local header offset and disk, the counts and offsets repeat in a Zip64 end-of-central-directory record (50 4b 06 06) located by the 50 4b 07 64 50 locator, and 0xFFFFFFFF or 0xFFFF stand as sentinels in the classic record. This page reads those structures and compares each central record against the local header it points at; it opens no entry, inflates nothing, verifies no CRC against real data and requests nothing over the network.</p>
+</div>
+</main>
+<script src="/assets/app.js"></script>
+<script>
+/* zip-archive-core:start */
+var ZipArchiveCore = (function(){
+  "use strict";
+  var MAX_HEX_BYTES = 1048576;
+  var FILE_LIMIT = 67108864;
+  var EOCD_SIG = 0x06054b50;
+  var CD_SIG = 0x02014b50;
+  var LOCAL_SIG = 0x04034b50;
+  var ZIP64_EOCD_SIG = 0x06064b50;
+  var ZIP64_LOC_SIG = 0x07064b50;
+  var MAX_ENTRIES = 100000;
+  var METHODS = {
+    0: "stored", 1: "shrunk", 2: "reduced", 3: "reduced", 4: "reduced", 5: "reduced",
+    6: "imploded", 8: "deflated", 9: "deflate64", 10: "PKWARE DCL imploded", 12: "bzip2",
+    14: "LZMA", 18: "IBM TERSE", 19: "LZ77", 93: "Zstandard", 95: "XZ", 96: "JPEG",
+    97: "WavPack", 98: "PPMd", 99: "AES encrypted"
+  };
+  var FLAGS = [
+    [0x0001, "ENCRYPTED"], [0x0002, "OPTION_1"], [0x0004, "OPTION_2"], [0x0008, "DATA_DESCRIPTOR"],
+    [0x0010, "ENHANCED_DEFLATE"], [0x0020, "PATCHED_DATA"], [0x0040, "STRONG_ENCRYPTION"],
+    [0x0800, "UTF8_NAMES"], [0x2000, "MASKED_HEADERS"]
+  ];
+  var SYSTEMS = {
+    0: "FAT", 1: "Amiga", 2: "VMS", 3: "UNIX", 4: "VM/CMS", 5: "Atari", 6: "HPFS",
+    7: "Macintosh", 8: "Z-System", 9: "CP/M", 10: "NTFS", 11: "MVS", 12: "VSE",
+    13: "Acorn", 14: "VFAT", 15: "MVS", 16: "BeOS", 19: "OS X", 30: "AtheOS"
+  };
+
+  function pad(value, width){
+    var text = (value == null ? 0 : value).toString(16);
+    while (text.length < width) text = "0" + text;
+    return text;
+  }
+
+  function hex(value, width){
+    return "0x" + pad(value, width);
+  }
+
+  function plural(count, one, many){
+    return count === 1 ? one : many;
+  }
+
+  function grouped(value){
+    var text = String(value);
+    var out = "";
+    for (var i = 0; i < text.length; i += 1){
+      if (i > 0 && (text.length - i) % 3 === 0) out += ",";
+      out += text.charAt(i);
+    }
+    return out;
+  }
+
+  function flagText(value){
+    var parts = [];
+    for (var i = 0; i < FLAGS.length; i += 1){
+      if (value & FLAGS[i][0]) parts.push(FLAGS[i][1]);
+    }
+    return parts.length ? parts.join("+") : "none";
+  }
+
+  function methodName(method){
+    return METHODS[method] || ("method " + method);
+  }
+
+  function ratioLabel(uncompressed, compressed){
+    if (uncompressed <= 0) return "no file data";
+    var delta = uncompressed - compressed;
+    if (delta === 0) return "no change";
+    return Math.abs(Math.round(delta / uncompressed * 100)) + "% " + (delta > 0 ? "smaller" : "larger");
+  }
+
+  function versionText(word){
+    var version = word & 0xff;
+    return Math.floor(version / 10) + "." + (version % 10);
+  }
+
+  function systemText(word){
+    var system = (word >> 8) & 0xff;
+    return SYSTEMS[system] || ("system " + system);
+  }
+
+  function two(value){
+    return (value < 10 ? "0" : "") + value;
+  }
+
+  function dosTime(dateWord, timeWord){
+    var year = 1980 + ((dateWord >> 9) & 0x7f);
+    var month = (dateWord >> 5) & 0x0f;
+    var day = dateWord & 0x1f;
+    var hour = (timeWord >> 11) & 0x1f;
+    var minute = (timeWord >> 5) & 0x3f;
+    var second = (timeWord & 0x1f) * 2;
+    var valid = month >= 1 && month <= 12 && day >= 1 && day <= 31 && hour < 24 && minute < 60;
+    return {
+      text: year + "-" + two(month) + "-" + two(day) + " " + two(hour) + ":" + two(minute) + ":" + two(second),
+      valid: valid
+    };
+  }
+
+  function decodeName(bytes, start, length, utf8Flag){
+    var slice = bytes.subarray(start, start + length);
+    var text = "";
+    if (typeof TextDecoder === "function"){
+      text = new TextDecoder("utf-8", { fatal: false }).decode(slice);
+    } else {
+      for (var i = 0; i < slice.length; i += 1){
+        text += slice[i] < 128 ? String.fromCharCode(slice[i]) : "\ufffd";
+      }
+    }
+    return {
+      text: text,
+      suspect: !utf8Flag && text.indexOf("\ufffd") !== -1
+    };
+  }
+
+  function u64(view, at){
+    var big = view.getBigUint64(at, true);
+    var number = Number(big);
+    return Number.isSafeInteger(number) ? number : null;
+  }
+
+  function findEocd(view, length){
+    var lowest = Math.max(0, length - 22 - 65535);
+    for (var at = length - 22; at >= lowest; at -= 1){
+      if (view.getUint32(at, true) === EOCD_SIG){
+        var commentLength = view.getUint16(at + 20, true);
+        if (at + 22 + commentLength <= length) return at;
+      }
+    }
+    return -1;
+  }
+
+  function parseExtra(bytes, start, length){
+    var fields = [];
+    var at = start;
+    var end = Math.min(start + length, bytes.length);
+    while (at + 4 <= end){
+      var view = new DataView(bytes.buffer, bytes.byteOffset + at, 4);
+      var id = view.getUint16(0, true);
+      var size = view.getUint16(2, true);
+      if (at + 4 + size > end) break;
+      fields.push({ id: id, size: size, at: at + 4 });
+      at += 4 + size;
+    }
+    return fields;
+  }
+
+  function zip64Values(bytes, field, wanted){
+    var view = new DataView(bytes.buffer, bytes.byteOffset + field.at, field.size);
+    var cursor = 0;
+    var values = {};
+    var names = ["uncompressed", "compressed", "offset", "disk"];
+    for (var i = 0; i < names.length; i += 1){
+      if (!wanted[names[i]]) continue;
+      if (names[i] === "disk"){
+        if (cursor + 4 > field.size) break;
+        values.disk = view.getUint32(cursor, true);
+        cursor += 4;
+      } else {
+        if (cursor + 8 > field.size) break;
+        values[names[i]] = u64(view, cursor);
+        cursor += 8;
+      }
+    }
+    return values;
+  }
+
+  function parseHex(text){
+    var cleaned = String(text == null ? "" : text).replace(/0x/gi, " ").replace(/[\s:;,]+/g, " ")
+      .replace(/[|]+/g, " ").replace(/\s+/g, " ").trim();
+    if (!cleaned){
+      throw new Error("Paste a ZIP archive's hex bytes: an entry header starts with 50 4b 03 04"
+        + " and the index ends with 50 4b 05 06.");
+    }
+    var tokens = cleaned.split(" ");
+    var bytes = [];
+    for (var t = 0; t < tokens.length; t += 1){
+      var token = tokens[t];
+      if (!/^[0-9a-fA-F]+$/.test(token)){
+        throw new Error('"' + token + '" is not hexadecimal; paste the hex bytes only.');
+      }
+      if (token.length % 2 !== 0){
+        throw new Error("The hex digits must come in pairs; \"" + token + "\" has an odd count.");
+      }
+      for (var i = 0; i < token.length; i += 2){
+        bytes.push(parseInt(token.substr(i, 2), 16));
+      }
+    }
+    if (bytes.length > MAX_HEX_BYTES){
+      throw new Error("Up to " + MAX_HEX_BYTES + " bytes can be pasted; " + bytes.length
+        + " were given. Load the file instead.");
+    }
+    return new Uint8Array(bytes);
+  }
+
+  function inspectBytes(bytes){
+    var length = bytes.length;
+    if (length < 22){
+      throw new Error("An end-of-central-directory record needs 22 bytes; " + length + " were given.");
+    }
+    var view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    var head = view.getUint32(0, true);
+    var headIsZip = head === LOCAL_SIG || head === EOCD_SIG || head === 0x08074b50
+      || head === ZIP64_EOCD_SIG;
+    var eocdAt = findEocd(view, length);
+    if (eocdAt < 0){
+      if (!headIsZip){
+        var headBytes = pad(bytes[0], 2) + pad(bytes[1], 2) + pad(bytes[2], 2) + pad(bytes[3], 2);
+        throw new Error("The first four bytes read " + headBytes.match(/../g).join(" ")
+          + " and no end-of-central-directory record (50 4b 05 06) was found in the last "
+          + Math.min(length, 65557) + " bytes; the file is not a ZIP archive or it is truncated.");
+      }
+      throw new Error("No end-of-central-directory record (50 4b 05 06) was found in the last "
+        + Math.min(length, 65557) + " bytes; the file is not a ZIP archive or it is truncated.");
+    }
+
+    var r = {
+      byteCount: length,
+      eocdAt: eocdAt,
+      diskNumber: view.getUint16(eocdAt + 4, true),
+      cdDisk: view.getUint16(eocdAt + 6, true),
+      entriesOnDisk: view.getUint16(eocdAt + 8, true),
+      entryCount: view.getUint16(eocdAt + 10, true),
+      cdSize: view.getUint32(eocdAt + 12, true),
+      cdOffset: view.getUint32(eocdAt + 16, true),
+      commentBytes: view.getUint16(eocdAt + 20, true),
+      comment: "",
+      zip64: false,
+      zip64At: -1,
+      zip64Disk: 0,
+      cdFoundAt: -1,
+      prepended: 0,
+      entries: [],
+      entryNames: [],
+      methods: [],
+      warnings: [],
+      notes: [],
+      rows: [],
+      headline: "",
+      subline: "",
+      totalUncompressed: 0,
+      totalCompressed: 0,
+      ratio: 0,
+      directoryCount: 0,
+      encryptedCount: 0,
+      descriptorCount: 0
+    };
+
+    if (eocdAt + 22 + r.commentBytes < length){
+      r.notes.push((length - (eocdAt + 22 + r.commentBytes)) + " bytes follow the end-of-central-directory"
+        + " record, so they are not part of the archive index.");
+    }
+    if (r.commentBytes){
+      var comment = decodeName(bytes, eocdAt + 22, r.commentBytes, true);
+      r.comment = comment.text;
+      r.notes.push("The archive carries a comment of " + r.commentBytes + " "
+        + plural(r.commentBytes, "byte", "bytes") + ": \"" + comment.text + "\"");
+    }
+
+    var zip64Sentinels = r.entryCount === 0xffff || r.entriesOnDisk === 0xffff
+      || r.cdSize === 0xffffffff || r.cdOffset === 0xffffffff || r.diskNumber === 0xffff;
+    if (eocdAt >= 20 && view.getUint32(eocdAt - 20, true) === ZIP64_LOC_SIG){
+      var locatorAt = eocdAt - 20;
+      var recordAt = u64(view, locatorAt + 8);
+      if (recordAt == null || recordAt + 56 > length){
+        r.warnings.push("The Zip64 locator at " + hex(locatorAt, 8) + " points at " + hex(recordAt, 8)
+          + ", outside the " + length + " bytes read.");
+      } else if (view.getUint32(recordAt, true) !== ZIP64_EOCD_SIG){
+        r.warnings.push("The Zip64 end record at " + hex(recordAt, 8)
+          + " does not start with 50 4b 06 06.");
+      } else {
+        r.zip64 = true;
+        r.zip64At = recordAt;
+        r.zip64Disk = view.getUint32(recordAt + 16, true);
+        r.entryCount = u64(view, recordAt + 32) == null ? r.entryCount : u64(view, recordAt + 32);
+        r.entriesOnDisk = u64(view, recordAt + 24) == null ? r.entriesOnDisk : u64(view, recordAt + 24);
+        r.cdSize = u64(view, recordAt + 40) == null ? r.cdSize : u64(view, recordAt + 40);
+        r.cdOffset = u64(view, recordAt + 48) == null ? r.cdOffset : u64(view, recordAt + 48);
+      }
+    } else if (zip64Sentinels){
+      r.warnings.push("The end record uses Zip64 sentinel values but no Zip64 end record locator"
+        + " (50 4b 07 64 50) sits in front of it.");
+    }
+
+    var cdStart = -1;
+    if (r.cdSize > 0){
+      if (r.cdOffset + 4 <= length && view.getUint32(r.cdOffset, true) === CD_SIG){
+        cdStart = r.cdOffset;
+      } else {
+        var guess = (r.zip64 ? r.zip64At : eocdAt) - r.cdSize;
+        if (guess >= 0 && guess + 4 <= length && view.getUint32(guess, true) === CD_SIG){
+          cdStart = guess;
+          r.prepended = guess - r.cdOffset;
+          r.notes.push("The archive carries " + r.prepended + " " + plural(r.prepended, "byte", "bytes")
+            + " of prepended data (a self-extracting stub, for example), so every declared offset is "
+            + r.prepended + " lower than its position in this file.");
+        } else {
+          var tried = hex(r.cdOffset, 8);
+          if (guess >= 0 && guess !== r.cdOffset){
+            tried += " or at the " + hex(guess, 8) + " the end record implies";
+          }
+          r.warnings.push("The central directory does not start with 50 4b 01 02 at " + tried + ".");
+        }
+      }
+    } else {
+      cdStart = r.cdOffset;
+    }
+    r.cdFoundAt = cdStart;
+    if (r.cdOffset !== cdStart && r.prepended === 0 && r.cdSize > 0){
+      r.prepended = cdStart - r.cdOffset;
+    }
+    if (!headIsZip && !r.prepended){
+      r.notes.push("The file does not begin with a ZIP signature; its index was found at "
+        + hex(r.cdFoundAt, 8) + " and the declared offsets still match, so the bytes in front of"
+        + " the first local header hold no archive data.");
+    }
+
+    var at = cdStart;
+    var index = 0;
+    while (cdStart >= 0 && index < r.entryCount && r.cdSize > 0){
+      if (index >= MAX_ENTRIES){
+        r.warnings.push("The directory holds more than " + MAX_ENTRIES + " entries; the list stops there.");
+        break;
+      }
+      if (at + 46 > length){
+        r.warnings.push("Central directory record " + index + " at " + hex(at, 8)
+          + " lies beyond the " + grouped(length) + " bytes read.");
+        break;
+      }
+      if (view.getUint32(at, true) !== CD_SIG){
+        r.warnings.push("Central directory record " + index + " at " + hex(at, 8)
+          + " does not start with 50 4b 01 02.");
+        break;
+      }
+      var madeBy = view.getUint16(at + 4, true);
+      var needed = view.getUint16(at + 6, true);
+      var flags = view.getUint16(at + 8, true);
+      var method = view.getUint16(at + 10, true);
+      var timeWord = view.getUint16(at + 12, true);
+      var dateWord = view.getUint16(at + 14, true);
+      var crc = view.getUint32(at + 16, true);
+      var compressed = view.getUint32(at + 20, true);
+      var uncompressed = view.getUint32(at + 24, true);
+      var nameLength = view.getUint16(at + 28, true);
+      var extraLength = view.getUint16(at + 30, true);
+      var entryCommentLength = view.getUint16(at + 32, true);
+      var diskStart = view.getUint16(at + 34, true);
+      var external = view.getUint32(at + 38, true);
+      var localOffset = view.getUint32(at + 42, true);
+      var name = decodeName(bytes, at + 46, nameLength, flags & 0x0800);
+      var extraAt = at + 46 + nameLength;
+      var extras = parseExtra(bytes, extraAt, extraLength);
+      var zip64Field = null;
+      var extraIds = [];
+      for (var f = 0; f < extras.length; f += 1){
+        extraIds.push(pad(extras[f].id, 4));
+        if (extras[f].id === 0x0001 && !zip64Field) zip64Field = extras[f];
+      }
+      var wanted = {
+        uncompressed: uncompressed === 0xffffffff,
+        compressed: compressed === 0xffffffff,
+        offset: localOffset === 0xffffffff,
+        disk: diskStart === 0xffff
+      };
+      var resolved = {};
+      if (zip64Field){
+        resolved = zip64Values(bytes, zip64Field, wanted);
+        if (wanted.uncompressed) uncompressed = resolved.uncompressed == null ? uncompressed : resolved.uncompressed;
+        if (wanted.compressed) compressed = resolved.compressed == null ? compressed : resolved.compressed;
+        if (wanted.offset) localOffset = resolved.offset == null ? localOffset : resolved.offset;
+        if (wanted.disk) diskStart = resolved.disk == null ? diskStart : resolved.disk;
+      } else if (wanted.uncompressed || wanted.compressed || wanted.offset || wanted.disk){
+        r.warnings.push("Entry " + name.text + " holds a 0xFFFFFFFF or 0xFFFF field but carries no Zip64"
+          + " extra field 0x0001.");
+      }
+
+      var stamp = dosTime(dateWord, timeWord);
+      if (!stamp.valid){
+        r.warnings.push("Entry " + name.text + " records an impossible DOS date or time (" + stamp.text + ").");
+      }
+      var entry = {
+        index: index,
+        name: name.text,
+        nameBytes: nameLength,
+        isDirectory: /\/$/.test(name.text),
+        method: method,
+        methodName: methodName(method),
+        flags: flags,
+        flagsText: flagText(flags),
+        madeBy: madeBy,
+        madeByText: versionText(madeBy) + " " + systemText(madeBy),
+        needed: needed,
+        neededText: versionText(needed),
+        crc: pad(crc, 8),
+        compressed: compressed,
+        uncompressed: uncompressed,
+        ratio: uncompressed > 0 ? Math.round((1 - compressed / uncompressed) * 100) : 0,
+        offset: localOffset,
+        offsetHex: hex(localOffset, 8),
+        diskStart: diskStart,
+        timeText: stamp.text,
+        timeValid: stamp.valid,
+        extraIds: extraIds,
+        external: external,
+        comment: entryCommentLength
+          ? decodeName(bytes, extraAt + extraLength, entryCommentLength, true).text
+          : "",
+        localChecked: false,
+        localNote: ""
+      };
+      entry.offsetHex = hex(localOffset, 8);
+
+      if (r.prepended){
+        entry.localNote = "local header at " + hex(localOffset, 8) + " + " + r.prepended + " prepended";
+      }
+      var localAt = localOffset + r.prepended;
+      if (localAt + 30 <= length && view.getUint32(localAt, true) === LOCAL_SIG){
+        entry.localChecked = true;
+        var localFlags = view.getUint16(localAt + 6, true);
+        var localMethod = view.getUint16(localAt + 8, true);
+        var localCrc = view.getUint32(localAt + 14, true);
+        var localCompressed = view.getUint32(localAt + 18, true);
+        var localUncompressed = view.getUint32(localAt + 22, true);
+        var localNameLength = view.getUint16(localAt + 26, true);
+        var localExtraLength = view.getUint16(localAt + 28, true);
+        var localName = decodeName(bytes, localAt + 30, localNameLength, flags & 0x0800);
+        entry.localName = localName.text;
+        var localZip = null;
+        var localExtras = parseExtra(bytes, localAt + 30 + localNameLength, localExtraLength);
+        for (var lf = 0; lf < localExtras.length; lf += 1){
+          if (localExtras[lf].id === 0x0001 && !localZip) localZip = localExtras[lf];
+        }
+        var localSizes = { compressed: localCompressed, uncompressed: localUncompressed };
+        if (localZip){
+          var localWanted = { uncompressed: localUncompressed === 0xffffffff,
+            compressed: localCompressed === 0xffffffff, offset: false, disk: false };
+          var localValues = zip64Values(bytes, localZip, localWanted);
+          if (localValues.uncompressed != null) localSizes.uncompressed = localValues.uncompressed;
+          if (localValues.compressed != null) localSizes.compressed = localValues.compressed;
+        }
+        if (localName.text !== name.text){
+          r.warnings.push("The local header at " + hex(localAt, 8) + " names \"" + localName.text
+            + "\", the central directory says \"" + name.text + "\".");
+        }
+        if (localMethod !== method){
+          r.warnings.push("The local header for " + name.text + " uses method " + localMethod
+            + ", the central directory says " + method + ".");
+        }
+        if (!(flags & 0x0008)){
+          if (localCrc !== crc){
+            r.warnings.push("The central directory CRC-32 for " + name.text + " is " + pad(crc, 8)
+              + ", the local header says " + pad(localCrc, 8) + ".");
+          }
+          if (compressed !== 0xffffffff && uncompressed !== 0xffffffff
+              && (localSizes.compressed !== compressed || localSizes.uncompressed !== uncompressed)){
+            r.warnings.push("The central directory sizes for " + name.text + " are " + compressed + "/"
+              + uncompressed + " bytes, the local header says " + localSizes.compressed + "/"
+              + localSizes.uncompressed + ".");
+          }
+        } else if (localCompressed !== 0 || localUncompressed !== 0){
+          r.notes.push(name.text + " sets the data-descriptor flag but still writes its sizes in the"
+            + " local header; the descriptor repeats them after the data.");
+        }
+        entry.localFlags = localFlags;
+      } else {
+        r.warnings.push("No local file header (50 4b 03 04) sits at " + hex(localAt, 8)
+          + " for " + name.text + (localAt + 30 > length ? ", beyond the bytes read." : "."));
+      }
+
+      if (flags & 0x0001){
+        r.encryptedCount += 1;
+      }
+      if (flags & 0x0008){
+        r.descriptorCount += 1;
+      }
+      if (!(method in METHODS)){
+        r.warnings.push("Entry " + name.text + " uses compression method " + method
+          + ", which this table does not define.");
+      }
+      if (diskStart !== 0){
+        r.warnings.push("Entry " + name.text + " declares start disk " + diskStart
+          + ", so the archive is spanned; only this file was read.");
+      }
+      if (entry.isDirectory){
+        r.directoryCount += 1;
+      }
+      r.totalUncompressed += uncompressed;
+      r.totalCompressed += compressed;
+      r.entries.push(entry);
+      r.entryNames.push(entry.name);
+      index += 1;
+      at = extraAt + extraLength + entryCommentLength;
+    }
+
+    if (r.entryCount !== r.entries.length && r.cdSize > 0 && cdStart >= 0){
+      r.warnings.push("The end record declares " + r.entryCount + " " + plural(r.entryCount, "entry", "entries")
+        + ", but " + r.entries.length + " central directory " + plural(r.entries.length, "record was", "records were")
+        + " readable.");
+    }
+    if (r.entriesOnDisk !== r.entryCount){
+      r.warnings.push("The end record counts " + r.entriesOnDisk + " entries on this disk and "
+        + r.entryCount + " in total, so the archive is spanned.");
+    }
+    if (r.diskNumber !== 0 || r.cdDisk !== 0){
+      r.warnings.push("The end record names disk " + r.diskNumber + " with the directory on disk "
+        + r.cdDisk + "; a multi-disk archive cannot be read as one file.");
+    }
+    if (r.encryptedCount){
+      r.notes.push(r.encryptedCount + " " + plural(r.encryptedCount, "entry is", "entries are")
+        + " encrypted (flags bit 0); this page reads the index only, so encryption is reported,"
+        + " not tested.");
+    }
+    if (r.descriptorCount){
+      r.notes.push(r.descriptorCount + " " + plural(r.descriptorCount, "entry defers", "entries defer")
+        + " its CRC and sizes to a data descriptor (flags bit 3).");
+    }
+    if (r.zip64){
+      r.notes.push("The archive is Zip64: the counts, sizes or offsets overflow their classic slots,"
+        + " so the real values are read from the Zip64 end record and the 0x0001 extra fields.");
+    }
+    if (r.entryCount === 0 && r.cdSize === 0){
+      r.notes.push("The central directory is empty, so the archive holds no files.");
+    }
+
+    r.ratio = r.totalUncompressed > 0
+      ? Math.round((1 - r.totalCompressed / r.totalUncompressed) * 100)
+      : 0;
+
+    var methodCounts = {};
+    var methodList = [];
+    for (var m = 0; m < r.entries.length; m += 1){
+      var label = r.entries[m].methodName;
+      if (!methodCounts[label]){
+        methodCounts[label] = 0;
+        methodList.push(label);
+      }
+      methodCounts[label] += 1;
+    }
+    var methodText = methodList.map(function(name){
+      return name + " " + methodCounts[name];
+    }).join(", ");
+
+    r.headline = r.entryCount === 0 ? "Empty ZIP archive"
+      : "ZIP archive, " + r.entryCount + " " + plural(r.entryCount, "entry", "entries");
+    var head = grouped(length) + " bytes, ";
+    if (r.entryCount === 0){
+      r.subline = head + "no entries";
+    } else if (r.totalUncompressed > 0){
+      r.subline = head + methodText + ", " + grouped(r.totalUncompressed) + " B to "
+        + grouped(r.totalCompressed) + " B (" + ratioLabel(r.totalUncompressed, r.totalCompressed) + ")";
+    } else {
+      r.subline = head + methodText + ", no file data";
+    }
+
+    r.rows = [
+      ["Archive size", grouped(length) + " bytes"],
+      ["Entries", r.entryCount + " (" + r.directoryCount + " "
+        + plural(r.directoryCount, "directory", "directories") + ")"],
+      ["Methods", methodText || "none"],
+      ["Uncompressed", grouped(r.totalUncompressed) + " bytes"],
+      ["Compressed", grouped(r.totalCompressed) + " bytes ("
+        + ratioLabel(r.totalUncompressed, r.totalCompressed) + ")"],
+      ["Central directory", r.cdFoundAt < 0 ? "not found"
+        : hex(r.cdFoundAt, 8) + ", " + grouped(r.cdSize) + " bytes"],
+      ["End record", hex(r.eocdAt, 8) + (r.commentBytes ? ", comment " + r.commentBytes + " bytes" : "")],
+      ["Zip64", r.zip64 ? "yes, record at " + hex(r.zip64At, 8) : "no"],
+      ["Disks", (r.diskNumber === 0 && r.cdDisk === 0) ? "single file" : "spanned"]
+    ];
+
+    return r;
+  }
+
+  function inspect(text){
+    return inspectBytes(parseHex(text));
+  }
+
+  return {
+    MAX_HEX_BYTES: MAX_HEX_BYTES,
+    FILE_LIMIT: FILE_LIMIT,
+    inspect: inspect,
+    inspectBytes: inspectBytes,
+    parseHex: parseHex
+  };
+})();
+/* zip-archive-core:end */
+</script>
+<script>
+(function(){
+  "use strict";
+  var C = ZipArchiveCore;
+  var els = {
+    form: document.getElementById("zip-form"),
+    file: document.getElementById("file"),
+    hex: document.getElementById("hex"),
+    err: document.getElementById("err"),
+    out: document.getElementById("out"),
+    clear: document.getElementById("clear"),
+    example: document.getElementById("example")
+  };
+  var lastBytes = null;
+
+  function line(text, className){
+    var node = document.createElement("div");
+    node.className = className || "sub";
+    node.textContent = text;
+    return node;
+  }
+
+  function placeholder(message){
+    els.out.textContent = "";
+    var node = document.createElement("p");
+    node.className = "empty";
+    node.textContent = message;
+    els.out.appendChild(node);
+  }
+
+  function detail(text, className){
+    var node = document.createElement("div");
+    node.className = className || "attr-value";
+    node.textContent = text;
+    return node;
+  }
+
+  function render(result){
+    els.out.textContent = "";
+    els.out.appendChild(line("Format", "label"));
+    els.out.appendChild(line(result.headline, "big"));
+    els.out.appendChild(line(result.subline));
+
+    var summary = document.createElement("dl");
+    summary.className = "summary";
+    result.rows.forEach(function(pair){
+      var term = document.createElement("dt");
+      term.textContent = pair[0];
+      var value = document.createElement("dd");
+      value.textContent = String(pair[1]);
+      summary.appendChild(term);
+      summary.appendChild(value);
+    });
+    els.out.appendChild(summary);
+
+    if (result.entries.length){
+      var head = document.createElement("div");
+      head.className = "attr-head";
+      head.textContent = "Entries (" + result.entries.length + ")";
+      els.out.appendChild(head);
+      var list = document.createElement("ul");
+      list.className = "attrs";
+      result.entries.forEach(function(entry){
+        var item = document.createElement("li");
+        var top = document.createElement("div");
+        top.className = "attr-top";
+        var label = document.createElement("span");
+        label.textContent = entry.name || "(no name)";
+        var size = document.createElement("span");
+        size.className = "len";
+        size.textContent = entry.methodName + ", " + entry.uncompressed + " B to "
+          + entry.compressed + " B";
+        top.appendChild(label);
+        top.appendChild(size);
+        item.appendChild(top);
+        item.appendChild(detail("CRC-32 " + entry.crc + ", modified " + entry.timeText
+          + ", local header at " + entry.offsetHex));
+        var flags = entry.flagsText + " (" + "0x" + ("0000" + entry.flags.toString(16)).slice(-4) + "),"
+          + " made by " + entry.madeByText + ", needs " + entry.neededText
+          + ", " + entry.extraIds.length + " extra "
+          + (entry.extraIds.length === 1 ? "field" : "fields");
+        if (entry.extraIds.length){
+          flags += " (" + entry.extraIds.join(" ") + ")";
+        }
+        item.appendChild(detail(flags, "attr-extra"));
+        if (entry.localNote){
+          item.appendChild(detail(entry.localNote, "attr-extra"));
+        }
+        list.appendChild(item);
+      });
+      els.out.appendChild(list);
+    }
+
+    if (result.warnings.length || result.notes.length){
+      var notes = document.createElement("ul");
+      notes.className = "notes";
+      result.warnings.forEach(function(text){
+        var item = document.createElement("li");
+        item.className = "warn";
+        item.textContent = text;
+        notes.appendChild(item);
+      });
+      result.notes.forEach(function(text){
+        var item = document.createElement("li");
+        item.textContent = text;
+        notes.appendChild(item);
+      });
+      els.out.appendChild(notes);
+    }
+  }
+
+  function autosize(){
+    els.hex.style.height = "auto";
+    els.hex.style.height = Math.min(360, Math.max(120, els.hex.scrollHeight + 2)) + "px";
+  }
+
+  function show(result){
+    els.err.textContent = "";
+    render(result);
+  }
+
+  function fail(message){
+    els.err.textContent = message;
+    placeholder("Open a ZIP archive or paste its hex bytes to read its index.");
+  }
+
+  function run(announce){
+    if (lastBytes){
+      try {
+        show(C.inspectBytes(lastBytes));
+      } catch (error){
+        fail(error.message);
+      }
+      return;
+    }
+    var raw = els.hex.value;
+    if (!String(raw).trim()){
+      if (announce) fail("Paste a ZIP archive's hex bytes: an entry header starts with 50 4b 03 04"
+        + " and the index ends with 50 4b 05 06.");
+      else placeholder("Open a ZIP archive or paste its hex bytes to read its index.");
+      return;
+    }
+    try {
+      show(C.inspect(raw));
+    } catch (error){
+      fail(error.message);
+    }
+  }
+
+  els.file.addEventListener("change", function(event){
+    var file = event.target.files && event.target.files[0];
+    lastBytes = null;
+    if (!file) return;
+    if (file.size > C.FILE_LIMIT){
+      fail("Archives up to " + C.FILE_LIMIT + " bytes can be read in this tab; " + file.name
+        + " is " + file.size + " bytes.");
+      els.file.value = "";
+      return;
+    }
+    var reader = new FileReader();
+    reader.onload = function(){
+      lastBytes = new Uint8Array(reader.result);
+      els.hex.value = "";
+      run(false);
+    };
+    reader.onerror = function(){
+      fail("The file could not be read in this browser.");
+    };
+    reader.readAsArrayBuffer(file);
+  });
+
+  els.form.addEventListener("submit", function(event){
+    event.preventDefault();
+    autosize();
+    run(true);
+  });
+
+  els.hex.addEventListener("input", function(){
+    lastBytes = null;
+    autosize();
+  });
+
+  els.hex.addEventListener("keydown", function(event){
+    if ((event.ctrlKey || event.metaKey) && (event.key === "Enter" || event.keyCode === 13)){
+      event.preventDefault();
+      autosize();
+      run(true);
+    }
+  });
+
+  els.clear.addEventListener("click", function(){
+    lastBytes = null;
+    els.hex.value = "";
+    els.err.textContent = "";
+    els.file.value = "";
+    autosize();
+    placeholder("Open a ZIP archive or paste its hex bytes to read its index.");
+    els.hex.focus();
+  });
+
+  var EXAMPLE = "504b0304140000000800b27dbf588ec3f12e230000003c0000000a000000726561646d652e7478740bcb2c2a294dcc5108c9cfcf2956284ecc2dc84955482c4acec82c4bd5e30ac32b0b00504b0304140000000800b27dbf5800000000020000000000000005000000646174612f0300504b0304140000000800b27dbf58ad02cd4c1f0000001f0000000f000000646174612f76616c7565732e6373762b4a4dcfcccfd329c92f49cce1cacb2f2ac9d031b4e02ace2f05328c4cb800504b03041400000000008318225888e2cece100000001000000009000000696d6167652e62696e000102030405060708090a0b0c0d0e0f504b01021403140000000800b27dbf588ec3f12e230000003c0000000a0000000000000000000000800100000000726561646d652e747874504b01021403140000000800b27dbf5800000000020000000000000005000000000000000000000080014b000000646174612f504b01021403140000000800b27dbf58ad02cd4c1f0000001f0000000f0000000000000000000000800170000000646174612f76616c7565732e637376504b010214031400000000008318225888e2cece10000000100000000900000000000000000000008001bc000000696d6167652e62696e504b05060000000004000400df000000f30000001600666978747572653a206d697865642061726368697665";
+  els.example.addEventListener("click", function(){
+    lastBytes = null;
+    els.hex.value = EXAMPLE;
+    els.err.textContent = "";
+    els.file.value = "";
+    autosize();
+    run(true);
+    els.hex.focus();
+  });
+
+  autosize();
+  run(false);
+})();
+</script>
+</body>
+</html>
