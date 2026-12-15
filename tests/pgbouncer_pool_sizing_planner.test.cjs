@@ -56,8 +56,8 @@ const rivals = catalog.tools.filter((tool) => /pgbouncer|connection\s*pool|pool_
 assert.deepEqual(rivals.map((tool) => tool.slug), [slug], 'only the new record budgets PostgreSQL server pools');
 
 // ---- Catalog totals and the IT & Networking count.
-assert.equal(catalog.tools.length, 2983, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed !== false).length, 2721, 'public tools');
+assert.equal(catalog.tools.length, 2984, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed !== false).length, 2722, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'IT & Networking').length, 77, 'IT & Networking count');
 
 const close = (actual, expected, message) => {

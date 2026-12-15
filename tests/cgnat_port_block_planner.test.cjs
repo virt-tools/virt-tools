@@ -55,9 +55,9 @@ const rivals = catalog.tools.filter((tool) => /\bcgnat\b|carrier-grade nat|port 
 assert.deepEqual(rivals.map((tool) => tool.slug), [slug], 'only the new record plans port blocks');
 
 // ---- Catalog totals and the Networking count.
-assert.equal(catalog.tools.length, 2983, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed !== false).length, 2721, 'public tools');
-assert.equal(catalog.tools.filter((tool) => tool.category === 'Networking').length, 76, 'Networking count');
+assert.equal(catalog.tools.length, 2984, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed !== false).length, 2722, 'public tools');
+assert.equal(catalog.tools.filter((tool) => tool.category === 'Networking').length, 77, 'Networking count');
 
 const close = (actual, expected, message) => {
   assert.ok(Number.isFinite(actual), `${message}: not a finite number`);
