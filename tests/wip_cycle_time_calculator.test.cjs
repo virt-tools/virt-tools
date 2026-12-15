@@ -287,9 +287,9 @@ for (const testCase of entry.testCases) {
 }
 
 // ---- Catalog totals and the Personal Productivity count.
-assert.equal(catalog.tools.length, 2978, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2716, 'public tools');
-assert.equal(catalog.tools.filter((tool) => tool.category === 'Personal Productivity').length, 76,
+assert.equal(catalog.tools.length, 2979, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2717, 'public tools');
+assert.equal(catalog.tools.filter((tool) => tool.category === 'Personal Productivity').length, 77,
   'Personal Productivity count');
 
 // ---- The new name and aliases belong to no other tool.
