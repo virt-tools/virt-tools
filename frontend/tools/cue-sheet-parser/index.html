@@ -1,0 +1,578 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<script src="/assets/theme-init.js"></script>
+<title>CUE Sheet Parser &mdash; Virtual Tools</title>
+<meta name="description" content="Read a CD cue sheet: its files, track numbers, titles, index points and pre-gaps become a track table with start times, lengths and the ffmpeg command that cuts each track.">
+<link rel="stylesheet" href="/assets/style.css">
+<style>
+.field{display:flex;flex-direction:column;gap:6px;margin:0}
+textarea#cue{box-sizing:border-box;width:100%;min-height:190px;max-width:860px;padding:10px 12px;border-radius:8px;
+  border:1px solid var(--border,#2a2f3a);background:var(--bg-elev,#171a21);color:var(--text,#e6e6e6);
+  font-family:ui-monospace,monospace;font-size:13.5px;line-height:1.5;white-space:pre;overflow-wrap:normal;
+  resize:vertical;outline:none}
+textarea#cue:focus-visible{outline:2px solid var(--accent,#6ea8fe);outline-offset:1px}
+textarea#cue::placeholder{color:var(--text-dim,#9aa3b2)}
+input#length{box-sizing:border-box;width:190px;max-width:100%;padding:9px 11px;border-radius:8px;
+  border:1px solid var(--border,#2a2f3a);background:var(--bg-elev,#171a21);color:var(--text,#e6e6e6);
+  font-family:ui-monospace,monospace;font-size:14px;outline:none}
+input#length:focus-visible{outline:2px solid var(--accent,#6ea8fe);outline-offset:1px}
+.row{display:flex;gap:18px;flex-wrap:wrap;align-items:flex-end;margin:14px 0 0}
+.hint{color:var(--text-dim,#9aa3b2);font-size:12.5px;margin:10px 0 0;line-height:1.5;max-width:860px}
+.err{color:var(--bad,#f87171);font-size:13px;margin:10px 0 0;min-height:1.2em;line-height:1.45}
+.status{color:var(--text-dim,#9aa3b2);font-size:12.5px;margin:12px 0 0;min-height:1.2em}
+.actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:12px 0 0}
+.actions button{font:inherit;font-weight:600;padding:10px 20px;border-radius:8px;border:1px solid var(--accent,#6ea8fe);
+  background:var(--accent,#6ea8fe);color:#0b1017;cursor:pointer;min-height:44px}
+.actions button.secondary{background:transparent;color:var(--text,#e6e6e6);border-color:var(--border,#2a2f3a)}
+.actions button:hover{filter:brightness(1.08)}
+.actions button:focus-visible{outline:3px solid var(--accent,#6ea8fe);outline-offset:2px}
+.out{margin:18px 0 0}
+.out h2{font-size:15px;margin:20px 0 8px;line-height:1.35;overflow-wrap:anywhere}
+.out h2:first-child{margin-top:0}
+.summary{display:grid;grid-template-columns:minmax(120px,32%) minmax(0,1fr);gap:0;margin:0 0 4px;font-size:13.5px}
+.summary dt{color:var(--text-dim,#9aa3b2);padding:6px 10px 6px 0;border-bottom:1px solid var(--border,#2a2f3a)}
+.summary dd{margin:0;padding:6px 0;border-bottom:1px solid var(--border,#2a2f3a);font-family:ui-monospace,monospace;overflow-wrap:anywhere}
+.table-scroll{overflow-x:auto;margin:12px 0 0;border:1px solid var(--border,#2a2f3a);border-radius:8px}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--border,#2a2f3a);white-space:nowrap;vertical-align:top}
+th{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--text-dim,#9aa3b2);font-weight:600}
+tbody tr:last-child td{border-bottom:0}
+td.title{white-space:normal;min-width:140px;overflow-wrap:anywhere}
+td.num{font-family:ui-monospace,monospace}
+.notes{margin:16px 0 0;padding:0;list-style:none;display:grid;gap:6px}
+.notes li{font-size:12.5px;line-height:1.5;color:var(--text-dim,#9aa3b2);padding-left:15px;position:relative;overflow-wrap:anywhere}
+.notes li::before{content:"i";position:absolute;left:0;color:var(--accent,#6ea8fe);font-weight:700}
+.notes li.warn::before{content:"!";color:var(--warn,#fbbf24)}
+pre.cmds{margin:10px 0 0;padding:12px 14px;border:1px solid var(--border,#2a2f3a);border-radius:8px;
+  background:var(--bg,#0f1218);font-family:ui-monospace,monospace;font-size:12.5px;line-height:1.55;
+  overflow-x:auto;white-space:pre}
+.note{color:var(--text-dim,#9aa3b2);font-size:12.5px;line-height:1.6;margin:20px 0 0;max-width:860px}
+@media (max-width:560px){
+  .actions button{flex:1 1 auto}
+  .summary{grid-template-columns:minmax(0,42%) minmax(0,1fr);column-gap:10px;font-size:12.5px}
+  .summary dt{padding-right:0;overflow-wrap:anywhere}
+}
+</style>
+</head>
+<body>
+<div id="site-header"></div>
+<main>
+<div class="tool-header">
+<h1>CUE Sheet Parser</h1>
+<p>Paste a CD cue sheet and read it as a track table: where each track starts, how long it runs, the pre-gap it carries and the ffmpeg command that cuts it out of the image.</p>
+</div>
+<div class="panel">
+<form id="cue-form" novalidate>
+<div class="field">
+<label for="cue">Cue sheet text</label>
+<textarea id="cue" rows="10" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="PERFORMER &quot;Bloc Party&quot;&#10;TITLE &quot;Silent Alarm&quot;&#10;FILE &quot;Silent Alarm.flac&quot; WAVE&#10;  TRACK 01 AUDIO&#10;    TITLE &quot;Like Eating Glass&quot;&#10;    INDEX 00 00:00:00&#10;    INDEX 01 03:22:70"></textarea>
+</div>
+<div class="row">
+<div class="field">
+<label for="length">Length of the image (MM:SS:FF)</label>
+<input id="length" type="text" inputmode="numeric" autocomplete="off" spellcheck="false" placeholder="43:14:25">
+</div>
+</div>
+<p class="hint">The length is optional and only used to close the last track of a one-file cue sheet; without it that track runs to the end of the file. Times are the cue format itself: minutes, seconds and frames, with 75 frames to a second.</p>
+<div class="actions">
+<button type="submit">Read cue sheet</button>
+<button type="button" class="secondary" id="example">Load an example</button>
+</div>
+<div class="err" id="err" role="alert" aria-live="polite"></div>
+<p class="status" id="status" role="status" aria-live="polite"></p>
+</form>
+<div class="out" id="out"></div>
+<p class="note" id="method">A cue sheet is a plain list of commands. FILE names the image and the tracks after it belong to that file; TRACK starts a track with its number and mode; INDEX 01 marks where the track begins and INDEX 00, when present, marks the pre-gap that plays before it, so the previous track ends at INDEX 00 and the gap belongs to the outgoing track. INDEX positions are relative to the start of their own file, and PREGAP records a pre-gap of silence that is written to the disc rather than read from the file, which is why the format forbids it next to INDEX 00. Timecodes are MM:SS:FF with minutes 0 to 99, seconds 0 to 59 and frames 0 to 74, and a track without INDEX 01 has no start. Everything is read in the browser; the cue sheet is never sent, stored or uploaded, and the commands are text to copy, not something this page runs.</p>
+</div>
+</main>
+<script src="/assets/app.js"></script>
+<script>
+/* cue-sheet-core:start */
+var CueSheetCore = (function(){
+  "use strict";
+
+  var FPS = 75;
+  var MODES = ["AUDIO", "CDG", "MODE1/2048", "MODE1/2352", "MODE2/2048", "MODE2/2324",
+    "MODE2/2336", "MODE2/2352", "CDI/2336", "CDI/2352"];
+  var FLAGS = ["DCP", "4CH", "PRE", "SCMS", "DATA"];
+  var LOSSY = ["flac", "wav", "aiff", "aif", "mp3", "m4a", "ogg", "opus"];
+
+  function fail(message){ throw new Error(message); }
+
+  function trim(text){ return String(text == null ? "" : text).replace(/^\s+|\s+$/g, ""); }
+
+  function clip(text){ return text.length > 60 ? text.slice(0, 57) + "..." : text; }
+
+  function pad2(value){ return (value < 10 ? "0" : "") + value; }
+
+  function pad3(value){ return value < 10 ? "00" + value : (value < 100 ? "0" + value : "" + value); }
+
+  function parseTime(value, label){
+    var text = trim(value);
+    var match = /^(\d{1,2}):(\d{1,2}):(\d{1,2})$/.exec(text);
+    if (!match) fail(label + " \"" + text + "\" is not a MM:SS:FF timecode; write it as minutes, seconds and frames, for example 03:22:70.");
+    var minutes = parseInt(match[1], 10);
+    var seconds = parseInt(match[2], 10);
+    var frames = parseInt(match[3], 10);
+    if (minutes > 99) fail(label + " \"" + text + "\" has " + minutes + " minutes; the cue timecode stops at 99.");
+    if (seconds > 59) fail(label + " \"" + text + "\" has " + seconds + " seconds; a minute holds only 0 to 59.");
+    if (frames > 74) fail(label + " \"" + text + "\" has " + frames + " frames; there are 75 frames to a second, numbered 0 to 74.");
+    return (minutes * 60 + seconds) * FPS + frames;
+  }
+
+  function formatMsf(frames){
+    var total = Math.max(0, Math.round(frames));
+    var minutes = Math.floor(total / (FPS * 60));
+    var rest = total - minutes * FPS * 60;
+    var seconds = Math.floor(rest / FPS);
+    var left = rest - seconds * FPS;
+    return (minutes < 10 ? "0" : "") + minutes + ":" + pad2(seconds) + ":" + pad2(left);
+  }
+
+  function formatClock(frames){
+    var milliseconds = Math.round(Math.max(0, frames) * 1000 / FPS);
+    var hours = Math.floor(milliseconds / 3600000);
+    milliseconds -= hours * 3600000;
+    var minutes = Math.floor(milliseconds / 60000);
+    milliseconds -= minutes * 60000;
+    var seconds = Math.floor(milliseconds / 1000);
+    milliseconds -= seconds * 1000;
+    return pad2(hours) + ":" + pad2(minutes) + ":" + pad2(seconds) + "." + pad3(milliseconds);
+  }
+
+  function unquote(text){
+    var value = trim(text);
+    if (value.charAt(0) === '"') {
+      var close = value.lastIndexOf('"');
+      if (close > 0) return { text: value.slice(1, close), rest: trim(value.slice(close + 1)) };
+      return { text: value.slice(1), rest: "" };
+    }
+    var space = value.search(/\s/);
+    if (space === -1) return { text: value, rest: "" };
+    return { text: value.slice(0, space), rest: trim(value.slice(space + 1)) };
+  }
+
+  function clean(text){
+    var value = String(text == null ? "" : text).replace(/["\u201c\u201d]+/g, "").replace(/[\\/:*?<>|]+/g, "-").replace(/[\u0000-\u001f]+/g, " ");
+    value = trim(value.replace(/\s+/g, " "));
+    return value.length > 90 ? trim(value.slice(0, 90)) : value;
+  }
+
+  function extension(name){
+    var match = /\.([A-Za-z0-9]{1,5})$/.exec(String(name || ""));
+    var ext = match ? match[1].toLowerCase() : "";
+    return LOSSY.indexOf(ext) === -1 ? "wav" : ext;
+  }
+
+  function findIndex(track, number){
+    for (var index = 0; index < track.indices.length; index += 1) {
+      if (track.indices[index].number === number) return index;
+    }
+    return -1;
+  }
+
+  function parse(text){
+    var source = String(text == null ? "" : text).replace(/^\uFEFF/, "");
+    if (!trim(source)) fail("Paste a cue sheet first.");
+    var lines = source.replace(/\r\n?/g, "\n").split("\n");
+    var sheet = {
+      album: { title: null, performer: null, songwriter: null, catalog: null },
+      files: [], tracks: [], warnings: []
+    };
+    var file = null;
+    var track = null;
+    for (var index = 0; index < lines.length; index += 1) {
+      var number = index + 1;
+      var line = trim(lines[index]);
+      if (!line || line.charAt(0) === ";" || line.slice(0, 2) === "//") continue;
+      var match = /^([A-Za-z][A-Za-z0-9]*)\s*([\s\S]*)$/.exec(line);
+      if (!match) {
+        sheet.warnings.push("Line " + number + ": \"" + clip(line) + "\" is not a command and was skipped.");
+        continue;
+      }
+      var command = match[1].toUpperCase();
+      var argument = trim(match[2]);
+      var parts;
+      if (command === "REM") continue;
+      if (command === "CATALOG") {
+        var catalog = unquote(argument).text;
+        if (!/^\d{13}$/.test(catalog)) sheet.warnings.push("Line " + number + ": CATALOG \"" + catalog + "\" is not the 13 digits the format specifies.");
+        sheet.album.catalog = catalog;
+        continue;
+      }
+      if (command === "CDTEXTFILE") {
+        sheet.warnings.push("Line " + number + ": CDTEXTFILE is ignored; CD-Text is not read here.");
+        continue;
+      }
+      if (command === "TITLE" || command === "PERFORMER" || command === "SONGWRITER") {
+        var value = unquote(argument).text;
+        var key = command.toLowerCase();
+        if (track) track[key] = value; else sheet.album[key] = value;
+        continue;
+      }
+      if (command === "FILE") {
+        var named = unquote(argument);
+        if (!named.text) fail("Line " + number + ": FILE names no file.");
+        file = {
+          name: named.text,
+          type: named.rest ? named.rest.split(/\s+/)[0].toUpperCase() : null,
+          line: number,
+          tracks: []
+        };
+        sheet.files.push(file);
+        track = null;
+        continue;
+      }
+      if (command === "TRACK") {
+        if (!file) fail("Line " + number + ": TRACK appears before any FILE command, so no file holds it.");
+        parts = argument.split(/\s+/);
+        if (!parts[0] || !/^\d{1,2}$/.test(parts[0])) {
+          fail("Line " + number + ": TRACK \"" + clip(argument) + "\" does not begin with a track number from 1 to 99.");
+        }
+        var trackNumber = parseInt(parts[0], 10);
+        if (trackNumber < 1 || trackNumber > 99) fail("Line " + number + ": track number " + trackNumber + " is outside 1 to 99.");
+        if (file.tracks.length) {
+          var previousNumber = file.tracks[file.tracks.length - 1].number;
+          if (trackNumber <= previousNumber) {
+            fail("Line " + number + ": track " + trackNumber + " follows track " + previousNumber + "; track numbers must rise inside a file.");
+          }
+        }
+        var mode = parts[1] ? parts[1].toUpperCase() : "";
+        if (!mode) {
+          mode = "AUDIO";
+          sheet.warnings.push("Line " + number + ": track " + trackNumber + " names no mode; AUDIO was assumed.");
+        } else if (MODES.indexOf(mode) === -1) {
+          sheet.warnings.push("Line " + number + ": track mode " + mode + " is not one of the usual CD modes; it is kept as written.");
+        }
+        track = {
+          number: trackNumber, mode: mode, title: null, performer: null, songwriter: null,
+          isrc: null, flags: [], indices: [], pregap: null, postgap: null,
+          line: number, fileIndex: sheet.files.length - 1
+        };
+        file.tracks.push(track);
+        sheet.tracks.push(track);
+        continue;
+      }
+      if (command === "FLAGS") {
+        if (!track) fail("Line " + number + ": FLAGS appears outside a track.");
+        parts = argument.split(/\s+/).filter(function(flag){ return flag.length; });
+        if (!parts.length) fail("Line " + number + ": FLAGS names no flag.");
+        for (var f = 0; f < parts.length; f += 1) {
+          var flag = parts[f].toUpperCase();
+          if (FLAGS.indexOf(flag) === -1) sheet.warnings.push("Line " + number + ": flag " + parts[f] + " is not one of DCP, 4CH, PRE, SCMS.");
+          if (track.flags.indexOf(flag) === -1) track.flags.push(flag);
+        }
+        continue;
+      }
+      if (command === "ISRC") {
+        if (!track) fail("Line " + number + ": ISRC appears outside a track.");
+        var isrc = unquote(argument).text;
+        if (!/^[A-Za-z0-9]{12}$/.test(isrc)) sheet.warnings.push("Line " + number + ": ISRC \"" + isrc + "\" is not the 12 characters the format specifies.");
+        track.isrc = isrc;
+        continue;
+      }
+      if (command === "INDEX") {
+        if (!track) fail("Line " + number + ": INDEX appears outside a track.");
+        parts = argument.split(/\s+/);
+        if (parts.length < 2 || !/^\d{1,2}$/.test(parts[0])) {
+          fail("Line " + number + ": INDEX \"" + clip(argument) + "\" needs an index number from 0 to 99 and a MM:SS:FF time.");
+        }
+        var which = parseInt(parts[0], 10);
+        if (which > 99) fail("Line " + number + ": index number " + which + " is outside 0 to 99.");
+        var at = parseTime(parts[1], "Line " + number + ": INDEX " + parts[0]);
+        for (var seen = 0; seen < track.indices.length; seen += 1) {
+          if (track.indices[seen].number === which) {
+            fail("Line " + number + ": track " + track.number + " already has INDEX " + pad2(which) + ".");
+          }
+          if (track.indices[seen].number > which) {
+            fail("Line " + number + ": INDEX " + pad2(which) + " comes after INDEX " + pad2(track.indices[seen].number) + " inside track " + track.number + "; index numbers must rise.");
+          }
+        }
+        track.indices.push({ number: which, frames: at, line: number });
+        continue;
+      }
+      if (command === "PREGAP" || command === "POSTGAP") {
+        if (!track) fail("Line " + number + ": " + command + " appears outside a track.");
+        var gap = parseTime(argument, "Line " + number + ": " + command);
+        if (command === "PREGAP") {
+          if (findIndex(track, 0) !== -1) fail("Line " + number + ": track " + track.number + " carries both INDEX 00 and PREGAP; the format allows one or the other.");
+          if (track.pregap != null) fail("Line " + number + ": track " + track.number + " has more than one PREGAP.");
+          track.pregap = gap;
+        } else {
+          if (track.postgap != null) fail("Line " + number + ": track " + track.number + " has more than one POSTGAP.");
+          track.postgap = gap;
+        }
+        continue;
+      }
+      sheet.warnings.push("Line " + number + ": " + command + " is not a cue command this reader knows and was skipped.");
+    }
+
+    if (!sheet.files.length) fail("No FILE command was found, so this text does not describe a cue sheet.");
+    for (var index2 = 0; index2 < sheet.files.length; index2 += 1) {
+      if (!sheet.files[index2].tracks.length) {
+        fail("FILE \"" + sheet.files[index2].name + "\" is named on line " + sheet.files[index2].line + " but no TRACK follows it, so there is nothing to cut.");
+      }
+    }
+    if (!sheet.tracks.length) fail("No TRACK command was found, so there are no tracks to read.");
+    if (sheet.tracks.length > 99) sheet.warnings.push("The sheet holds " + sheet.tracks.length + " tracks; a CD carries at most 99.");
+
+    for (var index3 = 0; index3 < sheet.files.length; index3 += 1) {
+      var group = sheet.files[index3].tracks;
+      for (var index4 = 0; index4 < group.length; index4 += 1) {
+        var entry = group[index4];
+        var startAt = findIndex(entry, 1);
+        if (startAt === -1) {
+          fail("Track " + entry.number + (entry.title ? " (\"" + entry.title + "\")" : "") + " has no INDEX 01, so its start is unknown.");
+        }
+        var start = entry.indices[startAt].frames;
+        var gapAt = findIndex(entry, 0);
+        if (gapAt !== -1 && entry.indices[gapAt].frames >= start) {
+          fail("Track " + entry.number + ": INDEX 00 " + formatMsf(entry.indices[gapAt].frames) + " is not before INDEX 01 " + formatMsf(start) + ".");
+        }
+        if (index4 > 0) {
+          var previous = group[index4 - 1];
+          var previousStart = previous.indices[findIndex(previous, 1)].frames;
+          var bound = gapAt !== -1 ? entry.indices[gapAt].frames : start;
+          if (bound < previousStart) {
+            fail("Track " + entry.number + " starts at " + formatMsf(bound) + ", before track " + previous.number + " at " + formatMsf(previousStart) + ".");
+          }
+        }
+      }
+    }
+    return sheet;
+  }
+
+  function read(text, options){
+    var settings = options || {};
+    var sheet = parse(text);
+    var total = null;
+    if (settings.length != null && trim(settings.length) !== "") {
+      total = parseTime(settings.length, "The image length");
+      if (sheet.files.length !== 1) {
+        fail("An image length only closes the last track of a one-file cue sheet; this sheet names " + sheet.files.length + " files, so leave it empty.");
+      }
+    }
+    var warnings = sheet.warnings.slice();
+    var rows = [];
+    var known = 0;
+    for (var fileIndex = 0; fileIndex < sheet.files.length; fileIndex += 1) {
+      var file = sheet.files[fileIndex];
+      for (var index = 0; index < file.tracks.length; index += 1) {
+        var track = file.tracks[index];
+        var start = track.indices[findIndex(track, 1)].frames;
+        var gapAt = findIndex(track, 0);
+        var pregap = 0;
+        var pregapKind = "none";
+        if (gapAt !== -1) {
+          pregap = start - track.indices[gapAt].frames;
+          pregapKind = "in file";
+        } else if (track.pregap != null) {
+          pregap = track.pregap;
+          pregapKind = "silent, not in file";
+        }
+        var end = null;
+        if (index + 1 < file.tracks.length) {
+          var next = file.tracks[index + 1];
+          var nextGap = findIndex(next, 0);
+          end = next.indices[nextGap !== -1 ? nextGap : findIndex(next, 1)].frames;
+        } else if (total != null) {
+          end = total;
+        }
+        if (end != null && end < start) {
+          fail("Track " + track.number + " starts at " + formatMsf(start) + " but ends at " + formatMsf(end) + "; check the image length.");
+        }
+        var duration = end == null ? null : end - start;
+        if (duration == null) {
+          warnings.push("Track " + track.number + " runs to the end of \"" + file.name + "\"; give the image length to close it.");
+        } else {
+          known += duration;
+        }
+        if (track.postgap != null) {
+          warnings.push("Track " + track.number + " carries a POSTGAP of " + formatMsf(track.postgap) + ", silence written after the track that is not in the file.");
+        }
+        rows.push({
+          number: track.number, mode: track.mode, title: track.title, performer: track.performer,
+          isrc: track.isrc, flags: track.flags, file: file.name, fileIndex: fileIndex,
+          index00: gapAt === -1 ? null : track.indices[gapAt].frames,
+          index01: start, start: start, end: end, pregap: pregap, pregapKind: pregapKind,
+          duration: duration, line: track.line
+        });
+      }
+    }
+    var commands = [];
+    for (var row = 0; row < rows.length; row += 1) {
+      var item = rows[row];
+      if (item.duration == null) continue;
+      var stem = item.title ? clean(item.title) : "";
+      if (!stem) stem = "Track " + pad2(item.number);
+      commands.push("ffmpeg -i \"" + item.file.replace(/\\/g, "\\\\").replace(/"/g, "\\\"") + "\" -ss " +
+        formatClock(item.start) + " -t " + formatClock(item.duration) + " -c copy \"" +
+        pad2(item.number) + " - " + stem + "." + extension(item.file) + "\"");
+    }
+    return {
+      album: sheet.album,
+      files: sheet.files.map(function(entry){ return { name: entry.name, type: entry.type, tracks: entry.tracks.length, line: entry.line }; }),
+      tracks: rows,
+      warnings: warnings,
+      commands: commands,
+      totalFrames: total,
+      knownFrames: known,
+      complete: rows.every(function(entry){ return entry.duration != null; })
+    };
+  }
+
+  return {
+    FPS: FPS,
+    parse: parse,
+    read: read,
+    parseTime: parseTime,
+    formatMsf: formatMsf,
+    formatClock: formatClock,
+    clean: clean,
+    extension: extension
+  };
+})();
+/* cue-sheet-core:end */
+
+(function(){
+  "use strict";
+  var form = document.getElementById("cue-form");
+  var field = document.getElementById("cue");
+  var lengthField = document.getElementById("length");
+  var err = document.getElementById("err");
+  var status = document.getElementById("status");
+  var out = document.getElementById("out");
+
+  var EXAMPLE = 'PERFORMER "Uwe Froehn"\n' +
+    'TITLE "Der Berg ruft"\n' +
+    'CATALOG 1234567890123\n' +
+    'FILE "uwe.froehn.wav" WAVE\n' +
+    '  TRACK 01 AUDIO\n' +
+    '    TITLE "Meine Mama ist die Beste"\n' +
+    '    INDEX 00 00:00:00\n' +
+    '    INDEX 01 00:02:00\n' +
+    '  TRACK 02 AUDIO\n' +
+    '    TITLE "Hoch oben im Tal"\n' +
+    '    INDEX 01 02:45:38\n' +
+    '  TRACK 03 AUDIO\n' +
+    '    PREGAP 00:04:47\n' +
+    '    INDEX 01 07:58:74\n';
+
+  function node(tag, className, text){
+    var element = document.createElement(tag);
+    if (className) element.className = className;
+    if (text != null) element.textContent = text;
+    return element;
+  }
+
+  function clear(element){
+    while (element.firstChild) element.removeChild(element.firstChild);
+  }
+
+  function summaryLine(term, value){
+    var row = new DocumentFragment();
+    row.appendChild(node("dt", null, term));
+    row.appendChild(node("dd", null, value));
+    return row;
+  }
+
+  function render(result){
+    clear(out);
+    var title = [result.album.performer, result.album.title].filter(Boolean).join(" \u2014 ");
+    out.appendChild(node("h2", null, title || "Cue sheet"));
+
+    var summary = node("dl", "summary");
+    summary.appendChild(summaryLine("Files", String(result.files.length)));
+    summary.appendChild(summaryLine("Tracks", String(result.tracks.length)));
+    var total = result.totalFrames != null ? result.totalFrames : (result.complete ? result.knownFrames : null);
+    summary.appendChild(summaryLine("Playing time", total == null ? "open at the last track" : CueSheetCore.formatMsf(total)));
+    if (result.album.catalog) summary.appendChild(summaryLine("Catalog", result.album.catalog));
+    out.appendChild(summary);
+
+    var wrap = node("div", "table-scroll");
+    var table = node("table");
+    var head = node("thead");
+    var headRow = node("tr");
+    ["Track", "Title", "Start", "Length", "Pre-gap", "ISRC"].forEach(function(label){
+      var cell = node("th", null, label);
+      cell.setAttribute("scope", "col");
+      headRow.appendChild(cell);
+    });
+    head.appendChild(headRow);
+    table.appendChild(head);
+    var body = node("tbody");
+    result.tracks.forEach(function(track){
+      var row = node("tr");
+      row.appendChild(node("td", "num", (track.number < 10 ? "0" : "") + track.number + " \u00b7 " + track.mode));
+      row.appendChild(node("td", "title", track.title || track.performer || "\u2014"));
+      row.appendChild(node("td", "num", CueSheetCore.formatMsf(track.start)));
+      row.appendChild(node("td", "num", track.duration == null ? "to end" : CueSheetCore.formatMsf(track.duration)));
+      row.appendChild(node("td", "num", track.pregap ? CueSheetCore.formatMsf(track.pregap) + (track.pregapKind === "in file" ? "" : " silent") : "\u2014"));
+      row.appendChild(node("td", "num", track.isrc || "\u2014"));
+      body.appendChild(row);
+    });
+    table.appendChild(body);
+    wrap.appendChild(table);
+    out.appendChild(wrap);
+
+    if (result.warnings.length) {
+      var notes = node("ul", "notes");
+      result.warnings.forEach(function(text){ notes.appendChild(node("li", "warn", text)); });
+      out.appendChild(notes);
+    }
+
+    if (result.commands.length) {
+      out.appendChild(node("h2", null, "ffmpeg commands"));
+      var block = node("pre", "cmds");
+      block.id = "cmds";
+      block.textContent = result.commands.join("\n");
+      out.appendChild(block);
+      var actions = node("div", "actions");
+      var copy = node("button", "secondary", "Copy commands");
+      copy.type = "button";
+      copy.addEventListener("click", function(){
+        var text = result.commands.join("\n");
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(function(){
+            status.textContent = "Commands copied.";
+          }, function(){
+            status.textContent = "Copying is blocked here; select the commands and copy them by hand.";
+          });
+        } else {
+          status.textContent = "Copying is blocked here; select the commands and copy them by hand.";
+        }
+      });
+      actions.appendChild(copy);
+      out.appendChild(actions);
+    }
+
+    status.textContent = result.tracks.length + (result.tracks.length === 1 ? " track" : " tracks") +
+      " in " + result.files.length + (result.files.length === 1 ? " file" : " files") +
+      (result.complete ? ", every length known." : ", the last track of a file is left open.");
+  }
+
+  form.addEventListener("submit", function(event){
+    event.preventDefault();
+    err.textContent = "";
+    status.textContent = "";
+    try {
+      var result = CueSheetCore.read(field.value, { length: lengthField.value });
+      render(result);
+    } catch (error) {
+      clear(out);
+      err.textContent = error.message;
+    }
+  });
+
+  document.getElementById("example").addEventListener("click", function(){
+    field.value = EXAMPLE;
+    lengthField.value = "08:45:00";
+    form.requestSubmit ? form.requestSubmit() : form.dispatchEvent(new Event("submit", { cancelable: true }));
+  });
+})();
+</script>
+</body>
+</html>

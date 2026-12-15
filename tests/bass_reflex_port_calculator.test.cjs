@@ -179,8 +179,8 @@ assert.ok(/@media \(max-width:360px\)/.test(html), 'small-screen rule missing');
 assert.ok(!/style="[^"]*width:\s*\d{3,}px/.test(html), 'fixed wide inline styles');
 
 const publicCount = catalog.tools.filter((tool) => tool.listed).length;
-assert.equal(publicCount, 2726, 'the catalog keeps growing: ' + publicCount);
-assert.equal(catalog.tools.filter((tool) => tool.category === 'Audio').length, 76, 'Audio count');
+assert.equal(publicCount, 2727, 'the catalog keeps growing: ' + publicCount);
+assert.equal(catalog.tools.filter((tool) => tool.category === 'Audio').length, 77, 'Audio count');
 
 console.log('bass-reflex-port-calculator: 29 catalog cases, ' + fixture.vectors.length +
   ' reference vectors, identities and page contracts passed');
