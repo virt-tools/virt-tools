@@ -180,7 +180,7 @@ assert.ok(/@media \(max-width:360px\)/.test(html), 'small-screen rule missing');
 assert.ok(!/style="[^"]*width:\s*\d{3,}px/.test(html), 'fixed wide inline styles');
 
 const publicCount = catalog.tools.filter((tool) => tool.listed).length;
-assert.equal(publicCount, 2720, 'the catalog keeps growing: ' + publicCount);
+assert.equal(publicCount, 2721, 'the catalog keeps growing: ' + publicCount);
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Safety & Emergency').length, 59,
   'Safety & Emergency count');
 

@@ -1,0 +1,532 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<script src="/assets/theme-init.js"></script>
+<title>Kubernetes HPA Replica Calculator &mdash; Virtual Tools</title>
+<meta name="description" content="Work out the replica count a Kubernetes HorizontalPodAutoscaler asks for: the ratio of the current average metric to its target, the tolerance band that holds the count, the minimum and maximum limits, and a sweep across metric values.">
+<link rel="stylesheet" href="/assets/style.css">
+<style>
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:10px}
+.field{display:flex;flex-direction:column;gap:5px;margin:0;min-width:0}
+.field label{font-size:12.5px;color:var(--text-dim,#9aa3b2);line-height:1.3}
+input.num,select.num{box-sizing:border-box;width:100%;padding:9px 11px;border-radius:8px;min-height:46px;
+  border:1px solid var(--border,#2a2f3a);background:var(--bg-elev,#171a21);color:var(--text,#e6e6e6);
+  font:inherit;font-size:16px;line-height:1.3;outline:none}
+input.num{font-family:ui-monospace,monospace}
+input.num:focus-visible,select.num:focus-visible{outline:2px solid var(--accent,#6ea8fe);outline-offset:1px}
+h3.sec{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--text-dim,#9aa3b2);
+  margin:18px 0 8px;font-weight:700}
+h3.sec:first-of-type{margin-top:4px}
+.hint{color:var(--text-dim,#9aa3b2);font-size:12.5px;margin:10px 0 0;line-height:1.5}
+.actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:12px 0 0}
+.actions button{font:inherit;font-weight:600;padding:10px 22px;border-radius:8px;border:1px solid var(--accent,#6ea8fe);
+  background:var(--accent,#6ea8fe);color:#0b1017;cursor:pointer;min-height:44px}
+.actions button:hover{filter:brightness(1.08)}
+.actions button:focus-visible{outline:3px solid var(--accent,#6ea8fe);outline-offset:2px}
+.err{color:var(--bad,#f87171);font-size:13px;margin:10px 0 0;min-height:1.2em;line-height:1.45}
+.out{background:var(--bg-elev,#171a21);border:1px solid var(--border,#2a2f3a);border-radius:10px;padding:16px;margin:16px 0 0}
+.out .label{text-align:center;font-size:11px;letter-spacing:.09em;text-transform:uppercase;color:var(--text-dim,#9aa3b2)}
+.out .big{font-size:clamp(1.3rem,5.6vw,1.8rem);font-weight:800;font-family:ui-monospace,monospace;text-align:center;padding:2px 0 4px;overflow-wrap:anywhere;line-height:1.3}
+.out .sub{text-align:center;color:var(--text-dim,#9aa3b2);font-size:13px;margin:6px 0 0;line-height:1.5;overflow-wrap:anywhere}
+.warn{margin:12px 0 0;padding:0;list-style:none}
+.warn li{background:rgba(248,113,113,.10);border-left:3px solid var(--bad,#f87171);border-radius:4px;
+  padding:7px 10px;margin:6px 0 0;font-size:13px;line-height:1.45}
+.stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:14px 0 0}
+.stat{background:var(--bg,#0e1117);border:1px solid var(--border,#2a2f3a);border-radius:8px;padding:8px 10px;min-width:0}
+.stat .k{display:block;font-size:11px;color:var(--text-dim,#9aa3b2);letter-spacing:.04em;text-transform:uppercase}
+.stat .v{display:block;font-family:ui-monospace,monospace;font-size:14px;margin-top:3px;overflow-wrap:anywhere}
+.ref{width:100%;border-collapse:collapse;margin:18px 0 0;font-size:13.5px}
+.ref[hidden]{display:none}
+@media (min-width:641px){.ref{display:table}}
+.ref caption{caption-side:top;text-align:left;color:var(--text-dim,#9aa3b2);font-size:12.5px;padding:0 0 6px}
+.ref th,.ref td{border-bottom:1px solid var(--border,#2a2f3a);padding:7px 8px;text-align:left;vertical-align:top}
+.ref thead th{color:var(--text-dim,#9aa3b2);font-weight:600;font-size:12px;letter-spacing:.03em}
+.ref tbody th{font-weight:500}
+.ref td.num{font-family:ui-monospace,monospace;white-space:nowrap}
+.note{color:var(--text-dim,#9aa3b2);font-size:12.5px;line-height:1.55;margin:18px 0 0}
+@media (min-width:700px){
+  .stats{grid-template-columns:repeat(4,minmax(0,1fr))}
+}
+@media (max-width:640px){
+  .actions button{flex:1 1 auto}
+  .ref thead{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+  .ref,.ref tbody{display:block;width:100%}
+  .ref caption{display:block;width:auto}
+  .ref tr{display:block;border-bottom:1px solid var(--border,#2a2f3a);padding:8px 0}
+  .ref th,.ref td{display:block;width:auto;border:0;padding:1px 0;white-space:normal}
+  .ref tbody th{font-size:14px;font-weight:600;margin-bottom:3px}
+  .ref td.num{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;font-size:13.5px}
+  .ref td.num::before{content:attr(data-label);font-family:inherit;font-size:12px;color:var(--text-dim,#9aa3b2)}
+}
+</style>
+</head>
+<body>
+<div id="site-header"></div>
+<main>
+<div class="tool-header">
+<h1>Kubernetes HPA Replica Calculator</h1>
+<p>Work out the replica count a HorizontalPodAutoscaler asks for. The controller compares the current average of a metric across the ready pods with the target, multiplies the current count by that ratio, rounds up, and holds still when the ratio is inside its tolerance. Enter the two values and the limits to see the decision and how it moves across the metric's range.</p>
+</div>
+<div class="panel">
+<form id="hpa-form" novalidate>
+<h3 class="sec">Scaling target</h3>
+<div class="grid">
+<div class="field">
+<label for="replicas">Current ready replicas</label>
+<input class="num" id="replicas" type="text" inputmode="numeric" autocomplete="off" spellcheck="false" value="6" placeholder="6">
+</div>
+<div class="field">
+<label for="unit">Metric unit</label>
+<select class="num" id="unit" autocomplete="off">
+<option value="percent" selected>Percent (%)</option>
+<option value="millicores">Millicores (m)</option>
+<option value="rps">Requests per second (/s)</option>
+</select>
+</div>
+<div class="field">
+<label for="current">Current average per pod</label>
+<input class="num" id="current" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" value="80" placeholder="80">
+</div>
+<div class="field">
+<label for="target">Target average per pod</label>
+<input class="num" id="target" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" value="60" placeholder="60">
+</div>
+</div>
+<h3 class="sec">Controller</h3>
+<div class="grid">
+<div class="field">
+<label for="tolerance">Tolerance (%)</label>
+<input class="num" id="tolerance" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" value="10" placeholder="10">
+</div>
+<div class="field">
+<label for="min">Minimum replicas</label>
+<input class="num" id="min" type="text" inputmode="numeric" autocomplete="off" spellcheck="false" value="2" placeholder="2">
+</div>
+<div class="field">
+<label for="max">Maximum replicas</label>
+<input class="num" id="max" type="text" inputmode="numeric" autocomplete="off" spellcheck="false" value="10" placeholder="10">
+</div>
+</div>
+<p class="hint">The current average is the metric value the autoscaler reads for one pod, not the total: a CPU target of 60 percent means 60 percent of the requested CPU on each pod. The tolerance is the band around the target where the controller does nothing, 10 percent by default.</p>
+<div class="err" id="hpa-err" role="alert" aria-live="polite"></div>
+<div class="actions">
+<button type="submit">Calculate the replicas</button>
+</div>
+</form>
+<div class="out" id="hpa-out" aria-live="polite" aria-atomic="true"></div>
+<table class="ref" id="sweep-table">
+<caption>Replica request across the metric's range at this tolerance and these limits</caption>
+<thead>
+<tr><th scope="col">Average</th><th scope="col">Ratio</th><th scope="col">Request</th><th scope="col">Replicas</th><th scope="col">Action</th></tr>
+</thead>
+<tbody id="sweep-rows"></tbody>
+</table>
+<p class="note">The controller works on the ratio between the target and the current average: the request is the current replica count times <em>current &divide; target</em>, rounded up, because a replica is a whole pod. A current value of 200m against a 100m target doubles the count; 50m halves it. Scaling is skipped when that ratio is within the tolerance of 1.0, which is what stops a noisy metric from resizing the workload on every scrape, and the result is then held between the minimum and maximum: a request below the minimum still leaves the minimum running, and one above the maximum is capped. The average after scaling is the current average spread over the new count, so it shows where a capped count settles instead of the target. The sweep repeats the same decision for averages from a quarter of the target to twice it. The comparison is made on the decimals as typed, so a value sitting exactly on the edge of the tolerance band holds rather than depending on how a binary float happens to round. This is the arithmetic of one metric on ready pods: it does not model the scale-up and scale-down behaviour policies that rate-limit how fast the count changes, the five-minute downscale stabilisation window, not-yet-ready pods, missing metric points, or the largest-of-several-metrics rule when a manifest declares more than one. The formula and the default tolerance come from the Kubernetes autoscaling documentation listed under Sources. The page runs entirely in the browser with no network request, no storage and no upload.</p>
+</div>
+</main>
+<script src="/assets/app.js"></script>
+<script>
+/* hpa-replica-core:start */
+var HpaReplicaCore = (function(){
+  "use strict";
+
+  var NUMBER = /^-?(?:\d+(?:\.\d+)?|\.\d+)$/;
+  var WHOLE = /^\d+$/;
+
+  var UNITS = {
+    percent: { suffix: "%", label: "percent" },
+    millicores: { suffix: "m", label: "millicores" },
+    rps: { suffix: "/s", label: "requests per second" }
+  };
+
+  var LIMITS = {
+    replicas: [1, 10000],
+    current: [0, 1000000000],
+    target: [0.001, 1000000000],
+    tolerance: [0, 100],
+    min: [1, 10000],
+    max: [1, 10000]
+  };
+
+  var FACTORS = [
+    [25, 100], [50, 100], [75, 100], [90, 100], [100, 100], [110, 100], [125, 100], [150, 100], [200, 100]
+  ];
+
+  function fail(message){ throw new Error(message); }
+
+  function text(raw){ return String(raw == null ? "" : raw).trim(); }
+
+  function parseDecimal(raw, label, min, max, suffix, unitWord){
+    var value = text(raw);
+    if (!value) fail("Enter the " + label + ".");
+    if (!NUMBER.test(value)) fail("The " + label + " must be a number" + (unitWord ? ", in " + unitWord : "") + ".");
+    var number = Number(value);
+    if (!(number >= min && number <= max)){
+      fail("The " + label + " must be between " + min + " and " + max + (suffix ? " " + suffix : "") + ".");
+    }
+    var parts = /^(-?)(\d*)(?:\.(\d+))?$/.exec(value);
+    var fraction = parts[3] || "";
+    var digits = (parts[2] || "0") + fraction;
+    return {
+      num: BigInt(digits) * (parts[1] === "-" ? -1n : 1n),
+      den: BigInt(10) ** BigInt(fraction.length),
+      value: number
+    };
+  }
+
+  function parseWhole(raw, label, min, max, suffix){
+    var value = text(raw);
+    if (!value) fail("Enter the " + label + ".");
+    if (!WHOLE.test(value)) fail("The " + label + " must be a whole number.");
+    var number = Number(value);
+    if (!(number >= min && number <= max)){
+      fail("The " + label + " must be between " + min + " and " + max + (suffix ? " " + suffix : "") + ".");
+    }
+    return number;
+  }
+
+  function parseUnit(raw){
+    var value = text(raw).toLowerCase();
+    if (!UNITS[value]) fail("Choose a metric unit from the list.");
+    return value;
+  }
+
+  function fixed(value, places){
+    var factor = Math.pow(10, places);
+    var rounded = Math.round(value * factor) / factor;
+    return String(rounded === 0 ? 0 : rounded);
+  }
+
+  function trim(textValue){
+    if (textValue.indexOf(".") === -1) return textValue;
+    return textValue.replace(/0+$/, "").replace(/\.$/, "");
+  }
+
+  function formatNumber(value){
+    if (!isFinite(value)) return "0";
+    var size = Math.abs(value);
+    var places = size >= 100 ? 0 : size >= 10 ? 1 : size >= 1 ? 2 : 4;
+    return trim(fixed(value, places));
+  }
+
+  function formatValue(value, unit){
+    return formatNumber(value) + UNITS[unit].suffix;
+  }
+
+  function formatRatio(value){
+    return "\u00d7" + trim(fixed(value, 2));
+  }
+
+  function plural(count, one, many){
+    return count + " " + (count === 1 ? one : many);
+  }
+
+  function ceilRatio(replicas, numerator, denominator){
+    var product = BigInt(replicas) * numerator;
+    if (product <= 0n) return 0;
+    return Number((product + denominator - 1n) / denominator);
+  }
+
+  function decide(replicas, ratioNum, ratioDen, tolNum, tolDen, min, max){
+    var gap = ratioNum >= ratioDen ? ratioNum - ratioDen : ratioDen - ratioNum;
+    var within = gap * 100n * tolDen <= tolNum * ratioDen;
+    var request = ceilRatio(replicas, ratioNum, ratioDen);
+    var desired = within ? replicas : request;
+    var clamped = null;
+    if (!within){
+      if (desired > max){ desired = max; clamped = "max"; }
+      else if (desired < min){ desired = min; clamped = "min"; }
+    }
+    return {
+      within: within,
+      request: request,
+      desired: desired,
+      clamped: clamped,
+      action: desired > replicas ? "scale up" : desired < replicas ? "scale down" : "hold"
+    };
+  }
+
+  function calculate(input){
+    var values = input || {};
+    var replicas = parseWhole(values.replicas, "current replicas", LIMITS.replicas[0], LIMITS.replicas[1], "replicas");
+    var unit = parseUnit(values.unit);
+    var current = parseDecimal(values.current, "current average", LIMITS.current[0], LIMITS.current[1], null, null);
+    var target = parseDecimal(values.target, "target average", LIMITS.target[0], LIMITS.target[1], null, null);
+    var tolerance = parseDecimal(values.tolerance, "tolerance", LIMITS.tolerance[0], LIMITS.tolerance[1], "percent", "percent");
+    var min = parseWhole(values.min, "minimum replicas", LIMITS.min[0], LIMITS.min[1], "replicas");
+    var max = parseWhole(values.max, "maximum replicas", LIMITS.max[0], LIMITS.max[1], "replicas");
+    if (min > max) fail("The minimum replicas must not exceed the maximum replicas.");
+
+    var ratioNum = current.num * target.den;
+    var ratioDen = current.den * target.num;
+    var decision = decide(replicas, ratioNum, ratioDen, tolerance.num, tolerance.den, min, max);
+
+    var ratio = Number(ratioNum) / Number(ratioDen);
+    var band = tolerance.value / 100;
+    var desired = decision.desired;
+    var change = desired - replicas;
+    var predicted = desired > 0 ? current.value * replicas / desired : current.value;
+    var bandLow = target.value * (1 - band);
+    var bandHigh = target.value * (1 + band);
+    var headroom = max - desired;
+
+    var sweep = [];
+    for (var index = 0; index < FACTORS.length; index += 1){
+      var stepNum = BigInt(FACTORS[index][0]);
+      var stepDen = BigInt(FACTORS[index][1]);
+      var averageNum = target.num * stepNum;
+      var averageDen = target.den * stepDen;
+      var step = decide(replicas, averageNum * target.den, averageDen * target.num, tolerance.num, tolerance.den, min, max);
+      sweep.push({
+        factor: Number(stepNum) / Number(stepDen),
+        average: Number(averageNum) / Number(averageDen),
+        ratio: Number(stepNum) / Number(stepDen),
+        request: step.request,
+        desired: step.desired,
+        clamped: step.clamped,
+        action: step.action
+      });
+    }
+
+    var advisories = [];
+    if (decision.within){
+      advisories.push("The ratio " + formatRatio(ratio) + " is inside the " + formatNumber(tolerance.value) + " percent tolerance, so the controller leaves the count at " + plural(replicas, "replica", "replicas") + " even though the metric is not exactly on target.");
+    }
+    if (decision.clamped === "max"){
+      advisories.push("The request of " + plural(decision.request, "replica", "replicas") + " is capped by the maximum: at " + plural(max, "replica", "replicas") + " the average settles around " + formatValue(predicted, unit) + " rather than the " + formatValue(target.value, unit) + " target.");
+    }
+    if (decision.clamped === "min"){
+      advisories.push("The request of " + plural(decision.request, "replica", "replicas") + " is below the minimum: the floor of " + plural(min, "replica", "replicas") + " keeps running, so the average falls below the target.");
+    }
+    if (replicas > max){
+      advisories.push("The current count, " + plural(replicas, "replica", "replicas") + ", is above the maximum of " + max + ": the first decision that leaves the tolerance brings it down.");
+    }
+    if (replicas < min){
+      advisories.push("The current count, " + plural(replicas, "replica", "replicas") + ", is below the minimum of " + min + ": the floor applies as soon as the metric moves out of the tolerance.");
+    }
+    if (tolerance.value === 0){
+      advisories.push("A tolerance of 0 rescales on the smallest deviation, so a noisy metric will resize the workload on almost every scrape.");
+    }
+    if (current.value === 0 && !decision.within){
+      advisories.push("A current average of 0 asks for no replicas at all, which the minimum turns into the floor: the autoscaler never scales below it.");
+    }
+    if (ratio >= 2){
+      advisories.push("Demand is at least double the target, so one decision alone would " + plural(decision.request, "replica", "replicas") + ": the scale-up policy's pods-per-period limit usually stretches that over several windows.");
+    }
+    if (max - min <= 1 && !decision.within){
+      advisories.push("A range of " + min + " to " + max + " leaves one step of movement, so the count sits at a limit for most of the metric's range.");
+    }
+
+    var headline = plural(desired, "replica", "replicas");
+    var summary = plural(replicas, "ready replica", "ready replicas") + " at " + formatValue(current.value, unit) + " average against a "
+      + formatValue(target.value, unit) + " target is a ratio of " + formatRatio(ratio);
+    if (decision.within){
+      summary += ", inside the " + formatNumber(tolerance) + " percent tolerance, so the controller holds at " + plural(replicas, "replica", "replicas") + ".";
+    } else {
+      summary += ", so the request is " + plural(decision.request, "replica", "replicas");
+      if (decision.clamped === "max") summary += ", capped by the maximum of " + max;
+      else if (decision.clamped === "min") summary += ", raised to the minimum of " + min;
+      summary += ", and the count becomes " + plural(desired, "replica", "replicas") + ".";
+    }
+
+    return {
+      replicas: replicas,
+      unit: unit,
+      unitLabel: UNITS[unit].label,
+      unitSuffix: UNITS[unit].suffix,
+      current: current.value,
+      target: target.value,
+      tolerance: tolerance.value,
+      min: min,
+      max: max,
+      ratio: ratio,
+      band: band,
+      bandLow: bandLow,
+      bandHigh: bandHigh,
+      withinTolerance: decision.within,
+      request: decision.request,
+      desired: desired,
+      clamped: decision.clamped,
+      action: decision.action,
+      change: change,
+      predicted: predicted,
+      headroom: headroom,
+      sweep: sweep,
+      advisories: advisories,
+      headline: headline,
+      summary: summary
+    };
+  }
+
+  return {
+    UNITS: UNITS,
+    LIMITS: LIMITS,
+    FACTORS: FACTORS,
+    calculate: calculate,
+    parseDecimal: parseDecimal,
+    parseWhole: parseWhole,
+    parseUnit: parseUnit,
+    decide: decide,
+    ceilRatio: ceilRatio,
+    formatNumber: formatNumber,
+    formatValue: formatValue,
+    formatRatio: formatRatio,
+    plural: plural
+  };
+})();
+/* hpa-replica-core:end */
+</script>
+<script>
+(function(){
+  "use strict";
+  var C = HpaReplicaCore;
+  var replicas = document.getElementById("replicas");
+  var unit = document.getElementById("unit");
+  var current = document.getElementById("current");
+  var target = document.getElementById("target");
+  var tolerance = document.getElementById("tolerance");
+  var min = document.getElementById("min");
+  var max = document.getElementById("max");
+  var form = document.getElementById("hpa-form");
+  var err = document.getElementById("hpa-err");
+  var out = document.getElementById("hpa-out");
+  var rows = document.getElementById("sweep-rows");
+
+  function input(){
+    return {
+      replicas: replicas.value,
+      unit: unit.value,
+      current: current.value,
+      target: target.value,
+      tolerance: tolerance.value,
+      min: min.value,
+      max: max.value
+    };
+  }
+
+  function line_(content, className){
+    var node = document.createElement("p");
+    node.className = className || "sub";
+    node.textContent = content;
+    return node;
+  }
+
+  function stat(label, value){
+    var box = document.createElement("div");
+    box.className = "stat";
+    var key = document.createElement("span");
+    key.className = "k";
+    key.textContent = label;
+    var val = document.createElement("span");
+    val.className = "v";
+    val.textContent = value;
+    box.appendChild(key);
+    box.appendChild(val);
+    return box;
+  }
+
+  function cell(tag, content, className, label){
+    var node = document.createElement(tag);
+    if (className) node.className = className;
+    node.textContent = content;
+    if (label) node.dataset.label = label;
+    return node;
+  }
+
+  function changeText(result){
+    if (!result.change) return "hold";
+    var size = Math.abs(result.change);
+    return (result.change > 0 ? "+" : "\u2212") + C.plural(size, "replica", "replicas");
+  }
+
+  function fillTable(result){
+    var table = document.getElementById("sweep-table");
+    while (rows.firstChild) rows.removeChild(rows.firstChild);
+    if (!result){
+      table.hidden = true;
+      return;
+    }
+    table.hidden = false;
+    for (var index = 0; index < result.sweep.length; index += 1){
+      var row = result.sweep[index];
+      var tr = document.createElement("tr");
+      var head = cell("th", C.formatValue(row.average, result.unit));
+      head.scope = "row";
+      tr.appendChild(head);
+      tr.appendChild(cell("td", C.formatRatio(row.ratio), "num", "Ratio"));
+      tr.appendChild(cell("td", String(row.request), "num", "Request"));
+      tr.appendChild(cell("td", String(row.desired), "num", "Replicas"));
+      tr.appendChild(cell("td", row.action, "num", "Action"));
+      rows.appendChild(tr);
+    }
+  }
+
+  function placeholder(message){
+    out.textContent = "";
+    out.appendChild(line_(message));
+    fillTable(null);
+  }
+
+  function render(result){
+    out.textContent = "";
+    out.appendChild(line_("Desired replicas", "label"));
+    out.appendChild(line_(result.headline, "big"));
+    out.appendChild(line_(result.summary));
+
+    var stats = document.createElement("div");
+    stats.className = "stats";
+    stats.appendChild(stat("Current average", C.formatValue(result.current, result.unit)));
+    stats.appendChild(stat("Target average", C.formatValue(result.target, result.unit)));
+    stats.appendChild(stat("Ratio", C.formatRatio(result.ratio)));
+    stats.appendChild(stat("Request before limits", String(result.request)));
+    stats.appendChild(stat("Desired replicas", String(result.desired)));
+    stats.appendChild(stat("Change", changeText(result)));
+    stats.appendChild(stat("Tolerance band", C.formatValue(result.bandLow, result.unit) + " \u2013 " + C.formatValue(result.bandHigh, result.unit)));
+    stats.appendChild(stat("Average after scaling", C.formatValue(result.predicted, result.unit)));
+    stats.appendChild(stat("Headroom to maximum", C.plural(Math.max(0, result.headroom), "replica", "replicas")));
+    stats.appendChild(stat("Allowed range", result.min + " \u2013 " + result.max));
+    out.appendChild(stats);
+
+    if (result.advisories.length){
+      var list = document.createElement("ul");
+      list.className = "warn";
+      for (var index = 0; index < result.advisories.length; index += 1){
+        var item = document.createElement("li");
+        item.textContent = result.advisories[index];
+        list.appendChild(item);
+      }
+      out.appendChild(list);
+    }
+    fillTable(result);
+  }
+
+  function update(announce){
+    var result;
+    try {
+      result = C.calculate(input());
+    } catch (error){
+      if (announce) err.textContent = error.message;
+      else if (err.textContent) err.textContent = "";
+      placeholder("Enter the current replicas, the current and target averages to read the scaling decision.");
+      return;
+    }
+    err.textContent = "";
+    render(result);
+  }
+
+  form.addEventListener("submit", function(event){
+    event.preventDefault();
+    update(true);
+  });
+  [replicas, unit, current, target, tolerance, min, max].forEach(function(node){
+    node.addEventListener("input", function(){ update(false); });
+    node.addEventListener("change", function(){ update(false); });
+  });
+
+  update(false);
+})();
+</script>
+</body>
+</html>
