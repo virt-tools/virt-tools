@@ -305,9 +305,9 @@ for (const value of [record.name, ...record.aliases]) {
 }
 
 // ---- Catalog totals and the category this tool joins.
-assert.equal(catalog.tools.length, 2992, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2730, 'public tools');
-assert.equal(catalog.tools.filter((tool) => tool.category === 'Encoding').length, 77, 'Encoding count');
+assert.equal(catalog.tools.length, 2993, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2731, 'public tools');
+assert.equal(catalog.tools.filter((tool) => tool.category === 'Encoding').length, 78, 'Encoding count');
 
 // ---- Page contract.
 assert.ok(/<h1>OpenPGP ASCII Armor Encoder \/ Decoder<\/h1>/.test(html), 'heading');

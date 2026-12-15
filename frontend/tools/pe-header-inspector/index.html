@@ -1,0 +1,791 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<script src="/assets/theme-init.js"></script>
+<title>PE Header Inspector &mdash; Virtual Tools</title>
+<meta name="description" content="Read a Windows PE or COFF image header from its hex bytes: the DOS stub, e_lfanew, machine, section table, optional header, image base, subsystem, DLL characteristics and the data directories.">
+<link rel="stylesheet" href="/assets/style.css">
+<style>
+.field{display:flex;flex-direction:column;gap:6px;margin:0}
+textarea#hex{box-sizing:border-box;width:100%;min-height:120px;max-width:760px;padding:10px 12px;border-radius:8px;
+  border:1px solid var(--border,#2a2f3a);background:var(--bg-elev,#171a21);color:var(--text,#e6e6e6);
+  font-family:ui-monospace,monospace;font-size:15px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere;
+  resize:vertical;outline:none}
+textarea#hex:focus-visible{outline:2px solid var(--accent,#6ea8fe);outline-offset:1px}
+textarea#hex::placeholder{color:var(--text-dim,#9aa3b2)}
+.load{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:0 0 12px}
+.load label{font-size:13px;color:var(--text-dim,#9aa3b2)}
+.load input[type=file]{font:inherit;font-size:13px;color:var(--text,#e6e6e6);max-width:100%}
+.hint{color:var(--text-dim,#9aa3b2);font-size:12.5px;margin:10px 0 0;line-height:1.45;max-width:760px}
+.actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:12px 0 0}
+.actions button{font:inherit;font-weight:600;padding:10px 22px;border-radius:8px;border:1px solid var(--accent,#6ea8fe);background:var(--accent,#6ea8fe);color:var(--on-accent,#fff);cursor:pointer;min-height:44px}
+.actions button.ghost{background:transparent;color:var(--text,#e6e6e6);border-color:var(--border,#2a2f3a)}
+.actions button:hover{filter:brightness(1.08)}
+.actions button:focus-visible{outline:3px solid var(--accent,#6ea8fe);outline-offset:2px}
+.err{color:var(--bad,#f87171);font-size:13px;margin:10px 0 0;min-height:1.2em}
+.out{background:var(--bg-elev,#171a21);border:1px solid var(--border,#2a2f3a);border-radius:10px;padding:16px;margin:16px 0 0}
+.out .label{text-align:center;font-size:11px;letter-spacing:.09em;text-transform:uppercase;color:var(--text-dim,#9aa3b2)}
+.out .big{font-size:clamp(1.1rem,5vw,1.55rem);font-weight:800;text-align:center;padding:2px 0 4px;overflow-wrap:anywhere;line-height:1.35}
+.out .sub{text-align:center;color:var(--text-dim,#9aa3b2);font-size:13px;margin:6px 0 0;line-height:1.45;overflow-wrap:anywhere}
+.summary{display:grid;grid-template-columns:minmax(120px,38%) minmax(0,1fr);gap:0;margin:16px 0 0;font-size:13.5px}
+.summary dt{color:var(--text-dim,#9aa3b2);padding:7px 10px 7px 0;border-bottom:1px solid var(--border,#2a2f3a)}
+.summary dd{margin:0;padding:7px 0;border-bottom:1px solid var(--border,#2a2f3a);font-family:ui-monospace,monospace;overflow-wrap:anywhere}
+.attr-head{font-size:11px;letter-spacing:.09em;text-transform:uppercase;color:var(--text-dim,#9aa3b2);margin:18px 0 6px}
+.attrs{margin:0;padding:0;list-style:none;display:grid;gap:8px}
+.attrs li{border:1px solid var(--border,#2a2f3a);border-radius:8px;padding:9px 11px}
+.attr-top{display:flex;justify-content:space-between;gap:10px;align-items:baseline;font-size:13px;font-weight:600}
+.attr-top .len{color:var(--text-dim,#9aa3b2);font-weight:400;font-size:12px;white-space:nowrap}
+.attr-value{font-family:ui-monospace,monospace;font-size:12.5px;margin:4px 0 0;overflow-wrap:anywhere;color:var(--text-dim,#9aa3b2)}
+.attr-extra{font-size:12.5px;margin:4px 0 0;overflow-wrap:anywhere}
+.notes{margin:14px 0 0;padding:0;list-style:none;display:grid;gap:6px}
+.notes li{font-size:12.5px;line-height:1.45;color:var(--text-dim,#9aa3b2);padding-left:14px;position:relative;overflow-wrap:anywhere}
+.notes li::before{content:"i";position:absolute;left:0;color:var(--accent,#6ea8fe);font-weight:700}
+.notes li.warn{color:var(--text,#e6e6e6)}
+.notes li.warn::before{content:"!";color:var(--warn,#fbbf24)}
+.empty{color:var(--text-dim,#9aa3b2);font-size:13px;line-height:1.5;margin:14px 0 0}
+.note{color:var(--text-dim,#9aa3b2);font-size:12.5px;line-height:1.55;margin:18px 0 0;max-width:820px}
+@media (max-width:560px){
+  .actions button{flex:1 1 auto}
+  .summary{grid-template-columns:minmax(0,1fr);font-size:12.5px}
+  .summary dt{padding:8px 0 0;border-bottom:0}
+  .summary dd{padding:2px 0 8px;border-bottom:1px solid var(--border,#2a2f3a)}
+  .attr-top{flex-wrap:wrap}
+}
+</style>
+</head>
+<body>
+<div id="site-header"></div>
+<main>
+<div class="tool-header">
+<h1>PE Header Inspector</h1>
+<p>Paste the hex bytes of a Windows executable, DLL or driver and read its headers: the MZ stub and <code>e_lfanew</code>, the machine, the section table, the optional header, the image base, the subsystem and DLL characteristics, and every data directory.</p>
+</div>
+<div class="panel">
+<form id="pe-form" novalidate>
+<div class="load">
+<label for="file">Load a PE image (read locally, first 4 MiB):</label>
+<input id="file" type="file" accept=".exe,.dll,.sys,.efi,.bin,.ocx,application/vnd.microsoft.portable-executable">
+</div>
+<div class="field">
+<label for="hex">PE bytes (hex)</label>
+<textarea id="hex" rows="6" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="4d 5a 00 00 00 00 00 00 00 00 00 00 00 00 00 00"></textarea>
+</div>
+<p class="hint">Spaces, colons, commas and line breaks separate the bytes, so a hex dump pastes straight in. The DOS header, the COFF header, the optional header and the section table are read from the paste; the file is never run, uploaded or stored. Ctrl+Enter reads it.</p>
+<div class="err" id="err" role="alert" aria-live="polite"></div>
+<div class="actions">
+<button type="submit">Inspect</button>
+<button type="button" class="ghost" id="example">Load example</button>
+<button type="button" class="ghost" id="clear">Clear</button>
+</div>
+</form>
+<div class="out" id="out" aria-live="polite" aria-atomic="true"></div>
+<p class="note" id="method">A PE image starts with a 64-byte MS-DOS header whose first two bytes are 4d 5a (MZ) and whose dword at offset 0x3c, e_lfanew, points at the PE signature 50 45 00 00. Behind it sits a 20-byte COFF file header: machine, number of sections, time-date stamp, symbol table pointer and count, the declared optional header size and the characteristics word. The optional header follows: magic 0x10b is PE32 (224 bytes) and 0x20b is PE32+ (240 bytes, with a 64-bit image base and 64-bit stack and heap sizes). It carries the entry point RVA, the section and file alignments, the image base, the sizes of the image and the headers, the checksum, the subsystem, the DLL characteristics and up to sixteen data directories of an RVA and a size; entry 4 is the exception, a file offset to the certificate table. The section table follows at the end of the optional header: 40 bytes per section holding an eight-byte name, the virtual size and address, the raw size and file pointer, and the characteristics word, whose top three bits mark read, write and execute. This page reads headers only: it maps no address, decodes no import table, runs nothing and requests nothing over the network.</p>
+</div>
+</main>
+<script src="/assets/app.js"></script>
+<script>
+/* pe-header-core:start */
+var PeHeaderCore = (function(){
+  "use strict";
+  var MAX_BYTES = 4194304;
+  var FILE_LIMIT = 4194304;
+  var SIGNATURE = [0x50, 0x45, 0x00, 0x00];
+  var MACHINES = {
+    0x014c: { name: "Intel 386", text: "x86" },
+    0x0162: { name: "MIPS R3000", text: "MIPS" },
+    0x0166: { name: "MIPS R4000", text: "MIPS" },
+    0x0168: { name: "MIPS R10000", text: "MIPS" },
+    0x0169: { name: "MIPS WCE v2", text: "MIPS" },
+    0x0184: { name: "Alpha", text: "Alpha" },
+    0x01a2: { name: "Hitachi SH3", text: "SH3" },
+    0x01a6: { name: "Hitachi SH4", text: "SH4" },
+    0x01a8: { name: "Hitachi SH5", text: "SH5" },
+    0x01c0: { name: "ARM little-endian", text: "ARM" },
+    0x01c2: { name: "Thumb", text: "Thumb" },
+    0x01c4: { name: "ARMv7 (Thumb-2)", text: "ARM" },
+    0x01d3: { name: "Matsushita AM33", text: "AM33" },
+    0x01f0: { name: "PowerPC", text: "PowerPC" },
+    0x01f1: { name: "PowerPC with floating point", text: "PowerPC" },
+    0x0200: { name: "Intel Itanium", text: "Itanium" },
+    0x0266: { name: "MIPS16", text: "MIPS" },
+    0x0366: { name: "MIPS with FPU", text: "MIPS" },
+    0x0466: { name: "MIPS16 with FPU", text: "MIPS" },
+    0x0ebc: { name: "EFI byte code", text: "EBC" },
+    0x5032: { name: "RISC-V 32-bit", text: "RISC-V" },
+    0x5064: { name: "RISC-V 64-bit", text: "RISC-V" },
+    0x5128: { name: "RISC-V 128-bit", text: "RISC-V" },
+    0x8664: { name: "AMD64", text: "x86-64" },
+    0x9041: { name: "Mitsubishi M32R", text: "M32R" },
+    0xa641: { name: "ARM64EC", text: "ARM64" },
+    0xa64e: { name: "ARM64X", text: "ARM64" },
+    0xaa64: { name: "ARM64", text: "ARM64" }
+  };
+  var SUBSYSTEMS = {
+    0: "unknown", 1: "native", 2: "Windows GUI", 3: "Windows console", 5: "OS/2 console",
+    7: "POSIX console", 8: "native Windows", 9: "Windows CE GUI", 10: "EFI application",
+    11: "EFI boot service driver", 12: "EFI runtime driver", 13: "EFI ROM", 14: "Xbox",
+    16: "Windows boot application"
+  };
+  var CHARACTERISTICS = [
+    [0x0001, "RELOCS_STRIPPED"], [0x0002, "EXECUTABLE_IMAGE"], [0x0004, "LINE_NUMS_STRIPPED"],
+    [0x0008, "LOCAL_SYMS_STRIPPED"], [0x0010, "AGGRESSIVE_WS_TRIM"], [0x0020, "LARGE_ADDRESS_AWARE"],
+    [0x0080, "BYTES_REVERSED_LO"], [0x0100, "32BIT_MACHINE"], [0x0200, "DEBUG_STRIPPED"],
+    [0x0400, "REMOVABLE_RUN_FROM_SWAP"], [0x0800, "NET_RUN_FROM_SWAP"], [0x1000, "SYSTEM"],
+    [0x2000, "DLL"], [0x4000, "UP_SYSTEM_ONLY"], [0x8000, "BYTES_REVERSED_HI"]
+  ];
+  var DLL_CHARACTERISTICS = [
+    [0x0020, "HIGH_ENTROPY_VA"], [0x0040, "DYNAMIC_BASE"], [0x0080, "FORCE_INTEGRITY"],
+    [0x0100, "NX_COMPAT"], [0x0200, "NO_ISOLATION"], [0x0400, "NO_SEH"], [0x0800, "NO_BIND"],
+    [0x1000, "APPCONTAINER"], [0x2000, "WDM_DRIVER"], [0x4000, "GUARD_CF"],
+    [0x8000, "TERMINAL_SERVER_AWARE"]
+  ];
+  var SECTION_FLAGS = [[0x00000020, "CNT_CODE"], [0x00000040, "CNT_INITIALIZED_DATA"],
+    [0x00000080, "CNT_UNINITIALIZED_DATA"], [0x00000200, "LNK_INFO"], [0x00000800, "LNK_REMOVE"],
+    [0x00001000, "LNK_COMDAT"], [0x00008000, "GPREL"], [0x02000000, "MEM_DISCARDABLE"],
+    [0x04000000, "MEM_NOT_CACHED"], [0x08000000, "MEM_NOT_PAGED"], [0x10000000, "MEM_SHARED"],
+    [0x20000000, "MEM_EXECUTE"], [0x40000000, "MEM_READ"], [0x80000000, "MEM_WRITE"]];
+  var DIRECTORIES = ["Export", "Import", "Resource", "Exception", "Security", "Base relocation",
+    "Debug", "Architecture", "Global pointer", "TLS", "Load configuration", "Bound import",
+    "Import address table", "Delay import", "CLR runtime header", "Reserved"];
+  var MEM_EXECUTE = 0x20000000;
+  var MEM_READ = 0x40000000;
+  var MEM_WRITE = 0x80000000;
+
+  function pad(value, width){
+    var text = value.toString(16);
+    while (text.length < width) text = "0" + text;
+    return text;
+  }
+
+  function hex(value, width){
+    return "0x" + pad(value, width);
+  }
+
+  function plural(count, one, many){
+    return count === 1 ? one : many;
+  }
+
+  function flagText(value, table){
+    var parts = [];
+    for (var i = 0; i < table.length; i += 1){
+      if (value & table[i][0]) parts.push(table[i][1]);
+    }
+    return parts.length ? parts.join("+") : "none";
+  }
+
+  function permissionText(chars){
+    var text = (chars & MEM_READ ? "R" : "-") + (chars & MEM_WRITE ? "W" : "-")
+      + (chars & MEM_EXECUTE ? "X" : "-");
+    return text;
+  }
+
+  function utcText(seconds){
+    if (!seconds) return "no build time recorded";
+    var date = new Date(seconds * 1000);
+    if (isNaN(date.getTime())) return "unreadable";
+    function two(n){ return (n < 10 ? "0" : "") + n; }
+    return date.getUTCFullYear() + "-" + two(date.getUTCMonth() + 1) + "-" + two(date.getUTCDate())
+      + " " + two(date.getUTCHours()) + ":" + two(date.getUTCMinutes()) + ":" + two(date.getUTCSeconds())
+      + " UTC";
+  }
+
+  function parseHex(text){
+    var cleaned = String(text == null ? "" : text).replace(/0x/gi, " ").replace(/[\s:;,]+/g, " ").trim();
+    cleaned = cleaned.replace(/[|]+/g, " ").replace(/\s+/g, " ").trim();
+    if (!cleaned){
+      throw new Error("Paste the bytes of a PE image as hexadecimal: the file starts with 4d 5a (MZ).");
+    }
+    var tokens = cleaned.split(" ");
+    var bytes = [];
+    for (var t = 0; t < tokens.length; t += 1){
+      var token = tokens[t];
+      if (!/^[0-9a-fA-F]+$/.test(token)){
+        throw new Error('"' + token + '" is not hexadecimal; paste the hex bytes only.');
+      }
+      if (token.length % 2 !== 0){
+        throw new Error("The hex digits must come in pairs; \"" + token + "\" has an odd count.");
+      }
+      for (var i = 0; i < token.length; i += 2){
+        bytes.push(parseInt(token.substr(i, 2), 16));
+      }
+    }
+    if (bytes.length > MAX_BYTES){
+      throw new Error("PE headers are read from up to " + MAX_BYTES + " bytes; " + bytes.length
+        + " were pasted. Paste the headers and the section table instead.");
+    }
+    return bytes;
+  }
+
+  function need(bytes, length, what){
+    if (bytes.length < length){
+      throw new Error(what + " needs " + length + " bytes; " + bytes.length + " were given.");
+    }
+  }
+
+  function bytesText(bytes, start, length){
+    var parts = [];
+    for (var i = start; i < start + length; i += 1){
+      parts.push(pad(bytes[i] == null ? 0 : bytes[i], 2));
+    }
+    return parts.join(" ");
+  }
+
+  function sectionName(bytes, at){
+    var text = "";
+    for (var i = at; i < at + 8; i += 1){
+      var code = bytes[i];
+      if (code === 0) break;
+      text += (code >= 32 && code < 127) ? String.fromCharCode(code) : "?";
+    }
+    return text;
+  }
+
+  function inspect(text){
+    var bytes = parseHex(text);
+    need(bytes, 64, "A DOS header");
+    if (!(bytes[0] === 0x4d && bytes[1] === 0x5a)){
+      throw new Error("The first two bytes must be 4d 5a (MZ); they read " + bytesText(bytes, 0, 2) + ".");
+    }
+    var view = new DataView(new Uint8Array(bytes).buffer);
+    var lfanew = view.getUint32(0x3c, true);
+    if (lfanew + 4 > bytes.length){
+      throw new Error("e_lfanew points at byte " + hex(lfanew, 4) + ", beyond the " + bytes.length
+        + " bytes given; paste the whole image header.");
+    }
+    var signatureBytes = [bytes[lfanew], bytes[lfanew + 1], bytes[lfanew + 2], bytes[lfanew + 3]];
+    var isSignature = true;
+    for (var s = 0; s < 4; s += 1){
+      if (signatureBytes[s] !== SIGNATURE[s]) isSignature = false;
+    }
+    if (!isSignature){
+      var head = signatureBytes[0] === 0x4e && signatureBytes[1] === 0x45 ? " (NE, a 16-bit new executable)"
+        : signatureBytes[0] === 0x4c && signatureBytes[1] === 0x45 ? " (LE, a 16-bit linear executable)"
+        : signatureBytes[0] === 0x4c && signatureBytes[1] === 0x58 ? " (LX, an OS/2 linear executable)"
+        : "";
+      throw new Error("The signature at byte " + hex(lfanew, 4) + " reads "
+        + bytesText(bytes, lfanew, 4) + head + ", not the PE signature 50 45 00 00 (PE\\0\\0).");
+    }
+    var coff = lfanew + 4;
+    if (coff + 20 > bytes.length){
+      throw new Error("The COFF file header needs 20 bytes from byte " + hex(coff, 4) + "; the paste ends at "
+        + hex(bytes.length, 4) + ".");
+    }
+    var machine = view.getUint16(coff, true);
+    var sectionCount = view.getUint16(coff + 2, true);
+    var stamp = view.getUint32(coff + 4, true);
+    var symbolPointer = view.getUint32(coff + 8, true);
+    var symbolCount = view.getUint32(coff + 12, true);
+    var optionalSize = view.getUint16(coff + 16, true);
+    var characteristics = view.getUint16(coff + 18, true);
+    if (optionalSize === 0){
+      throw new Error("SizeOfOptionalHeader is 0, so this is a COFF object file and not a PE image.");
+    }
+    var opt = coff + 20;
+    if (opt + optionalSize > bytes.length){
+      throw new Error("The optional header needs " + optionalSize + " bytes from byte " + hex(opt, 4)
+        + "; the paste ends at " + hex(bytes.length, 4) + ".");
+    }
+    var magic = view.getUint16(opt, true);
+    if (magic === 0x107){
+      throw new Error("The optional header magic reads " + hex(magic, 4)
+        + ", the ROM image magic, which carries no PE directories.");
+    }
+    if (magic !== 0x10b && magic !== 0x20b){
+      throw new Error("The optional header magic reads " + hex(magic, 4)
+        + "; only 0x10b (PE32) and 0x20b (PE32+) are defined.");
+    }
+    var is64 = magic === 0x20b;
+    var baseSize = is64 ? 240 : 224;
+    if (optionalSize < baseSize){
+      throw new Error("SizeOfOptionalHeader declares " + optionalSize + " bytes, but a "
+        + (is64 ? "PE32+" : "PE32") + " optional header is " + baseSize + " bytes.");
+    }
+
+    var r = {
+      byteCount: bytes.length,
+      signature: "PE",
+      lfanew: lfanew,
+      machine: machine,
+      machineName: MACHINES[machine] ? MACHINES[machine].name : "unknown machine " + hex(machine, 4),
+      sectionCount: sectionCount,
+      stamp: stamp,
+      stampText: utcText(stamp),
+      characteristics: characteristics,
+      characteristicsText: flagText(characteristics, CHARACTERISTICS),
+      optionalSize: optionalSize,
+      magic: magic,
+      magicName: is64 ? "PE32+" : "PE32",
+      bits: is64 ? 64 : 32,
+      linker: 0,
+      entry: { n: 0, hex: "0x00000000" },
+      baseOfCode: 0,
+      baseOfData: null,
+      imageBase: { n: 0, hex: "0x00000000" },
+      sectionAlignment: 0,
+      fileAlignment: 0,
+      sizeOfImage: 0,
+      sizeOfHeaders: 0,
+      checksum: 0,
+      subsystem: 0,
+      subsystemName: "unknown",
+      dllCharacteristics: 0,
+      dllCharacteristicsText: "none",
+      rvaCount: 0,
+      kind: "executable",
+      headline: "",
+      subline: "",
+      sections: [],
+      directories: [],
+      warnings: [],
+      notes: [],
+      rows: []
+    };
+
+    var majorLinker = view.getUint8(opt + 2);
+    var minorLinker = view.getUint8(opt + 3);
+    r.linker = majorLinker + "." + minorLinker;
+    var entryRaw = view.getUint32(opt + 16, true);
+    r.entry = { n: entryRaw, hex: hex(entryRaw, 8) };
+    r.baseOfCode = view.getUint32(opt + 20, true);
+    var cursor;
+    if (is64){
+      var baseBig = view.getBigUint64(opt + 24, true);
+      r.imageBase = { n: Number.isSafeInteger(Number(baseBig)) ? Number(baseBig) : null,
+        hex: "0x" + pad(baseBig, 16) };
+      cursor = opt + 32;
+    } else {
+      r.baseOfData = view.getUint32(opt + 24, true);
+      var base32 = view.getUint32(opt + 28, true);
+      r.imageBase = { n: base32, hex: hex(base32, 8) };
+      cursor = opt + 32;
+    }
+    r.sectionAlignment = view.getUint32(cursor, true);
+    r.fileAlignment = view.getUint32(cursor + 4, true);
+    var majorOS = view.getUint16(cursor + 8, true);
+    var minorOS = view.getUint16(cursor + 10, true);
+    var majorImage = view.getUint16(cursor + 12, true);
+    var minorImage = view.getUint16(cursor + 14, true);
+    var majorSubsystem = view.getUint16(cursor + 16, true);
+    var minorSubsystem = view.getUint16(cursor + 18, true);
+    r.sizeOfImage = view.getUint32(opt + 56, true);
+    r.sizeOfHeaders = view.getUint32(opt + 60, true);
+    r.checksum = view.getUint32(opt + 64, true);
+    r.subsystem = view.getUint16(opt + 68, true);
+    r.subsystemName = SUBSYSTEMS[r.subsystem] || ("subsystem " + r.subsystem);
+    r.dllCharacteristics = view.getUint16(opt + 70, true);
+    r.dllCharacteristicsText = flagText(r.dllCharacteristics, DLL_CHARACTERISTICS);
+    var dirAt = is64 ? 112 : 96;
+    r.rvaCount = view.getUint32(opt + (is64 ? 108 : 92), true);
+
+    var dirCount = Math.min(r.rvaCount, 16);
+    for (var d = 0; d < dirCount; d += 1){
+      var rva = view.getUint32(opt + dirAt + d * 8, true);
+      var size = view.getUint32(opt + dirAt + d * 8 + 4, true);
+      if (!rva && !size) continue;
+      r.directories.push({
+        index: d,
+        name: DIRECTORIES[d],
+        rva: hex(rva, 8),
+        size: size,
+        detail: d === 4 ? "file offset " + hex(rva, 8) : "RVA " + hex(rva, 8)
+      });
+    }
+
+    var tableAt = opt + optionalSize;
+    var tableEnd = tableAt + sectionCount * 40;
+    var readable = 0;
+    for (var n = 0; n < sectionCount; n += 1){
+      var at = tableAt + n * 40;
+      if (at + 40 > bytes.length) break;
+      var chars = view.getUint32(at + 36, true);
+      var section = {
+        index: n,
+        name: sectionName(bytes, at),
+        virtualSize: view.getUint32(at + 8, true),
+        virtualAddress: view.getUint32(at + 12, true),
+        rawSize: view.getUint32(at + 16, true),
+        rawPointer: view.getUint32(at + 20, true),
+        characteristics: chars,
+        permission: permissionText(chars),
+        kindText: chars & MEM_EXECUTE ? "code" : (chars & 0x00000080 ? "uninitialised data" : "data"),
+        flagsText: flagText(chars, SECTION_FLAGS)
+      };
+      section.vaHex = hex(section.virtualAddress, 8);
+      section.rawHex = hex(section.rawPointer, 8);
+      section.charsHex = hex(section.characteristics, 8);
+      r.sections.push(section);
+      readable += 1;
+    }
+    if (sectionCount === 0){
+      r.warnings.push("NumberOfSections is 0, so the image carries no sections.");
+    }
+    if (sectionCount > 96){
+      r.warnings.push("NumberOfSections is " + sectionCount + "; the Windows loader accepts at most 96.");
+    }
+    if (readable < sectionCount){
+      r.notes.push((sectionCount - readable) + " of " + sectionCount + " section headers lie outside the "
+        + bytes.length + " bytes pasted, so the table is cut short.");
+    }
+    if (r.sizeOfHeaders < tableEnd){
+      r.warnings.push("SizeOfHeaders is " + hex(r.sizeOfHeaders, 8) + ", below the end of the section table at "
+        + hex(tableEnd, 8) + ".");
+    }
+
+    if (r.sectionAlignment < 1 || (r.sectionAlignment & (r.sectionAlignment - 1)) !== 0){
+      r.warnings.push("SectionAlignment is " + hex(r.sectionAlignment, 8) + ", which is not a power of two.");
+    }
+    if (r.fileAlignment < 0x200 || r.fileAlignment > 0x10000
+        || (r.fileAlignment & (r.fileAlignment - 1)) !== 0){
+      r.warnings.push("FileAlignment is " + hex(r.fileAlignment, 8)
+        + "; it should be a power of two from 0x200 to 0x10000.");
+    }
+    if (r.fileAlignment > r.sectionAlignment){
+      r.warnings.push("FileAlignment " + hex(r.fileAlignment, 8) + " is above SectionAlignment "
+        + hex(r.sectionAlignment, 8) + ".");
+    } else if (r.sectionAlignment < 0x1000 && r.sectionAlignment !== r.fileAlignment){
+      r.warnings.push("SectionAlignment is below a page, so FileAlignment " + hex(r.fileAlignment, 8)
+        + " should equal it, not differ.");
+    }
+    if (r.rvaCount > 16){
+      r.warnings.push("NumberOfRvaAndSizes is " + r.rvaCount + "; only the first 16 directories are defined.");
+    }
+    if (r.dllCharacteristics & 0x0040 && r.characteristics & 0x0001){
+      r.warnings.push("DYNAMIC_BASE asks for address randomisation, but RELOCS_STRIPPED means the loader"
+        + " has no relocation table to move the image with.");
+    }
+    if (r.characteristics & 0x0001 && !(r.dllCharacteristics & 0x0040)){
+      r.notes.push("RELOCS_STRIPPED is set, so the image must load at its declared image base.");
+    }
+    if (r.checksum === 0){
+      r.notes.push("CheckSum is 0, so the image carries no checksum.");
+    }
+    if (!stamp){
+      r.notes.push("TimeDateStamp is 0, so the image records no build time.");
+    }
+    if (symbolPointer || symbolCount){
+      r.notes.push("The COFF symbol table is present: " + symbolCount + " symbols at file offset "
+        + hex(symbolPointer, 8) + ".");
+    }
+
+    r.sections.forEach(function(section){
+      if (section.rawSize > 0 && section.rawPointer === 0){
+        r.warnings.push("Section " + (section.name || "#" + section.index) + " declares "
+          + section.rawSize + " raw bytes but PointerToRawData is 0.");
+      }
+      if (section.rawSize > 0 && section.rawPointer > 0
+          && section.rawPointer % Math.max(1, r.fileAlignment) !== 0){
+        r.warnings.push("Section " + (section.name || "#" + section.index) + " starts at file offset "
+          + hex(section.rawPointer, 8) + ", which is not a multiple of FileAlignment "
+          + hex(r.fileAlignment, 8) + ".");
+      }
+      if (section.virtualAddress % Math.max(1, r.sectionAlignment) !== 0){
+        r.warnings.push("Section " + (section.name || "#" + section.index) + " starts at RVA "
+          + hex(section.virtualAddress, 8) + ", which is not a multiple of SectionAlignment "
+          + hex(r.sectionAlignment, 8) + ".");
+      }
+      if (section.virtualSize === 0){
+        r.notes.push("Section " + (section.name || "#" + section.index)
+          + " has VirtualSize 0, so the loader maps its raw bytes instead.");
+      }
+      if (section.rawSize > 0 && section.rawPointer > 0){
+        var rawEnd = section.rawPointer + section.rawSize;
+        if (rawEnd > bytes.length){
+          r.notes.push("Section " + (section.name || "#" + section.index) + " runs to file offset "
+            + hex(rawEnd, 8) + ", beyond the " + bytes.length + " bytes pasted.");
+        }
+      }
+    });
+
+    for (var a = 0; a < r.sections.length; a += 1){
+      for (var b = a + 1; b < r.sections.length; b += 1){
+        var first = r.sections[a];
+        var second = r.sections[b];
+        if (!first.rawSize || !second.rawSize) continue;
+        var firstEnd = first.rawPointer + first.rawSize;
+        var secondEnd = second.rawPointer + second.rawSize;
+        if (first.rawPointer < secondEnd && second.rawPointer < firstEnd){
+          r.warnings.push("Sections " + (first.name || "#" + a) + " and " + (second.name || "#" + b)
+            + " map overlapping raw bytes.");
+        }
+      }
+    }
+
+    var entrySection = null;
+    r.sections.forEach(function(section){
+      var span = section.virtualSize > 0 ? section.virtualSize : section.rawSize;
+      if (span > 0 && r.entry.n >= section.virtualAddress && r.entry.n < section.virtualAddress + span){
+        entrySection = section;
+      }
+    });
+    if (r.entry.n === 0){
+      r.notes.push("AddressOfEntryPoint is 0, so the image states no entry point.");
+    } else if (!entrySection){
+      r.notes.push("AddressOfEntryPoint " + r.entry.hex + " lies outside every section.");
+    } else if (!(entrySection.characteristics & MEM_EXECUTE)){
+      r.warnings.push("AddressOfEntryPoint " + r.entry.hex + " lies in "
+        + (entrySection.name || "#" + entrySection.index) + ", which is not executable.");
+    }
+    r.entrySection = entrySection ? (entrySection.name || "#" + entrySection.index) : null;
+
+    var kind = "executable";
+    if (characteristics & 0x2000) kind = "dynamic library";
+    else if (r.subsystem === 1) kind = "driver";
+    else if (r.subsystem === 3) kind = "console executable";
+    else if (r.subsystem === 2) kind = "GUI executable";
+    r.kind = kind;
+    r.headline = r.magicName + " " + kind;
+    r.subline = r.machineName + ", " + sectionCount + " " + plural(sectionCount, "section", "sections")
+      + ", image base " + r.imageBase.hex + ", entry " + r.entry.hex;
+
+    r.rows = [
+      ["Magic", r.magicName + " (" + hex(r.magic, 4) + ")"],
+      ["Machine", r.machineName + " (" + hex(r.machine, 4) + ")"],
+      ["Linker", r.linker],
+      ["Time stamp", r.stampText + (stamp ? " (" + hex(stamp, 8) + ")" : "")],
+      ["Characteristics", r.characteristicsText + " (" + hex(r.characteristics, 4) + ")"],
+      ["Optional header", optionalSize + " bytes"],
+      ["Entry point", r.entry.hex + (r.entrySection ? " (" + r.entrySection + ")" : "")],
+      ["Image base", r.imageBase.hex],
+      ["Section alignment", hex(r.sectionAlignment, 8)],
+      ["File alignment", hex(r.fileAlignment, 8)],
+      ["Size of image", hex(r.sizeOfImage, 8) + " (" + r.sizeOfImage + " bytes)"],
+      ["Size of headers", hex(r.sizeOfHeaders, 8) + " (" + r.sizeOfHeaders + " bytes)"],
+      ["Subsystem", r.subsystemName + " (" + r.subsystem + ")"],
+      ["DLL characteristics", r.dllCharacteristicsText + " (" + hex(r.dllCharacteristics, 4) + ")"],
+      ["Data directories", r.rvaCount + " declared, " + r.directories.length + " with an address"],
+      ["OS and image versions", majorOS + "." + minorOS + " / " + majorImage + "." + minorImage
+        + ", subsystem " + majorSubsystem + "." + minorSubsystem]
+    ];
+
+    return r;
+  }
+
+  return {
+    MAX_BYTES: MAX_BYTES,
+    FILE_LIMIT: FILE_LIMIT,
+    inspect: inspect,
+    parseHex: parseHex
+  };
+})();
+/* pe-header-core:end */
+</script>
+<script>
+(function(){
+  "use strict";
+  var C = PeHeaderCore;
+  var els = {
+    form: document.getElementById("pe-form"),
+    file: document.getElementById("file"),
+    hex: document.getElementById("hex"),
+    err: document.getElementById("err"),
+    out: document.getElementById("out"),
+    clear: document.getElementById("clear"),
+    example: document.getElementById("example")
+  };
+
+  function line(text, className){
+    var node = document.createElement("div");
+    node.className = className || "sub";
+    node.textContent = text;
+    return node;
+  }
+
+  function placeholder(message){
+    els.out.textContent = "";
+    var node = document.createElement("p");
+    node.className = "empty";
+    node.textContent = message;
+    els.out.appendChild(node);
+  }
+
+  function detail(text, className){
+    var node = document.createElement("div");
+    node.className = className || "attr-value";
+    node.textContent = text;
+    return node;
+  }
+
+  function list(heading, items, render){
+    var head = document.createElement("div");
+    head.className = "attr-head";
+    head.textContent = heading;
+    els.out.appendChild(head);
+    var ul = document.createElement("ul");
+    ul.className = "attrs";
+    items.forEach(function(item){
+      ul.appendChild(render(item));
+    });
+    els.out.appendChild(ul);
+  }
+
+  function render(result){
+    els.out.textContent = "";
+    els.out.appendChild(line("Format", "label"));
+    els.out.appendChild(line(result.headline, "big"));
+    els.out.appendChild(line(result.subline));
+
+    var summary = document.createElement("dl");
+    summary.className = "summary";
+    result.rows.forEach(function(pair){
+      var term = document.createElement("dt");
+      term.textContent = pair[0];
+      var value = document.createElement("dd");
+      value.textContent = String(pair[1]);
+      summary.appendChild(term);
+      summary.appendChild(value);
+    });
+    els.out.appendChild(summary);
+
+    if (result.sections.length){
+      list("Sections (" + result.sections.length + ")", result.sections, function(section){
+        var item = document.createElement("li");
+        var top = document.createElement("div");
+        top.className = "attr-top";
+        var label = document.createElement("span");
+        label.textContent = "#" + section.index + " " + (section.name || "(no name)");
+        var size = document.createElement("span");
+        size.className = "len";
+        size.textContent = section.permission + ", " + section.rawSize + " B";
+        top.appendChild(label);
+        top.appendChild(size);
+        item.appendChild(top);
+        item.appendChild(detail("RVA " + section.vaHex + ", virtual size " + section.virtualSize
+          + ", raw at " + section.rawHex + ", " + section.kindText));
+        item.appendChild(detail(section.flagsText + " (" + section.charsHex + ")", "attr-extra"));
+        return item;
+      });
+    }
+
+    if (result.directories.length){
+      list("Data directories (" + result.directories.length + ")", result.directories, function(entry){
+        var item = document.createElement("li");
+        var top = document.createElement("div");
+        top.className = "attr-top";
+        var label = document.createElement("span");
+        label.textContent = entry.index + " " + entry.name;
+        var size = document.createElement("span");
+        size.className = "len";
+        size.textContent = entry.size + " B";
+        top.appendChild(label);
+        top.appendChild(size);
+        item.appendChild(top);
+        item.appendChild(detail(entry.detail));
+        return item;
+      });
+    }
+
+    if (result.warnings.length || result.notes.length){
+      var notes = document.createElement("ul");
+      notes.className = "notes";
+      result.warnings.forEach(function(text){
+        var item = document.createElement("li");
+        item.className = "warn";
+        item.textContent = text;
+        notes.appendChild(item);
+      });
+      result.notes.forEach(function(text){
+        var item = document.createElement("li");
+        item.textContent = text;
+        notes.appendChild(item);
+      });
+      els.out.appendChild(notes);
+    }
+  }
+
+  function autosize(){
+    els.hex.style.height = "auto";
+    els.hex.style.height = Math.min(360, Math.max(120, els.hex.scrollHeight + 2)) + "px";
+  }
+
+  function run(announce){
+    var raw = els.hex.value;
+    if (!String(raw).trim()){
+      els.err.textContent = announce ? "Paste the bytes of a PE image as hexadecimal: the file starts with 4d 5a (MZ)." : "";
+      placeholder("Paste a PE image's hex bytes to read its headers.");
+      return;
+    }
+    var result;
+    try {
+      result = C.inspect(raw);
+    } catch (error){
+      els.err.textContent = error.message;
+      placeholder("Paste a PE image's hex bytes to read its headers.");
+      return;
+    }
+    els.err.textContent = "";
+    render(result);
+  }
+
+  function toHex(bytes){
+    var parts = [];
+    for (var i = 0; i < bytes.length; i += 1){
+      parts.push((bytes[i] < 16 ? "0" : "") + bytes[i].toString(16));
+    }
+    return parts.join(" ");
+  }
+
+  els.file.addEventListener("change", function(event){
+    var file = event.target.files && event.target.files[0];
+    if (!file) return;
+    var reader = new FileReader();
+    reader.onload = function(){
+      var bytes = new Uint8Array(reader.result, 0, Math.min(reader.result.byteLength, C.MAX_BYTES));
+      els.hex.value = toHex(bytes);
+      if (file.size > C.MAX_BYTES){
+        els.err.textContent = "The first " + C.MAX_BYTES + " bytes of " + file.name
+          + " were loaded; a section table beyond that is outside the paste.";
+      } else {
+        els.err.textContent = "";
+      }
+      autosize();
+      run(false);
+    };
+    reader.onerror = function(){
+      els.err.textContent = "The file could not be read in this browser.";
+    };
+    reader.readAsArrayBuffer(file.slice(0, C.MAX_BYTES));
+  });
+
+  els.form.addEventListener("submit", function(event){
+    event.preventDefault();
+    autosize();
+    run(true);
+  });
+
+  els.hex.addEventListener("input", autosize);
+
+  els.hex.addEventListener("keydown", function(event){
+    if ((event.ctrlKey || event.metaKey) && (event.key === "Enter" || event.keyCode === 13)){
+      event.preventDefault();
+      autosize();
+      run(true);
+    }
+  });
+
+  els.clear.addEventListener("click", function(){
+    els.hex.value = "";
+    els.err.textContent = "";
+    els.file.value = "";
+    autosize();
+    placeholder("Paste a PE image's hex bytes to read its headers.");
+    els.hex.focus();
+  });
+
+  var EXAMPLE = "4d5a0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000080000000546869732070726f6772616d2063616e6e6f742062652072756e20696e20444f53206d6f64652e0d0d0a240000000000000000000000000000000000000000005045000064860300a0f059660000000000000000f00022000b020e1d00020000000400000000000000100000001000000000004001000000001000000002000006000000000000000600000000000000004000000002000000000000030060810000100000000000001000000000000000001000000000000010000000000000000000001000000000000000000000000020000028000000000000000000000000000000000000000000000000000000802000000c000000a02000001c0000000000000000000000000000000000000000000000000000000000000000000000000000000000000040200000100000000000000000000000000000000000000000000000000000002e7465787400000030000000001000000002000000020000000000000000000000000000200000602e7264617461000048000000002000000002000000040000000000000000000000000000400000402e6461746100000010000000003000000002000000060000000000000000000000000000400000c0909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909090909001010101010101010101010101010101010101010101010101010101010101010101010101010101000000000000000000000000000000000000000000000000010101010101010101010101010101010000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000101010101010101010101010000000000000000000000000000000000000000010101010101010101010101010101010101010101010101010101010000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000";
+  els.example.addEventListener("click", function(){
+    els.hex.value = EXAMPLE;
+    els.err.textContent = "";
+    els.file.value = "";
+    autosize();
+    run(true);
+    els.hex.focus();
+  });
+
+  autosize();
+  run(false);
+})();
+</script>
+</body>
+</html>

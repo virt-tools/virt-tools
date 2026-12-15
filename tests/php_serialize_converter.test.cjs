@@ -52,9 +52,9 @@ assert.equal(record.testCases.filter((t) => t.kind === 'boundary').length, 5);
 assert.equal(record.testCases.filter((t) => t.kind === 'validation').length, 17);
 
 // ---- Catalog totals and the category this tool joins.
-assert.equal(catalog.tools.length, 2992, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2730, 'public tools');
-assert.equal(catalog.tools.filter((tool) => tool.category === 'Encoding').length, 77, 'Encoding count');
+assert.equal(catalog.tools.length, 2993, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2731, 'public tools');
+assert.equal(catalog.tools.filter((tool) => tool.category === 'Encoding').length, 78, 'Encoding count');
 
 function failure(input) {
   try { C.run(input); } catch (error) { return error.message; }
