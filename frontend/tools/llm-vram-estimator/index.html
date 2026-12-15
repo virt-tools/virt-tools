@@ -1,0 +1,580 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<script src="/assets/theme-init.js"></script>
+<title>LLM VRAM Estimator &mdash; Virtual Tools</title>
+<meta name="description" content="Estimate the GPU memory a language model needs at inference: weights from the parameter count and precision, the KV cache from layers, key/value heads, head dimension, context and concurrency, runtime overhead, and how many cards it takes.">
+<link rel="stylesheet" href="/assets/style.css">
+<style>
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:10px}
+.field{display:flex;flex-direction:column;gap:5px;margin:0;min-width:0}
+.field label{font-size:12.5px;color:var(--text-dim,#9aa3b2);line-height:1.3}
+input.num,select.num{box-sizing:border-box;width:100%;padding:9px 11px;border-radius:8px;min-height:46px;
+  border:1px solid var(--border,#2a2f3a);background:var(--bg-elev,#171a21);color:var(--text,#e6e6e6);
+  font:inherit;font-size:16px;line-height:1.3;outline:none}
+input.num{font-family:ui-monospace,monospace}
+input.num:focus-visible,select.num:focus-visible{outline:2px solid var(--accent,#6ea8fe);outline-offset:1px}
+h3.sec{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--text-dim,#9aa3b2);
+  margin:18px 0 8px;font-weight:700}
+h3.sec:first-of-type{margin-top:4px}
+.hint{color:var(--text-dim,#9aa3b2);font-size:12.5px;margin:10px 0 0;line-height:1.5}
+.actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:12px 0 0}
+.actions button{font:inherit;font-weight:600;padding:10px 22px;border-radius:8px;border:1px solid var(--accent,#6ea8fe);
+  background:var(--accent,#6ea8fe);color:#0b1017;cursor:pointer;min-height:44px}
+.actions button:hover{filter:brightness(1.08)}
+.actions button:focus-visible{outline:3px solid var(--accent,#6ea8fe);outline-offset:2px}
+.err{color:var(--bad,#f87171);font-size:13px;margin:10px 0 0;min-height:1.2em;line-height:1.45}
+.out{background:var(--bg-elev,#171a21);border:1px solid var(--border,#2a2f3a);border-radius:10px;padding:16px;margin:16px 0 0}
+.out .label{text-align:center;font-size:11px;letter-spacing:.09em;text-transform:uppercase;color:var(--text-dim,#9aa3b2)}
+.out .big{font-size:clamp(1.3rem,5.6vw,1.8rem);font-weight:800;font-family:ui-monospace,monospace;text-align:center;padding:2px 0 4px;overflow-wrap:anywhere;line-height:1.3}
+.out .sub{text-align:center;color:var(--text-dim,#9aa3b2);font-size:13px;margin:6px 0 0;line-height:1.5;overflow-wrap:anywhere}
+.warn{margin:12px 0 0;padding:0;list-style:none}
+.warn li{background:rgba(248,113,113,.10);border-left:3px solid var(--bad,#f87171);border-radius:4px;
+  padding:7px 10px;margin:6px 0 0;font-size:13px;line-height:1.45}
+.stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:14px 0 0}
+.stat{background:var(--bg,#0e1117);border:1px solid var(--border,#2a2f3a);border-radius:8px;padding:8px 10px;min-width:0}
+.stat .k{display:block;font-size:11px;color:var(--text-dim,#9aa3b2);letter-spacing:.04em;text-transform:uppercase}
+.stat .v{display:block;font-family:ui-monospace,monospace;font-size:14px;margin-top:3px;overflow-wrap:anywhere}
+.ref{width:100%;border-collapse:collapse;margin:18px 0 0;font-size:13.5px}
+.ref caption{caption-side:top;text-align:left;color:var(--text-dim,#9aa3b2);font-size:12.5px;padding:0 0 6px}
+.ref th,.ref td{border-bottom:1px solid var(--border,#2a2f3a);padding:7px 8px;text-align:left;vertical-align:top}
+.ref thead th{color:var(--text-dim,#9aa3b2);font-weight:600;font-size:12px;letter-spacing:.03em}
+.ref tbody th{font-weight:500}
+.ref td.num{font-family:ui-monospace,monospace;white-space:nowrap}
+.note{color:var(--text-dim,#9aa3b2);font-size:12.5px;line-height:1.55;margin:18px 0 0}
+@media (min-width:700px){
+  .stats{grid-template-columns:repeat(4,minmax(0,1fr))}
+}
+@media (max-width:640px){
+  .actions button{flex:1 1 auto}
+  .ref thead{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+  .ref,.ref tbody{display:block;width:100%}
+  .ref caption{display:block;width:auto}
+  .ref tr{display:block;border-bottom:1px solid var(--border,#2a2f3a);padding:8px 0}
+  .ref th,.ref td{display:block;width:auto;border:0;padding:1px 0;white-space:normal}
+  .ref tbody th{font-size:14px;font-weight:600;margin-bottom:3px}
+  .ref td.num{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;font-size:13.5px}
+  .ref td.num::before{content:attr(data-label);font-family:inherit;font-size:12px;color:var(--text-dim,#9aa3b2)}
+}
+</style>
+</head>
+<body>
+<div id="site-header"></div>
+<main>
+<div class="tool-header">
+<h1>LLM VRAM Estimator</h1>
+<p>Estimate the GPU memory a language model needs at inference. Weights come from the parameter count and the precision they are stored in; the KV cache comes from the layers, key/value heads, head dimension, context and concurrency. The page adds a runtime overhead, reports the total, and says how many cards of a chosen size it takes.</p>
+</div>
+<div class="panel">
+<form id="vram-form" novalidate>
+<h3 class="sec">Model</h3>
+<div class="grid">
+<div class="field">
+<label for="params">Model size (billion parameters)</label>
+<input class="num" id="params" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" value="8" placeholder="8">
+</div>
+<div class="field">
+<label for="weights">Weight precision</label>
+<select class="num" id="weights" autocomplete="off">
+<option value="fp32">FP32 &mdash; 4 bytes per weight</option>
+<option value="fp16" selected>FP16 or BF16 &mdash; 2 bytes per weight</option>
+<option value="fp8">FP8 &mdash; 1 byte per weight</option>
+<option value="int8">INT8 &mdash; 1 byte per weight</option>
+<option value="int4">INT4 &mdash; 0.5 bytes per weight</option>
+</select>
+</div>
+</div>
+<h3 class="sec">Context and cache</h3>
+<div class="grid">
+<div class="field">
+<label for="context">Context per sequence (tokens)</label>
+<input class="num" id="context" type="text" inputmode="numeric" autocomplete="off" spellcheck="false" value="8192" placeholder="8192">
+</div>
+<div class="field">
+<label for="seqs">Concurrent sequences</label>
+<input class="num" id="seqs" type="text" inputmode="numeric" autocomplete="off" spellcheck="false" value="1" placeholder="1">
+</div>
+<div class="field">
+<label for="layers">Transformer layers</label>
+<input class="num" id="layers" type="text" inputmode="numeric" autocomplete="off" spellcheck="false" value="32" placeholder="32">
+</div>
+<div class="field">
+<label for="kv-heads">Key/value heads</label>
+<input class="num" id="kv-heads" type="text" inputmode="numeric" autocomplete="off" spellcheck="false" value="8" placeholder="8">
+</div>
+<div class="field">
+<label for="head-dim">Head dimension</label>
+<input class="num" id="head-dim" type="text" inputmode="numeric" autocomplete="off" spellcheck="false" value="128" placeholder="128">
+</div>
+<div class="field">
+<label for="kv-precision">KV cache precision</label>
+<select class="num" id="kv-precision" autocomplete="off">
+<option value="fp16" selected>FP16 &mdash; 2 B</option>
+<option value="fp8">FP8 &mdash; 1 B</option>
+<option value="int4">INT4 &mdash; 0.5 B</option>
+</select>
+</div>
+</div>
+<h3 class="sec">Budget</h3>
+<div class="grid">
+<div class="field">
+<label for="overhead">Runtime overhead (%)</label>
+<input class="num" id="overhead" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" value="10" placeholder="10">
+</div>
+<div class="field">
+<label for="gpu">GPU memory per card</label>
+<select class="num" id="gpu" autocomplete="off">
+<option value="16">16 GiB</option>
+<option value="24">24 GiB</option>
+<option value="40">40 GiB</option>
+<option value="48">48 GiB</option>
+<option value="80" selected>80 GiB</option>
+<option value="96">96 GiB</option>
+<option value="141">141 GiB</option>
+<option value="192">192 GiB</option>
+</select>
+</div>
+</div>
+<p class="hint">Layers, key/value heads and head dimension come from the model configuration: <code>num_hidden_layers</code>, <code>num_key_value_heads</code> and <code>head_dim</code>. A mixture-of-experts model counts every expert in its parameter total, which is the right figure for memory.</p>
+<div class="err" id="vram-err" role="alert" aria-live="polite"></div>
+<div class="actions">
+<button type="submit">Estimate the memory</button>
+</div>
+</form>
+<div class="out" id="vram-out" aria-live="polite" aria-atomic="true"></div>
+<table class="ref" id="context-table">
+<caption>Total memory by context length for this model and concurrency</caption>
+<thead>
+<tr><th scope="col">Context</th><th scope="col">KV cache</th><th scope="col">Total</th><th scope="col">Cards</th></tr>
+</thead>
+<tbody id="context-rows"></tbody>
+</table>
+<p class="note">The weights are the parameter count times the bytes one weight occupies: a billion parameters at FP16 are two gigabytes of decimal bytes, at INT4 half a gigabyte. The KV cache is two tensors, keys and values, per layer, each <em>key/value heads &times; head dimension</em> wide, in the chosen cache precision, for every token of every concurrent sequence: 2 &times; layers &times; key/value heads &times; head dimension &times; bytes per value &times; tokens &times; sequences. A model with 32 layers, 8 key/value heads and a head dimension of 128 therefore holds 128 KiB of cache per token at FP16, which is 1 GiB at 8,192 tokens and 64 GiB at 131,072 tokens across eight sequences. The runtime overhead covers activations, the CUDA context, the driver and allocation fragmentation, and it is applied to the weights and the cache together: ten percent is a working default, and a serving stack with a large prefill batch needs more. Totals are shown in GiB, the unit a card is sold in, so one GiB is 1,073,741,824 bytes and a decimal gigabyte is about seven percent smaller; the decimal figure is shown alongside for vendor sheets that quote it. Tensor parallelism shards the weights and the cache across cards, so the card count divides the total, but per-card overheads and alignment mean the last card is never quite as free as the arithmetic suggests. This is an inference estimate for planning: it does not model activations token by token, the prefill working set, expert routing, attention kernels with their own workspace, or the throughput a given batch achieves, and training needs several times this figure for gradients and optimizer state. The page runs entirely in the browser with no network request, no storage and no upload.</p>
+</div>
+</main>
+<script src="/assets/app.js"></script>
+<script>
+/* llm-vram-core:start */
+var LlmVramCore = (function(){
+  "use strict";
+
+  var GIB = 1073741824;
+  var GB = 1000000000;
+  var NUMBER = /^-?(?:\d+(?:\.\d+)?|\.\d+)$/;
+  var WHOLE = /^\d+$/;
+
+  var WEIGHT_BITS = { fp32: 32, fp16: 16, fp8: 8, int8: 8, int4: 4 };
+  var KV_BYTES = { fp16: 2, fp8: 1, int4: 0.5 };
+  var WEIGHT_LABEL = { fp32: "FP32", fp16: "FP16/BF16", fp8: "FP8", int8: "INT8", int4: "INT4" };
+  var KV_LABEL = { fp16: "FP16", fp8: "FP8", int4: "INT4" };
+
+  var LIMITS = {
+    params: [0.05, 10000],
+    context: [128, 2097152],
+    seqs: [1, 4096],
+    layers: [1, 512],
+    kvHeads: [1, 512],
+    headDim: [8, 1024],
+    overhead: [0, 100],
+    gpu: [16, 24, 40, 48, 80, 96, 141, 192]
+  };
+
+  var LADDER = [2048, 4096, 8192, 16384, 32768, 65536, 131072];
+
+  function fail(message){ throw new Error(message); }
+
+  function text(raw){ return String(raw == null ? "" : raw).trim(); }
+
+  function parseNumber(raw, label, min, max, suffix, unitWord){
+    var value = text(raw);
+    if (!value) fail("Enter the " + label + ".");
+    if (!NUMBER.test(value)) fail("The " + label + " must be a number" + (unitWord ? ", in " + unitWord : "") + ".");
+    var number = Number(value);
+    if (!(number >= min && number <= max)){
+      fail("The " + label + " must be between " + min + " and " + max + (suffix ? " " + suffix : "") + ".");
+    }
+    return number;
+  }
+
+  function parseWhole(raw, label, min, max, suffix){
+    var value = text(raw);
+    if (!value) fail("Enter the " + label + ".");
+    if (!WHOLE.test(value)) fail("The " + label + " must be a whole number.");
+    var number = Number(value);
+    if (!(number >= min && number <= max)){
+      fail("The " + label + " must be between " + min + " and " + max + (suffix ? " " + suffix : "") + ".");
+    }
+    return number;
+  }
+
+  function parseWeights(raw){
+    var value = text(raw).toLowerCase();
+    if (!WEIGHT_BITS[value]) fail("Choose a weight precision from the list.");
+    return value;
+  }
+
+  function parseKv(raw){
+    var value = text(raw).toLowerCase();
+    if (!KV_BYTES[value]) fail("Choose a KV cache precision from the list.");
+    return value;
+  }
+
+  function parseGpu(raw){
+    var value = text(raw);
+    if (!value) fail("Choose a GPU memory size from the list.");
+    if (!NUMBER.test(value)) fail("Choose a GPU memory size from the list.");
+    var number = Number(value);
+    for (var index = 0; index < LIMITS.gpu.length; index += 1){
+      if (number === LIMITS.gpu[index]) return number;
+    }
+    fail("Choose a GPU memory size from the list.");
+  }
+
+  function fixed(value, places){
+    var factor = Math.pow(10, places);
+    var rounded = Math.round(value * factor) / factor;
+    return String(rounded === 0 ? 0 : rounded);
+  }
+
+  function fixed1(value){ return fixed(value, 1); }
+  function fixed2(value){ return fixed(value, 2); }
+
+  function formatGib(value){
+    if (!(value > 0)) return "0";
+    if (value >= 100) return fixed(value, 0);
+    if (value >= 10) return fixed1(value);
+    if (value >= 1) return fixed2(value);
+    return fixed(value, 3);
+  }
+
+  function formatGb(value){
+    if (!(value > 0)) return "0";
+    if (value >= 100) return fixed(value, 0);
+    if (value >= 10) return fixed1(value);
+    return fixed2(value);
+  }
+
+  function formatPerToken(bytes){
+    if (bytes >= 1048576) return fixed1(bytes / 1048576) + " MiB";
+    if (bytes >= 1024) return fixed1(bytes / 1024) + " KiB";
+    if (bytes >= 1) return fixed(bytes, 1) + " B";
+    return fixed(bytes, 2) + " B";
+  }
+
+  function formatTokens(value){
+    if (value >= 1000000) return fixed1(value / 1000000) + "M";
+    if (value >= 10000) return fixed(value / 1000, 1) + "k";
+    return String(Math.round(value));
+  }
+
+  function formatCount(value){
+    var whole = String(Math.round(value));
+    return whole.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+  }
+
+  function ladderFor(context){
+    var steps = LADDER.slice();
+    var last = steps[steps.length - 1];
+    while (context > last){
+      last = last * 2;
+      steps.push(last);
+    }
+    return steps;
+  }
+
+  function calculate(input){
+    var values = input || {};
+    var params = parseNumber(values.params, "model size", LIMITS.params[0], LIMITS.params[1], "billion parameters", "billions of parameters");
+    var weightCode = parseWeights(values.weights);
+    var context = parseWhole(values.context, "context", LIMITS.context[0], LIMITS.context[1], "tokens");
+    var seqs = parseWhole(values.seqs, "concurrent sequences", LIMITS.seqs[0], LIMITS.seqs[1], "sequences");
+    var layers = parseWhole(values.layers, "transformer layers", LIMITS.layers[0], LIMITS.layers[1], "layers");
+    var kvHeads = parseWhole(values["kv-heads"], "key/value heads", LIMITS.kvHeads[0], LIMITS.kvHeads[1], "heads");
+    var headDim = parseWhole(values["head-dim"], "head dimension", LIMITS.headDim[0], LIMITS.headDim[1], "values");
+    var kvCode = parseKv(values["kv-precision"]);
+    var overhead = parseNumber(values.overhead, "runtime overhead", LIMITS.overhead[0], LIMITS.overhead[1], "percent", "percent");
+    var gpu = parseGpu(values.gpu);
+
+    var weightBytes = params * 1e9 * WEIGHT_BITS[weightCode] / 8;
+    var kvBytesPerToken = 2 * layers * kvHeads * headDim * KV_BYTES[kvCode];
+    var kvBytes = kvBytesPerToken * context * seqs;
+    var overheadBytes = (weightBytes + kvBytes) * overhead / 100;
+    var totalBytes = weightBytes + kvBytes + overheadBytes;
+
+    var weightsGib = weightBytes / GIB;
+    var kvGib = kvBytes / GIB;
+    var overheadGib = overheadBytes / GIB;
+    var totalGib = totalBytes / GIB;
+    var totalGb = totalBytes / GB;
+
+    var gpus = Math.max(1, Math.ceil(totalGib / gpu));
+    var perGpuGib = totalGib / gpus;
+    var spareGib = gpu - totalGib;
+
+    var cacheBudgetBytes = gpu * GIB / (1 + overhead / 100) - weightBytes;
+    var maxContext = cacheBudgetBytes > 0 ? Math.floor(cacheBudgetBytes / (kvBytesPerToken * seqs)) : 0;
+
+    var steps = ladderFor(context);
+    var sweep = [];
+    for (var index = 0; index < steps.length; index += 1){
+      var stepContext = steps[index];
+      var stepKvBytes = kvBytesPerToken * stepContext * seqs;
+      var stepTotalBytes = (weightBytes + stepKvBytes) * (1 + overhead / 100);
+      var stepGib = stepTotalBytes / GIB;
+      sweep.push({
+        context: stepContext,
+        kvGib: stepKvBytes / GIB,
+        totalGib: stepGib,
+        gpus: Math.max(1, Math.ceil(stepGib / gpu))
+      });
+    }
+
+    var advisories = [];
+    if (kvGib > weightsGib){
+      advisories.push("At this context the KV cache, " + formatGib(kvGib) + " GiB, is larger than the weights at " + formatGib(weightsGib) + " GiB: concurrency and context, not the parameter count, now set the footprint.");
+    }
+    if (overhead < 5){
+      advisories.push("A runtime overhead under 5 percent leaves little room for activations, the CUDA context, the driver and allocation fragmentation.");
+    }
+    if (KV_BYTES[kvCode] > WEIGHT_BITS[weightCode] / 8){
+      advisories.push("Each cached value holds " + fixed1(KV_BYTES[kvCode]) + " bytes while each weight holds " + fixed1(WEIGHT_BITS[weightCode] / 8) + ", so the cache costs more per value than the weights: quantizing it is the next saving at long context.");
+    }
+    if (seqs > 16){
+      advisories.push("Every concurrent sequence carries its own KV cache, so " + seqs + " sequences multiply the cache by " + seqs + ".");
+    }
+    if (gpus === 1 && spareGib < gpu * 0.1 && spareGib >= 0){
+      advisories.push("Within 10 percent of the card: fragmentation, a larger prefill batch or a longer prompt will push this over the edge.");
+    }
+    if (params >= 100 && weightCode === "fp16"){
+      advisories.push("Above 100 billion parameters in FP16 the weights alone reach " + formatGib(weightsGib) + " GiB, so tensor parallelism or quantization is unavoidable.");
+    }
+    if (context < 1024){
+      advisories.push("A context under 1,024 tokens is short for most chat and retrieval workloads, so the cache here is a floor, not a plan.");
+    }
+    if (kvHeads < layers){
+      advisories.push("Grouped-query attention: " + kvHeads + " key/value heads across " + layers + " layers holds the cache at " + formatPerToken(kvBytesPerToken) + " per token, so each extra key/value head adds the same amount to every token.");
+    }
+
+    var modelName = formatGib(params) + " billion parameters in " + WEIGHT_LABEL[weightCode];
+    var headline = formatGib(totalGib) + " GiB";
+    var summary = modelName + " at " + formatCount(context) + " tokens per sequence and " + formatCount(seqs) + (seqs === 1 ? " sequence" : " sequences")
+      + " needs " + headline + ": " + formatGib(weightsGib) + " GiB of weights, " + formatGib(kvGib) + " GiB of KV cache and "
+      + formatGib(overheadGib) + " GiB of runtime overhead. ";
+    if (gpus === 1){
+      summary += "That fits one " + gpu + " GiB GPU with " + formatGib(Math.max(0, spareGib)) + " GiB to spare.";
+    } else {
+      summary += "That needs " + gpus + " \u00d7 " + gpu + " GiB GPUs at roughly " + formatGib(perGpuGib) + " GiB each.";
+    }
+
+    return {
+      params: params,
+      weights: weightCode,
+      weightsLabel: WEIGHT_LABEL[weightCode],
+      weightBytesPerParam: WEIGHT_BITS[weightCode] / 8,
+      kvPrecision: kvCode,
+      kvLabel: KV_LABEL[kvCode],
+      kvBytesPerValue: KV_BYTES[kvCode],
+      context: context,
+      seqs: seqs,
+      layers: layers,
+      kvHeads: kvHeads,
+      headDim: headDim,
+      overhead: overhead,
+      gpu: gpu,
+      weightsGib: weightsGib,
+      kvGib: kvGib,
+      overheadGib: overheadGib,
+      totalGib: totalGib,
+      totalGb: totalGb,
+      kvBytesPerToken: kvBytesPerToken,
+      gpus: gpus,
+      perGpuGib: perGpuGib,
+      spareGib: spareGib,
+      maxContext: maxContext,
+      sweep: sweep,
+      advisories: advisories,
+      headline: headline,
+      summary: summary
+    };
+  }
+
+  return {
+    GIB: GIB,
+    GB: GB,
+    WEIGHT_BITS: WEIGHT_BITS,
+    KV_BYTES: KV_BYTES,
+    LIMITS: LIMITS,
+    LADDER: LADDER,
+    calculate: calculate,
+    parseNumber: parseNumber,
+    parseWhole: parseWhole,
+    parseWeights: parseWeights,
+    parseKv: parseKv,
+    parseGpu: parseGpu,
+    ladderFor: ladderFor,
+    fixed1: fixed1,
+    fixed2: fixed2,
+    formatGib: formatGib,
+    formatGb: formatGb,
+    formatPerToken: formatPerToken,
+    formatTokens: formatTokens,
+    formatCount: formatCount
+  };
+})();
+/* llm-vram-core:end */
+</script>
+<script>
+(function(){
+  "use strict";
+  var C = LlmVramCore;
+  var params = document.getElementById("params");
+  var weights = document.getElementById("weights");
+  var context = document.getElementById("context");
+  var seqs = document.getElementById("seqs");
+  var layers = document.getElementById("layers");
+  var kvHeads = document.getElementById("kv-heads");
+  var headDim = document.getElementById("head-dim");
+  var kvPrecision = document.getElementById("kv-precision");
+  var overhead = document.getElementById("overhead");
+  var gpu = document.getElementById("gpu");
+  var form = document.getElementById("vram-form");
+  var err = document.getElementById("vram-err");
+  var out = document.getElementById("vram-out");
+  var rows = document.getElementById("context-rows");
+
+  function input(){
+    return {
+      params: params.value,
+      weights: weights.value,
+      context: context.value,
+      seqs: seqs.value,
+      layers: layers.value,
+      "kv-heads": kvHeads.value,
+      "head-dim": headDim.value,
+      "kv-precision": kvPrecision.value,
+      overhead: overhead.value,
+      gpu: gpu.value
+    };
+  }
+
+  function line_(content, className){
+    var node = document.createElement("p");
+    node.className = className || "sub";
+    node.textContent = content;
+    return node;
+  }
+
+  function stat(label, value){
+    var box = document.createElement("div");
+    box.className = "stat";
+    var key = document.createElement("span");
+    key.className = "k";
+    key.textContent = label;
+    var val = document.createElement("span");
+    val.className = "v";
+    val.textContent = value;
+    box.appendChild(key);
+    box.appendChild(val);
+    return box;
+  }
+
+  function cell(tag, content, className, label){
+    var node = document.createElement(tag);
+    if (className) node.className = className;
+    node.textContent = content;
+    if (label) node.dataset.label = label;
+    return node;
+  }
+
+  function fillTable(result){
+    var table = document.getElementById("context-table");
+    while (rows.firstChild) rows.removeChild(rows.firstChild);
+    if (!result){
+      table.hidden = true;
+      return;
+    }
+    table.hidden = false;
+    for (var index = 0; index < result.sweep.length; index += 1){
+      var row = result.sweep[index];
+      var tr = document.createElement("tr");
+      var head = cell("th", C.formatCount(row.context) + " tokens");
+      head.scope = "row";
+      tr.appendChild(head);
+      tr.appendChild(cell("td", C.formatGib(row.kvGib) + " GiB", "num", "KV cache"));
+      tr.appendChild(cell("td", C.formatGib(row.totalGib) + " GiB", "num", "Total"));
+      tr.appendChild(cell("td", String(row.gpus), "num", "Cards"));
+      rows.appendChild(tr);
+    }
+  }
+
+  function placeholder(message){
+    out.textContent = "";
+    out.appendChild(line_(message));
+    fillTable(null);
+  }
+
+  function render(result){
+    out.textContent = "";
+    out.appendChild(line_("Total GPU memory at inference", "label"));
+    out.appendChild(line_(result.headline, "big"));
+    out.appendChild(line_(result.summary));
+
+    var stats = document.createElement("div");
+    stats.className = "stats";
+    stats.appendChild(stat("Weights", C.formatGib(result.weightsGib) + " GiB"));
+    stats.appendChild(stat("KV cache", C.formatGib(result.kvGib) + " GiB"));
+    stats.appendChild(stat("Runtime overhead", C.formatGib(result.overheadGib) + " GiB"));
+    stats.appendChild(stat("Total, decimal GB", C.formatGb(result.totalGb) + " GB"));
+    stats.appendChild(stat("KV per token", C.formatPerToken(result.kvBytesPerToken)));
+    stats.appendChild(stat("Weight precision", result.weightsLabel + " (" + C.fixed1(result.weightBytesPerParam) + " B)"));
+    stats.appendChild(stat("KV precision", result.kvLabel + " (" + C.fixed1(result.kvBytesPerValue) + " B)"));
+    stats.appendChild(stat("Context", C.formatCount(result.context) + " tokens"));
+    stats.appendChild(stat("Sequences", String(result.seqs)));
+    stats.appendChild(stat("Cards of " + result.gpu + " GiB", String(result.gpus)));
+    stats.appendChild(stat("Per-card load", C.formatGib(result.perGpuGib) + " GiB"));
+    stats.appendChild(stat("Max context on one card", C.formatTokens(result.maxContext) + " tokens"));
+    out.appendChild(stats);
+
+    if (result.advisories.length){
+      var list = document.createElement("ul");
+      list.className = "warn";
+      for (var index = 0; index < result.advisories.length; index += 1){
+        var item = document.createElement("li");
+        item.textContent = result.advisories[index];
+        list.appendChild(item);
+      }
+      out.appendChild(list);
+    }
+    fillTable(result);
+  }
+
+  function update(announce){
+    var result;
+    try {
+      result = C.calculate(input());
+    } catch (error){
+      if (announce) err.textContent = error.message;
+      else if (err.textContent) err.textContent = "";
+      placeholder("Enter the model size, the context and the card size to read the memory estimate.");
+      return;
+    }
+    err.textContent = "";
+    render(result);
+  }
+
+  form.addEventListener("submit", function(event){
+    event.preventDefault();
+    update(true);
+  });
+  [params, weights, context, seqs, layers, kvHeads, headDim, kvPrecision, overhead, gpu].forEach(function(node){
+    node.addEventListener("input", function(){ update(false); });
+    node.addEventListener("change", function(){ update(false); });
+  });
+
+  update(false);
+})();
+</script>
+</body>
+</html>
