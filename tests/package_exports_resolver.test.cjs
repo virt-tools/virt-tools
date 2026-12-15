@@ -41,8 +41,8 @@ assert.equal(record.sources.length, 1, 'one Node.js documentation source');
 assert.match(record.sources[0].url, /^https:\/\/nodejs\.org\/api\/packages\.html$/, 'source URL');
 assert.ok(record.sources[0].title.includes('package entry points'), 'source title names the section');
 
-assert.equal(catalog.tools.length, 2999, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2737, 'public tools');
+assert.equal(catalog.tools.length, 3000, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2738, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Developer').length, 77, 'Developer count');
 assert.equal(catalog.tools.filter((tool) => tool.slug === slug).length, 1, 'the slug appears once');
 
