@@ -227,7 +227,7 @@ assert.ok(!/style="[^"]*width:\s*\d{3,}px/.test(html), 'fixed wide inline styles
 assert.ok(html.includes('aria-describedby="target-help"'), 'the conditional field keeps its help text');
 
 const publicCount = catalog.tools.filter((tool) => tool.listed).length;
-assert.equal(publicCount, 2734, 'public total');
+assert.equal(publicCount, 2735, 'public total');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Audio').length, 77, 'Audio count');
 
 console.log('speaker-excursion-spl-calculator: 24 catalog cases, ' + fixture.vectors.length +

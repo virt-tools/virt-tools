@@ -61,8 +61,8 @@ assert.deepEqual(rivals.map((tool) => tool.slug), [slug], 'only the new record r
 assert.equal(fs.readdirSync(path.join(root, 'frontend/tools')).filter((name) => name === slug).length, 1);
 
 // ---- Catalog totals and the System count.
-assert.equal(catalog.tools.length, 2996, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed !== false).length, 2734, 'public tools');
+assert.equal(catalog.tools.length, 2997, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed !== false).length, 2735, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'System').length, 77, 'System count');
 
 // ---- The catalog cases.

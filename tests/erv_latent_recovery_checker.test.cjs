@@ -58,8 +58,8 @@ assert.ok(/latent and total effectiveness need humidity ratios and are not model
   'the sensible page still names the latent gap, so this tool is its other half');
 
 // ---- Catalog totals and the Home Systems count.
-assert.equal(catalog.tools.length, 2996, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed !== false).length, 2734, 'public tools');
+assert.equal(catalog.tools.length, 2997, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed !== false).length, 2735, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Home Systems').length, 77,
   'Home Systems count');
 
