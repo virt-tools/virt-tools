@@ -218,7 +218,9 @@ for (const item of record.testCases) {
 // ---- No duplicate tool.
 const duplicates = catalog.tools.filter((tool) => tool.slug === slug || tool.name === record.name);
 assert.equal(duplicates.length, 1, 'the slug and name stay unique');
-assert.equal(catalog.tools.filter((tool) => /sms|septet|gsm-7/.test(tool.slug)).length, 1, 'no sibling packing tool');
+assert.equal(catalog.tools.filter((tool) => /septet|gsm-7|7-bit-packing/.test(tool.slug)).length, 1, 'no sibling packing tool');
+assert.ok(!catalog.tools.some((tool) => tool.slug !== slug && (tool.tags || []).includes('septet')),
+  'no other tool packs septets');
 assert.ok(!catalog.tools.some((tool) => tool.slug !== slug && /septet|7-bit packing|gsm 03\.38/i.test(tool.name)),
   'no other tool claims the capability');
 
