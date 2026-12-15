@@ -219,7 +219,7 @@ assert.equal(html.includes('els.diameter.value = "12.7";'), true, 'the example s
 assert.ok(!/fetch\(|XMLHttpRequest|form\.action/.test(html), 'the page never sends anything');
 
 // Growth pins for this cycle.
-assert.equal(catalog.tools.length, 2975, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2713, 'public tools');
+assert.equal(catalog.tools.length, 2976, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2714, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Mechanical & Structural Engineering').length,
   76, 'Mechanical & Structural Engineering count');

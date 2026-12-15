@@ -134,8 +134,8 @@ for (const id of ['height-help', 'width-help', 'depth-help', 'spacing-help', 'be
 assert.ok(html.includes('Bulb Planting Depth &amp; Spacing Calculator'), 'page heading');
 
 const publicCount = catalog.tools.filter((tool) => tool.listed).length;
-assert.equal(catalog.tools.length, 2975, 'catalog total');
-assert.equal(publicCount, 2713, 'public total');
+assert.equal(catalog.tools.length, 2976, 'catalog total');
+assert.equal(publicCount, 2714, 'public total');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Home & Garden').length, 75, 'Home & Garden count');
 
 console.log('bulb planting: ' + fixture.cases.length + ' catalog cases, the reference fixture, the rule identities and page contracts passed');
