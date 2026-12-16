@@ -160,9 +160,9 @@ assert.equal(failure({ speed: '12', distance: '0' }), 'The passage distance must
 assert.equal(failure({ speed: '12', distance: '50001' }), 'Keep the passage distance at or below 50,000 nautical miles.');
 
 // ---- Catalog record: counts, cases and metadata.
-assert.equal(catalog.tools.length, 3018, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2756, 'public tools');
-assert.equal(catalog.tools.filter((tool) => tool.category === 'Oil, Gas & Marine Engineering').length, 76,
+assert.equal(catalog.tools.length, 3019, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2757, 'public tools');
+assert.equal(catalog.tools.filter((tool) => tool.category === 'Oil, Gas & Marine Engineering').length, 77,
   'Oil, Gas & Marine Engineering count');
 assert.equal(record.category, 'Oil, Gas & Marine Engineering');
 assert.equal(record.subcategory, 'Estimation & calculation');

@@ -104,9 +104,9 @@ assert.ok(record.sources.some((source) => source.url.includes('wartsila.com')), 
 assert.ok(record.sources.some((source) => source.url.includes('cultofsea.com')), 'Cult of Sea is cited');
 assert.ok(record.sources.some((source) => source.url.includes('wikipedia.org')), 'Wikipedia is cited');
 
-assert.equal(catalog.tools.length, 3018, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2756, 'public tools');
-assert.equal(catalog.tools.filter((tool) => tool.category === 'Oil, Gas & Marine Engineering').length, 76,
+assert.equal(catalog.tools.length, 3019, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2757, 'public tools');
+assert.equal(catalog.tools.filter((tool) => tool.category === 'Oil, Gas & Marine Engineering').length, 77,
   'Oil, Gas & Marine Engineering count');
 
 // ---- Every catalog case replays through the same core the page uses.
