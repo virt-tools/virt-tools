@@ -235,4 +235,4 @@ assert.ok(html.includes('<caption>'), 'table caption missing');
 assert.equal((html.match(/scope="col"/g) || []).length, 5, 'five column headers');
 assert.ok(html.includes('/assets/app.js') && html.includes('/assets/style.css'), 'shared shell assets missing');
 
-console.log('legacy-code-page-converter: 23 catalog cases, published byte anchors and 3000 reference vectors passed');
+console.log('legacy-code-page-converter: 23 catalog cases, published byte anchors and 3001 reference vectors passed');
