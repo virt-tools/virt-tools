@@ -316,9 +316,9 @@ assert.equal(new Set(record.tags).size, record.tags.length, 'tags are internally
 for (const tag of ['environment', 'windbreak', 'shelterbelt', 'conservation-planning', 'planning']) {
   assert.ok(record.tags.includes(tag), 'new tag present: ' + tag);
 }
-assert.equal(catalog.tools.length, 3005, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2743, 'public tools');
-assert.equal(catalog.tools.filter((tool) => tool.category === 'Environment').length, 77, 'Environment records');
+assert.equal(catalog.tools.length, 3006, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2744, 'public tools');
+assert.equal(catalog.tools.filter((tool) => tool.category === 'Environment').length, 78, 'Environment records');
 
 // ---- Page contract: shared assets, labelled controls, no storage or network.
 assert.ok(/<html lang="en">/.test(html), 'the page declares its language');

@@ -274,9 +274,9 @@ assert.ok(/TAF/.test(metar.method) && /refused/.test(metar.method),
   'the METAR page still refuses TAFs, so this tool is the decoder for them');
 
 // ---- Catalog totals and the Environment count.
-assert.equal(catalog.tools.length, 3005, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed !== false).length, 2743, 'public tools');
-assert.equal(catalog.tools.filter((tool) => tool.category === 'Environment').length, 77,
+assert.equal(catalog.tools.length, 3006, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed !== false).length, 2744, 'public tools');
+assert.equal(catalog.tools.filter((tool) => tool.category === 'Environment').length, 78,
   'Environment count');
 
 // ---- Page contract: shared shell, one form, no network or storage.
