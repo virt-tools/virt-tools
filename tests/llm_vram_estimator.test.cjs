@@ -295,8 +295,8 @@ assert.ok(/<th scope="col">Cards<\/th>/.test(html), 'the sweep table names the c
 assert.ok(html.includes('attr(data-label)') && /dataset\.label = label/.test(html), 'the stacked table carries its data labels');
 
 // Growth pins for this cycle.
-assert.equal(catalog.tools.length, 3009, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2747, 'public tools');
+assert.equal(catalog.tools.length, 3010, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2748, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'IT & Networking').length, 78, 'IT & Networking count');
 
 console.log(`${slug}: ${swept} oracle sweeps, ${record.testCases.length} catalog cases, refusals and page contract ok`);

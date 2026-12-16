@@ -165,8 +165,8 @@ assert.equal(new Set(record.aliases).size, record.aliases.length, 'aliases are i
 for (const alias of ['Kswapd Watermark Calculator', 'Zone Watermark Planner']) {
   assert.ok(record.aliases.includes(alias), 'alias present: ' + alias);
 }
-assert.equal(catalog.tools.length, 3009, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2747, 'public tools');
+assert.equal(catalog.tools.length, 3010, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2748, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'System').length, 77, 'System count');
 
 // ---- Slug, name, aliases and tags stay unique enough not to be a duplicate.
