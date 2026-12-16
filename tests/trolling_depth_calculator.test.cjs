@@ -252,9 +252,9 @@ assert.equal(new Set(record.tags).size, record.tags.length, 'tags are internally
 for (const tag of ['sports-&-outdoors', 'fishing', 'trolling', 'lure-depth', 'line-angle']) {
   assert.ok(record.tags.includes(tag), 'new tag present: ' + tag);
 }
-assert.equal(catalog.tools.length, 3021, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2759, 'public tools');
-assert.equal(catalog.tools.filter((tool) => tool.category === 'Sports & Outdoors').length, 77,
+assert.equal(catalog.tools.length, 3022, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2760, 'public tools');
+assert.equal(catalog.tools.filter((tool) => tool.category === 'Sports & Outdoors').length, 78,
   'Sports & Outdoors records');
 
 // ---- Page contract: shared assets, labelled controls, no storage or network.
