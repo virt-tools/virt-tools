@@ -1,0 +1,578 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<script src="/assets/theme-init.js"></script>
+<title>QUIC Packet Header Decoder &mdash; Virtual Tools</title>
+<meta name="description" content="Decode a QUIC packet header from its hex bytes: short or long header form, the version, the packet type, both connection IDs, an Initial token, the Length field with its variable-length width, a Retry token and integrity tag, or a Version Negotiation version list.">
+<link rel="stylesheet" href="/assets/style.css">
+<style>
+.field{display:flex;flex-direction:column;gap:6px;margin:0}
+.field label{font-weight:700}
+.field + .field{margin-top:12px}
+textarea#hex{box-sizing:border-box;width:100%;min-height:132px;max-width:760px;padding:10px 12px;border-radius:8px;
+  border:1px solid var(--border,#2a2f3a);background:var(--bg-elev,#171a21);color:var(--text,#e6e6e6);
+  font-family:ui-monospace,monospace;font-size:15px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere;
+  resize:vertical;outline:none}
+input#dcid-length{box-sizing:border-box;width:120px;min-height:46px;padding:10px 12px;border-radius:8px;
+  border:1px solid var(--border,#2a2f3a);background:var(--bg-elev,#171a21);color:var(--text,#e6e6e6);
+  font:inherit;font-variant-numeric:tabular-nums;outline:none}
+textarea#hex:focus-visible,input#dcid-length:focus-visible{outline:2px solid var(--accent,#6ea8fe);outline-offset:1px}
+textarea#hex::placeholder{color:var(--text-dim,#9aa3b2)}
+.hint{color:var(--text-dim,#9aa3b2);font-size:12.5px;margin:12px 0 0;line-height:1.45;max-width:760px}
+.actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:12px 0 0}
+.actions button{font:inherit;font-weight:600;padding:10px 22px;border-radius:8px;border:1px solid var(--accent,#6ea8fe);
+  background:var(--accent,#6ea8fe);color:#0b1017;cursor:pointer;min-height:44px}
+.actions button:hover{filter:brightness(1.08)}
+.actions button:focus-visible{outline:3px solid var(--accent,#6ea8fe);outline-offset:2px}
+.err{color:var(--bad,#f87171);font-size:13px;margin:10px 0 0;min-height:1.2em}
+.out{background:var(--bg-elev,#171a21);border:1px solid var(--border,#2a2f3a);border-radius:10px;padding:16px;margin:16px 0 0}
+.out .label{text-align:center;font-size:11px;letter-spacing:.09em;text-transform:uppercase;color:var(--text-dim,#9aa3b2)}
+.out .big{font-size:clamp(1rem,4.4vw,1.45rem);font-weight:800;font-family:ui-monospace,monospace;text-align:center;
+  padding:2px 0 4px;overflow-wrap:anywhere;line-height:1.4}
+.out .sub{text-align:center;color:var(--text-dim,#9aa3b2);font-size:13px;margin:6px 0 0;line-height:1.45;overflow-wrap:anywhere}
+.out .notes{margin:12px 0 0;padding:0;list-style:none;display:grid;gap:6px}
+.out .notes li{font-size:12.5px;line-height:1.45;color:var(--text-dim,#9aa3b2);padding-left:14px;position:relative;overflow-wrap:anywhere}
+.out .notes li::before{content:"!";position:absolute;left:0;color:var(--warn,#fbbf24);font-weight:700}
+.wrap{overflow-x:auto;margin:18px 0 0}
+table.ref{display:table;width:100%;border-collapse:collapse;font-size:13.5px}
+table.ref caption{caption-side:top;text-align:left;color:var(--text-dim,#9aa3b2);font-size:12.5px;padding:0 0 6px}
+table.ref th,table.ref td{border-bottom:1px solid var(--border,#2a2f3a);padding:7px 8px;text-align:left;vertical-align:top}
+table.ref thead th{color:var(--text-dim,#9aa3b2);font-weight:600;font-size:12px;letter-spacing:.03em}
+table.ref tbody th{font-weight:600;width:30%}
+table.ref td{font-family:ui-monospace,monospace;overflow-wrap:anywhere}
+.note{color:var(--text-dim,#9aa3b2);font-size:12.5px;line-height:1.55;margin:18px 0 0;max-width:840px}
+@media (max-width:560px){
+  .actions button{flex:1 1 auto}
+  table.ref th,table.ref td{padding:6px 5px;font-size:12.5px}
+  .wrap{overflow-x:visible}
+  #fields-table thead{display:none}
+  #fields-table,#fields-table tbody,#fields-table tr,#fields-table td{display:block;width:100%}
+  #fields-table caption{display:block;width:100%;text-align:left;white-space:normal}
+  #fields-table tr{display:grid;grid-template-columns:1fr;gap:2px;padding:9px 0;border-bottom:1px solid var(--border,#2a2f3a)}
+  #fields-table td{padding:0;border:0;min-width:0}
+  #fields-table td:nth-child(1){font-weight:600;font-size:13px}
+  #fields-table td:nth-child(2){color:var(--text-dim,#9aa3b2);font-size:11.5px}
+  #fields-table td:nth-child(3){font-size:12.5px}
+}
+</style>
+</head>
+<body>
+<div id="site-header"></div>
+<main>
+<div class="tool-header">
+<h1>QUIC Packet Header Decoder</h1>
+<p>Paste the hex bytes of a QUIC packet and read its header: short or long form, the version, the packet type, both connection IDs, an Initial token, the Length field, or the Retry and Version Negotiation fields.</p>
+</div>
+<div class="panel">
+<form id="header-form" novalidate>
+<div class="field">
+<label for="hex">Bytes (hex)</label>
+<textarea id="hex" rows="7" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="c0 00 00 00 01 08 83 94 ..."></textarea>
+</div>
+<div class="field">
+<label for="dcid-length">Destination connection ID length (short header only)</label>
+<input id="dcid-length" type="number" min="0" max="20" step="1" inputmode="numeric" value="8">
+</div>
+<p class="hint">The paste starts at the first byte of the packet. Spaces, colons, commas, <code>0x</code> prefixes and dump offset labels are ignored. A long header carries the two connection ID lengths itself, so the length field above only applies to a short header, which has no length bytes and no version on the wire. Only the first packet of a datagram is read.</p>
+<div class="err" id="err" role="alert" aria-live="polite"></div>
+<div class="actions">
+<button type="submit">Decode</button>
+</div>
+</form>
+<div class="out" id="out" aria-live="polite" aria-atomic="true"></div>
+<div class="wrap">
+<table class="ref" id="fields-table">
+<caption>Header fields in the order they are read</caption>
+<thead><tr><th scope="col">Field</th><th scope="col">Bytes</th><th scope="col">Value</th></tr></thead>
+<tbody id="fields"></tbody>
+</table>
+</div>
+<p class="note" id="method">QUIC (RFC 9000) starts every packet with a first byte: bit 0x80 picks the long header form, bit 0x40 is the fixed bit, and in a long header bits 0x30 carry a 2-bit packet type. In QUIC version 1 those four values are 00 Initial, 01 0-RTT, 10 Handshake and 11 Retry; version 2 (RFC 9369) remaps them to Retry, Initial, 0-RTT and Handshake. A long header then carries a 4-byte version, a length byte and the destination connection ID, a length byte and the source connection ID, and a type-specific body: an Initial adds a token length and a token before its Length field, 0-RTT and Handshake go straight to the Length field, a Retry carries an opaque token sealed by a 16-byte Retry Integrity Tag, and version 0 marks a Version Negotiation packet whose body is a list of 4-byte versions. The Length field is a variable-length integer (RFC 9000 section 16) whose top two bits give its own width, and it counts the packet number plus the payload. A short header carries no version and no connection ID length, so the destination connection ID takes the fixed length you supply. Header protection (RFC 9001 section 5.4) masks the reserved bits and the packet number length before a packet leaves the endpoint, so the bits this page reads are the bits as they arrive, not necessarily the values the sender wrote. The page holds no keys, decrypts nothing, parses no frames, checks no integrity tag and runs entirely in your browser.</p>
+</div>
+</main>
+<script src="/assets/app.js"></script>
+<script>
+/* quic-header-core:start */
+var QuicHeaderCore = (function(){
+  "use strict";
+  var MAX_BYTES = 4096;
+  var MAX_CID = 20;
+  var DEFAULT_DCID_LENGTH = 8;
+  var EMPTY = "Paste the hex bytes of a QUIC packet, starting at its first byte.";
+  var DEFAULT_HEX = "c0 00 00 00 01 08 83 94 c8 f0 3e 51 57 08 04 9a 3b 1c 4d 00 18 7b 9a ec 34 d1 b1 c9 8d d7 68 9f b8 ec 11 d2 42 b1 23 dc 9b 5e 5c d5 5c";
+  var VERSION_NAMES = {
+    "00000001": "QUIC version 1 (RFC 9000)",
+    "6b3343cf": "QUIC version 2 (RFC 9369)"
+  };
+  var TYPES_V1 = ["Initial", "0-RTT", "Handshake", "Retry"];
+  var TYPES_V2 = ["Retry", "Initial", "0-RTT", "Handshake"];
+
+  function fail(message){ throw new Error(message); }
+  function isHex(text){ return /^[0-9a-f]+$/i.test(text); }
+  function plural(count, one, many){ return count + " " + (count === 1 ? one : many); }
+  function byteHex(value){
+    var text = value.toString(16);
+    return text.length < 2 ? "0" + text : text;
+  }
+  function pad(value, width){
+    var text = value.toString(16);
+    while (text.length < width) text = "0" + text;
+    return text;
+  }
+  function hexRange(bytes, from, count){
+    var parts = [];
+    for (var at = 0; at < count && from + at < bytes.length; at += 1) parts.push(byteHex(bytes[from + at]));
+    return parts.join(" ");
+  }
+  function bitString(value, width){
+    var text = value.toString(2);
+    while (text.length < width) text = "0" + text;
+    return "0b" + text;
+  }
+  function printable(bytes){
+    var text = "";
+    for (var at = 0; at < bytes.length; at += 1){
+      if (bytes[at] < 32 || bytes[at] > 126) return null;
+      text += String.fromCharCode(bytes[at]);
+    }
+    return text;
+  }
+  function versionText(version){ return "0x" + pad(version, 8); }
+  function versionName(version){ return VERSION_NAMES[pad(version, 8)] || null; }
+
+  function parseBytes(input){
+    var raw = String(input == null ? "" : input);
+    if (!raw.trim()) fail(EMPTY);
+    var tokens = raw.trim().split(/[\s,;|]+/);
+    var bytes = [];
+    for (var index = 0; index < tokens.length; index += 1){
+      var token = tokens[index];
+      if (!token) continue;
+      if (token.charAt(token.length - 1) === ":"){
+        var label = token.slice(0, -1).replace(/^0x/i, "");
+        if (!isHex(label)) fail("The offset label \"" + token + "\" is not hex.");
+        continue;
+      }
+      var groups = token.split(":");
+      for (var part = 0; part < groups.length; part += 1){
+        var body = groups[part].replace(/^0x/i, "");
+        if (!body || !isHex(body)) fail("\"" + groups[part] + "\" is not a hex byte.");
+        if (body.length % 2) fail("\"" + groups[part] + "\" has an odd number of hex digits.");
+        for (var at = 0; at < body.length; at += 2){
+          bytes.push(parseInt(body.slice(at, at + 2), 16));
+        }
+      }
+      if (bytes.length > MAX_BYTES) fail("Paste at most " + MAX_BYTES + " bytes.");
+    }
+    if (!bytes.length) fail(EMPTY);
+    return bytes;
+  }
+
+  function readVarint(bytes, at, label){
+    if (at >= bytes.length) fail("The " + label + " starts at byte " + at + " but the paste ends there.");
+    var prefix = bytes[at] >> 6;
+    var width = 1 << prefix;
+    if (at + width > bytes.length){
+      fail("The " + label + " at byte " + at + " is a " + width + "-byte variable-length integer, but only " +
+        plural(bytes.length - at, "byte", "bytes") + " remain.");
+    }
+    var value = BigInt(bytes[at] & 63);
+    for (var step = 1; step < width; step += 1) value = (value << BigInt(8)) | BigInt(bytes[at + step]);
+    return { value: value, width: width, prefixBits: prefix, hex: hexRange(bytes, at, width) };
+  }
+
+  function safeNumber(value){
+    return value <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(value) : null;
+  }
+
+  function readDcidLength(value){
+    if (value === "" || value == null) return DEFAULT_DCID_LENGTH;
+    var number = typeof value === "number" ? value : Number(String(value).trim());
+    if (!isFinite(number) || Math.floor(number) !== number || number < 0 || number > MAX_CID){
+      fail("The destination connection ID length must be a whole number from 0 to 20.");
+    }
+    return number;
+  }
+
+  function cidPair(bytes, at, dcidLength, scidLength){
+    return { dcid: hexRange(bytes, at, dcidLength), scid: hexRange(bytes, at + 1 + dcidLength, scidLength) };
+  }
+
+  function base(first, form, packetType, typeBits){
+    return {
+      form: form,
+      packetType: packetType,
+      typeBits: typeBits,
+      firstByte: first,
+      fixed: (first & 0x40) === 0x40,
+      version: null,
+      versionName: null,
+      dcidLength: 0,
+      dcid: "",
+      scidLength: 0,
+      scid: "",
+      tokenLength: null,
+      token: "",
+      lengthValue: null,
+      lengthText: null,
+      lengthWidth: null,
+      afterLength: 0,
+      packetNumberLength: null,
+      packetNumberHex: "",
+      headerBytes: 0,
+      versionCount: 0,
+      versions: [],
+      protectedBits: false,
+      headline: "",
+      subline: "",
+      notes: [],
+      fields: []
+    };
+  }
+
+  function longHeader(bytes, first){
+    if (bytes.length < 7){
+      fail("A QUIC long header needs at least 7 bytes: the first byte, the 4-byte version and a length byte " +
+        "for each connection ID; " + plural(bytes.length, "byte was", "bytes were") + " pasted.");
+    }
+    var version = ((bytes[1] * 16777216) + (bytes[2] << 16) + (bytes[3] << 8) + bytes[4]) >>> 0;
+    var known = version === 1 || version === 0x6b3343cf;
+    if (known && (first & 0x40) === 0){
+      fail("The fixed bit (0x40) of the first byte is 0. RFC 9000 section 17.2 says a long header packet " +
+        "with that value is not valid in this version.");
+    }
+    var at = 5;
+    var dcidLength = bytes[at];
+    at += 1;
+    if (known && dcidLength > MAX_CID){
+      fail("The destination connection ID length byte is " + dcidLength + ", but version 1 and version 2 " +
+        "allow at most 20 bytes (RFC 9000 section 17.2).");
+    }
+    if (at + dcidLength > bytes.length){
+      fail("The destination connection ID needs " + plural(dcidLength, "byte", "bytes") + " but only " +
+        plural(bytes.length - at, "byte", "bytes") + " remain.");
+    }
+    at += dcidLength;
+    if (at >= bytes.length) fail("The source connection ID length byte is missing: the paste ends after the destination connection ID.");
+    var scidLength = bytes[at];
+    at += 1;
+    if (known && scidLength > MAX_CID){
+      fail("The source connection ID length byte is " + scidLength + ", but version 1 and version 2 allow " +
+        "at most 20 bytes (RFC 9000 section 17.2).");
+    }
+    if (at + scidLength > bytes.length){
+      fail("The source connection ID needs " + plural(scidLength, "byte", "bytes") + " but only " +
+        plural(bytes.length - at, "byte", "bytes") + " remain.");
+    }
+    var cids = cidPair(bytes, 6, dcidLength, scidLength);
+    at += scidLength;
+
+    var typeBits = (first & 0x30) >> 4;
+    var versionLabel = versionName(version);
+    var shortLabel = version === 1 ? "QUIC version 1" : version === 0x6b3343cf ? "QUIC version 2" : versionText(version);
+    var result;
+    if (version === 0){
+      result = base(first, "long", "Version Negotiation", typeBits);
+      result.version = 0;
+      result.versionName = "Version Negotiation";
+      result.headline = "Version Negotiation packet";
+      var remaining = bytes.length - at;
+      result.versionCount = Math.floor(remaining / 4);
+      for (var index = 0; index < result.versionCount; index += 1) result.versions.push(bytes[at + index * 4] * 16777216 + (bytes[at + index * 4 + 1] << 16) + (bytes[at + index * 4 + 2] << 8) + bytes[at + index * 4 + 3]);
+      result.versionCount = result.versions.length;
+      result.headerBytes = at;
+      if (remaining % 4){
+        result.notes.push("The version list is " + plural(remaining, "byte", "bytes") + ", which is not a whole " +
+          "number of 4-byte versions; the last " + plural(remaining % 4, "byte is", "bytes are") + " not read.");
+      }
+      if (!result.versions.length){
+        result.notes.push("The version list is empty; RFC 9000 section 17.2.1 expects at least one supported version.");
+      }
+      for (var v = 0; v < result.versions.length; v += 1){
+        result.fields.push({ field: "Supported version " + (v + 1), bytes: hexRange(bytes, at + v * 4, 4),
+          value: versionText(result.versions[v]) + (versionName(result.versions[v]) ? ", " + versionName(result.versions[v]) : ", not known here") });
+      }
+    } else if (known){
+      var types = version === 0x6b3343cf ? TYPES_V2 : TYPES_V1;
+      result = base(first, "long", types[typeBits], typeBits);
+      result.version = version;
+      result.versionName = versionLabel;
+      result.protectedBits = result.packetType !== "Retry";
+      if (result.packetType === "Retry"){
+        var rest = bytes.length - at;
+        if (rest < 17){
+          fail("A Retry packet needs a non-empty token and a 16-byte Retry Integrity Tag, so at least 17 " +
+            "bytes must follow the source connection ID; " + plural(rest, "byte does", "bytes do") + ".");
+        }
+        result.tokenLength = rest - 16;
+        result.token = hexRange(bytes, at, result.tokenLength);
+        result.headerBytes = at;
+        result.afterLength = rest;
+        result.fields.push({ field: "Retry token", bytes: result.token || "(none)",
+          value: plural(result.tokenLength, "byte", "bytes") + (printable(bytes.slice(at, at + result.tokenLength)) ? ", \"" + printable(bytes.slice(at, at + result.tokenLength)) + "\"" : "") });
+        result.fields.push({ field: "Retry Integrity Tag", bytes: hexRange(bytes, at + result.tokenLength, 16), value: "16 bytes" });
+        result.notes.push("The Retry Integrity Tag is a 16-byte AEAD tag over the pseudo-packet the server " +
+          "reconstructs; without its key this page cannot check it, it only shows the bytes.");
+      } else {
+        if (result.packetType === "Initial"){
+          var tokenField = readVarint(bytes, at, "Initial token length");
+          at += tokenField.width;
+          var tokenLength = safeNumber(tokenField.value);
+          if (tokenLength == null || tokenField.value > BigInt(bytes.length - at)){
+            fail("The Initial token length field says " + String(tokenField.value) + " bytes but only " +
+              plural(bytes.length - at, "byte", "bytes") + " remain.");
+          }
+          result.tokenLength = tokenLength;
+          result.token = hexRange(bytes, at, tokenLength);
+          result.fields.push({ field: "Token length", bytes: tokenField.hex,
+            value: plural(tokenLength, "byte", "bytes") + (tokenLength ? ", varint on " + plural(tokenField.width, "byte", "bytes") : ", no token") });
+          if (tokenLength){
+            result.fields.push({ field: "Token", bytes: result.token, value: plural(tokenLength, "byte", "bytes") });
+          }
+          at += tokenLength;
+        }
+        var lengthField = readVarint(bytes, at, "Length field");
+        at += lengthField.width;
+        result.lengthValue = safeNumber(lengthField.value);
+        result.lengthText = String(lengthField.value);
+        result.lengthWidth = lengthField.width;
+        result.headerBytes = at;
+        result.afterLength = bytes.length - at;
+        result.fields.push({ field: "Length", bytes: lengthField.hex,
+          value: result.lengthText + " bytes over " + plural(lengthField.width, "byte", "bytes") +
+            " (varint prefix " + bitString(lengthField.prefixBits, 2) + ")" });
+        var bits = first & 3;
+        result.packetNumberLength = bits + 1;
+        result.packetNumberHex = hexRange(bytes, at, bits + 1);
+        result.fields.push({ field: "Packet number", bytes: result.packetNumberHex,
+          value: plural(bits + 1, "byte", "bytes") + " per the protected length bits, masked by header protection" });
+        if (result.lengthValue === 0){
+          result.notes.push("The Length field is 0, but it must cover the packet number and the payload.");
+        } else if (result.lengthValue != null && result.lengthValue !== result.afterLength){
+          result.notes.push("The Length field says " + plural(result.lengthValue, "byte", "bytes") + " follow it " +
+            "(packet number and payload), but " + plural(result.afterLength, "byte", "bytes") + " are in the paste.");
+        }
+      }
+    } else {
+      result = base(first, "long", "type " + bitString(typeBits, 2), typeBits);
+      result.version = version;
+      result.versionName = null;
+      result.headerBytes = at;
+      result.afterLength = bytes.length - at;
+      result.notes.push("Version " + versionText(version) + " is not one this page decodes. Only the fields " +
+        "every QUIC version shares are read: the version and the two connection IDs (RFC 8999); the body layout " +
+        "is specific to that version, so the " + plural(result.afterLength, "byte", "bytes") + " after the source " +
+        "connection ID are left unread.");
+    }
+
+    result.dcidLength = dcidLength;
+    result.scidLength = scidLength;
+    result.dcid = cids.dcid;
+    result.scid = cids.scid;
+
+    var idText = (dcidLength ? dcidLength + "-byte" : "empty") + " destination and " +
+      (scidLength ? scidLength + "-byte" : "empty") + " source connection ID";
+    if (result.packetType === "Version Negotiation"){
+      result.headline = "Version Negotiation packet";
+      result.subline = idText + "; " + plural(result.versionCount, "supported version", "supported versions") +
+        ", no Length or packet number field";
+    } else if (result.packetType === "Retry"){
+      result.headline = "Retry packet, " + shortLabel;
+      result.subline = idText + "; " + plural(result.tokenLength, "byte of token", "bytes of token") +
+        " and a 16-byte integrity tag, no Length field";
+    } else if (result.versionName){
+      result.headline = result.packetType + " packet, " + shortLabel;
+      result.subline = idText + "; " + (result.lengthText == null ? "no" : result.lengthText) +
+        " bytes after the " + result.lengthWidth + "-byte Length field (packet number and payload)";
+    } else {
+      result.headline = "Long header packet, " + versionText(version);
+      result.subline = idText + "; layout not decoded for this version";
+    }
+
+    var head = [
+      { field: "First byte", bytes: byteHex(first),
+        value: version === 0
+          ? "long header form, unused bits " + bitString(first & 127, 7)
+          : "long header, fixed bit " + ((first & 0x40) === 0x40 ? 1 : 0) + ", type bits " + bitString(typeBits, 2) +
+            (result.protectedBits ? ", reserved bits " + bitString((first & 12) >> 2, 2) + " and packet number length " +
+              bitString(first & 3, 2) + " protected" : "") },
+      { field: "Packet type", bytes: version === 0 ? "n/a" : bitString(typeBits, 2),
+        value: result.packetType + (result.versionName || version === 0 ? "" : " (version-specific)") },
+      { field: "Version", bytes: hexRange(bytes, 1, 4), value: versionText(version) + (result.versionName ? ", " + result.versionName : "") },
+      { field: "Destination connection ID", bytes: result.dcid || "(none)",
+        value: result.dcid ? plural(dcidLength, "byte", "bytes") : "0 bytes, empty" },
+      { field: "Source connection ID", bytes: result.scid || "(none)",
+        value: result.scid ? plural(scidLength, "byte", "bytes") : "0 bytes, empty" }
+    ];
+    result.fields = head.concat(result.fields);
+    return result;
+  }
+
+  function shortHeader(bytes, first, dcidOption){
+    var dcidLength = readDcidLength(dcidOption);
+    if ((first & 0x40) === 0){
+      fail("The fixed bit (0x40) of the first byte is 0. RFC 9000 section 17.3 says a short header packet " +
+        "with that value is not valid in this version.");
+    }
+    if (bytes.length < dcidLength + 2){
+      fail("With a " + dcidLength + "-byte destination connection ID a short header needs at least " +
+        plural(dcidLength + 2, "byte", "bytes") + " including one packet number byte; " +
+        plural(bytes.length, "byte was", "bytes were") + " pasted.");
+    }
+    var result = base(first, "short", "1-RTT", null);
+    result.dcidLength = dcidLength;
+    result.dcid = hexRange(bytes, 1, dcidLength);
+    result.packetNumberLength = (first & 3) + 1;
+    var at = 1 + dcidLength;
+    result.packetNumberHex = hexRange(bytes, at, (first & 3) + 1);
+    result.headerBytes = at;
+    result.afterLength = bytes.length - at;
+    result.protectedBits = true;
+    result.headline = "1-RTT packet, short header";
+    result.subline = (dcidLength ? dcidLength + "-byte" : "empty") + " destination connection ID, no version " +
+      "field; " + plural(result.afterLength, "byte", "bytes") + " after it";
+    result.fields = [
+      { field: "First byte", bytes: byteHex(first),
+        value: "short header, fixed bit 1, spin bit " + ((first & 0x20) === 0x20 ? 1 : 0) +
+          ", reserved bits " + bitString((first & 24) >> 3, 2) + ", key phase " + ((first & 4) === 4 ? 1 : 0) +
+          " and packet number length " + bitString(first & 3, 2) + " (the last three protected)" },
+      { field: "Destination connection ID", bytes: result.dcid || "(none)",
+        value: (dcidLength ? plural(dcidLength, "byte", "bytes") : "0 bytes, empty") + ", fixed length from the input" },
+      { field: "Packet number", bytes: result.packetNumberHex || "(none)",
+        value: plural(result.packetNumberLength, "byte", "bytes") + " per the protected length bits, masked by header protection" },
+      { field: "After the connection ID", bytes: hexRange(bytes, at, Math.min(result.afterLength, 16)) + (result.afterLength > 16 ? " ..." : ""),
+        value: plural(result.afterLength, "byte", "bytes") + " (packet number and payload)" }
+    ];
+    return result;
+  }
+
+  function decode(input){
+    var text = input, dcidOption = DEFAULT_DCID_LENGTH;
+    if (input && typeof input === "object" && !Array.isArray(input)){
+      text = input.hex;
+      if (input.dcidLength != null) dcidOption = input.dcidLength;
+    }
+    var bytes = parseBytes(text);
+    var first = bytes[0];
+    if ((first & 0x80) === 0) return shortHeader(bytes, first, dcidOption);
+    return longHeader(bytes, first);
+  }
+
+  return {
+    MAX_BYTES: MAX_BYTES,
+    MAX_CID: MAX_CID,
+    DEFAULT_HEX: DEFAULT_HEX,
+    DEFAULT_DCID_LENGTH: DEFAULT_DCID_LENGTH,
+    VERSION_NAMES: VERSION_NAMES,
+    TYPES_V1: TYPES_V1,
+    TYPES_V2: TYPES_V2,
+    parseBytes: parseBytes,
+    readVarint: readVarint,
+    versionName: versionName,
+    versionText: versionText,
+    bitString: bitString,
+    decode: decode
+  };
+})();
+/* quic-header-core:end */
+(function(){
+  "use strict";
+  var C = QuicHeaderCore;
+  var els = {
+    form: document.getElementById("header-form"),
+    hex: document.getElementById("hex"),
+    dcid: document.getElementById("dcid-length"),
+    err: document.getElementById("err"),
+    out: document.getElementById("out"),
+    fields: document.getElementById("fields")
+  };
+
+  function line(text, className){
+    var node = document.createElement("div");
+    node.className = className || "sub";
+    node.textContent = text;
+    return node;
+  }
+
+  function placeholder(message){
+    els.out.textContent = "";
+    var node = line(message);
+    node.style.padding = "18px 0 6px";
+    els.out.appendChild(node);
+  }
+
+  function clearTable(){
+    els.fields.textContent = "";
+  }
+
+  function render(result){
+    els.out.textContent = "";
+    els.out.appendChild(line("Decoded QUIC header", "label"));
+    els.out.appendChild(line(result.headline, "big"));
+    els.out.appendChild(line(result.subline));
+    if (result.notes.length){
+      var list = document.createElement("ul");
+      list.className = "notes";
+      result.notes.forEach(function(note){
+        var item = document.createElement("li");
+        item.textContent = note;
+        list.appendChild(item);
+      });
+      els.out.appendChild(list);
+    }
+    clearTable();
+    result.fields.forEach(function(row){
+      var tr = document.createElement("tr");
+      ["field", "bytes", "value"].forEach(function(key){
+        var cell = document.createElement("td");
+        cell.textContent = row[key];
+        tr.appendChild(cell);
+      });
+      els.fields.appendChild(tr);
+    });
+  }
+
+  function decode(announce){
+    if (!String(els.hex.value).trim()){
+      if (announce) els.err.textContent = "Paste the hex bytes of a QUIC packet, starting at its first byte.";
+      clearTable();
+      placeholder("Paste the hex bytes of a QUIC packet header to read its fields.");
+      return;
+    }
+    var result;
+    try {
+      result = C.decode({ hex: els.hex.value, dcidLength: els.dcid.value });
+    } catch (error){
+      els.err.textContent = error.message;
+      clearTable();
+      placeholder("Paste the hex bytes of a QUIC packet header to read its fields.");
+      return;
+    }
+    els.err.textContent = "";
+    render(result);
+  }
+
+  function fit(){
+    els.hex.style.height = "auto";
+    els.hex.style.height = Math.min(360, Math.max(132, els.hex.scrollHeight + 2)) + "px";
+  }
+
+  els.form.addEventListener("submit", function(event){
+    event.preventDefault();
+    fit();
+    decode(true);
+  });
+  els.hex.addEventListener("input", function(){ fit(); decode(false); });
+  els.dcid.addEventListener("input", function(){ decode(false); });
+  window.addEventListener("resize", fit);
+
+  els.hex.value = C.DEFAULT_HEX;
+  els.hex.scrollTop = 0;
+  fit();
+  decode(false);
+})();
+</script>
+</body>
+</html>
