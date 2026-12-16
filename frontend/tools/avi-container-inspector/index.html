@@ -1,0 +1,888 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<script src="/assets/theme-init.js"></script>
+<title>AVI Container Inspector &mdash; Virtual Tools</title>
+<meta name="description" content="Read a local AVI file chunk by chunk: the main and stream headers, frame rate, codec FOURCCs, the movi data chunks and the idx1 index, with warnings for broken sizes and offsets. Nothing is uploaded.">
+<link rel="stylesheet" href="/assets/style.css">
+<style>
+[hidden]{display:none!important}
+.drop{border:2px dashed var(--border,#2a2f3a);border-radius:12px;padding:22px 18px;text-align:center;cursor:pointer;margin:12px 0;display:block}
+.drop:hover,.drop:focus-within,.drop.over{border-color:var(--accent,#6ea8fe)}
+.drop strong{font-size:15px}
+.drop span{display:block;opacity:.7;font-size:13px;margin-top:4px;line-height:1.45}
+.loaded{display:flex;gap:14px;align-items:center;background:var(--bg,#14181f);border:1px solid var(--border,#2a2f3a);border-radius:10px;padding:10px;margin:10px 0;min-width:0}
+.loaded .badge{flex:0 0 auto;font-family:ui-monospace,monospace;font-weight:700;font-size:12px;letter-spacing:.06em;border:1px solid var(--border,#2a2f3a);border-radius:6px;padding:10px 8px;background:var(--bg-elev,#171a21);text-align:center;min-width:64px}
+.loaded .meta{min-width:0;font-size:13px;line-height:1.5}
+.loaded .nm{font-weight:600;overflow-wrap:anywhere;display:block}
+.loaded .px{color:var(--text-dim,#9aa3b2);font-family:ui-monospace,monospace;font-size:12px;display:block;margin-top:2px}
+.actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:14px 0 4px}
+.actions button{font:inherit;font-weight:600;padding:11px 22px;border-radius:8px;border:1px solid var(--accent,#6ea8fe);background:var(--accent,#6ea8fe);color:#0b1017;cursor:pointer;min-height:46px}
+.actions button.secondary{background:transparent;color:var(--accent,#6ea8fe)}
+.actions button:hover{filter:brightness(1.08)}
+.actions button:disabled{opacity:.55;cursor:not-allowed}
+.actions button:focus-visible{outline:3px solid var(--accent,#6ea8fe);outline-offset:2px}
+.err{color:var(--bad,#f87171);font-size:13px;margin:6px 0;min-height:1.2em}
+.out{background:var(--bg-elev,#171a21);border:1px solid var(--border,#2a2f3a);border-radius:10px;padding:16px;margin:14px 0;min-width:0}
+.out .big{font-size:clamp(1.6rem,6vw,2.3rem);font-weight:800;font-family:ui-monospace,monospace;text-align:center;padding:4px 0 2px;overflow-wrap:anywhere;color:var(--accent,#6ea8fe)}
+.out .label{text-align:center;color:var(--text-dim,#9aa3b2);font-size:12px;letter-spacing:.08em;text-transform:uppercase;margin:0 0 6px}
+.out .sub{text-align:center;color:var(--text-dim,#9aa3b2);font-size:13px;margin:0 0 14px;line-height:1.45;overflow-wrap:anywhere}
+.out .placeholder{color:var(--text-dim,#9aa3b2);font-size:13px;line-height:1.45}
+.out .row{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:6px 0;border-bottom:1px solid var(--border,#2a2f3a);font-size:14px}
+.out .row:last-child{border-bottom:none}
+.out .row .k{color:var(--text-dim,#9aa3b2)}
+.out .row .v{font-family:ui-monospace,monospace;font-weight:700;color:var(--accent,#6ea8fe);text-align:right;overflow-wrap:anywhere}
+h2.sect{font-size:13px;text-transform:uppercase;letter-spacing:.08em;color:var(--text-dim,#9aa3b2);margin:18px 0 6px;font-weight:700}
+.scroll{overflow-x:auto;-webkit-overflow-scrolling:touch;border:1px solid var(--border,#2a2f3a);border-radius:8px}
+table{border-collapse:collapse;width:100%;font-size:12.5px;font-family:ui-monospace,monospace;min-width:520px}
+th,td{padding:6px 9px;text-align:right;border-bottom:1px solid var(--border,#2a2f3a);white-space:nowrap}
+th{color:var(--text-dim,#9aa3b2);font-weight:600;font-size:11.5px;text-transform:uppercase;letter-spacing:.04em}
+td.l,th.l{text-align:left}
+tbody tr:last-child td{border-bottom:none}
+tr.fail td{color:var(--bad,#f87171)}
+tr.bos td.flag{color:var(--accent,#6ea8fe);font-weight:700}
+.warnlist{margin:8px 0 0;padding-left:18px;color:var(--bad,#f87171);font-size:13px;line-height:1.5;overflow-wrap:anywhere}
+.warnlist li{margin:2px 0}
+.ok{color:var(--accent,#6ea8fe)}
+.note{color:var(--text-dim,#9aa3b2);font-size:.85rem;margin:10px 0 0;line-height:1.5}
+@media (max-width:400px){.out .row{display:block}.out .row .v{display:block;text-align:left;margin-top:2px}.actions button{flex:1 1 100%}.loaded .badge{display:none}}
+</style>
+</head>
+<body>
+<div id="site-header"></div>
+<main>
+<div class="tool-header">
+<h1>AVI Container Inspector</h1>
+<p>Open a local .avi file and read its RIFF chunks, main and stream headers, movi data chunks and idx1 index without playing, uploading or converting it.</p>
+</div>
+<div class="panel">
+<form id="avi-form" novalidate>
+<label class="drop" id="drop" for="in-file">
+<strong>Choose an AVI file</strong>
+<span>.avi or .divx. Up to 64 MB, read in this browser and never uploaded.</span>
+</label>
+<input type="file" id="in-file" accept=".avi,.divx,video/x-msvideo,video/avi,application/x-troff-msvideo" style="position:absolute;width:1px;height:1px;opacity:0;overflow:hidden">
+<div class="loaded" id="loaded" hidden>
+<div class="badge" id="file-badge">AVI</div>
+<div class="meta"><span class="nm" id="file-name"></span><span class="px" id="file-size"></span></div>
+</div>
+<div class="err" id="err" role="alert" aria-live="polite"></div>
+<div class="actions"><button type="submit" id="inspect">Inspect chunks</button><button type="button" class="secondary" id="reset-button">Reset</button></div>
+</form>
+<div class="out" id="out" aria-live="polite" aria-atomic="true"><span class="placeholder">Choose an AVI file to list its chunks, read the stream headers and check the index against the data chunks.</span></div>
+<p class="note">AVI is a RIFF file: a RIFF header names the form type AVI, then LIST chunks carry the headers and the data. The hdrl list holds an avih main header, which gives the microseconds per frame and the declared frame count, and one strl list per stream with a strh stream header (stream type, FOURCC handler, scale, rate, length, sample size) and a strf format chunk (a BITMAPINFOHEADER for video, a WAVEFORMATEX for audio). The movi list holds the data chunks, whose FOURCC is a two-digit stream number followed by dc, db, wb or pc, and the idx1 chunk lists each data chunk with its flags, its offset from the start of the movi list and its size. The inspector walks every chunk, bounds each size against the file, reads the FOURCCs and format headers, counts the chunks per stream and compares the index with the data it should describe. Nothing is decoded, no video is played, nothing is stored and nothing leaves the browser, so a damaged or unusual file only produces warnings.</p>
+</div>
+</main>
+<script src="/assets/app.js"></script>
+<script>
+/* avicore:start */
+var AviCore = (function(){
+  "use strict";
+  var LIMITS = {
+    maxBytes: 67108864,
+    maxChunks: 200000,
+    shownChunks: 200,
+    maxWarnings: 40,
+    avifHasIndex: 0x10,
+    avifMustUseIndex: 0x20,
+    avifInterleaved: 0x100,
+    avifTrustCkType: 0x800,
+    avifWasCaptureFile: 0x10000,
+    avifCopyrighted: 0x20000,
+    aviifList: 0x01,
+    aviifKeyframe: 0x10,
+    aviifNoTime: 0x100
+  };
+  var ERRORS = {
+    input: "The inspector needs the file's bytes.",
+    empty: "This file is empty.",
+    size: "Files are limited to 64 MB.",
+    magic: "This file does not begin with a RIFF header.",
+    form: "This RIFF file is not an AVI: its form type is "
+  };
+  var STREAM_TYPES = {
+    vids: "Video",
+    auds: "Audio",
+    txts: "Text",
+    mids: "MIDI"
+  };
+  var VIDEO_CODECS = {
+    "DIB ": "Uncompressed RGB",
+    "RGB ": "Uncompressed RGB",
+    "I420": "YUV 4:2:0 planar",
+    "IYUV": "YUV 4:2:0 planar",
+    "YV12": "YUV 4:2:0 planar",
+    "YUY2": "YUV 4:2:2 packed",
+    "UYVY": "YUV 4:2:2 packed",
+    "MJPG": "Motion JPEG",
+    "FMP4": "MPEG-4 Part 2",
+    "DIVX": "MPEG-4 Part 2",
+    "DX50": "MPEG-4 Part 2",
+    "XVID": "MPEG-4 Part 2",
+    "MP42": "MS MPEG-4 v2",
+    "MP43": "MS MPEG-4 v3",
+    "H264": "H.264",
+    "X264": "H.264",
+    "AVC1": "H.264",
+    "HEVC": "H.265",
+    "H265": "H.265",
+    "DVSD": "DV",
+    "dvsd": "DV",
+    "FFV1": "FFV1",
+    "HFYU": "HuffYUV",
+    "CVID": "Cinepak",
+    "VP80": "VP8",
+    "VP90": "VP9",
+    "AV01": "AV1"
+  };
+  var AUDIO_FORMATS = {
+    0x0001: "PCM",
+    0x0002: "MS ADPCM",
+    0x0003: "IEEE float",
+    0x0006: "A-law",
+    0x0007: "mu-law",
+    0x0011: "IMA ADPCM",
+    0x0050: "MPEG audio",
+    0x0055: "MPEG audio",
+    0x0092: "AC-3",
+    0x00ff: "AAC",
+    0x0161: "WMA v2",
+    0x2000: "AC-3",
+    0x2001: "DTS",
+    0xf1ac: "FLAC",
+    0xfffe: "Extensible"
+  };
+
+  function u16(bytes, at){
+    return bytes[at] | (bytes[at + 1] << 8);
+  }
+
+  function i16(bytes, at){
+    var value = u16(bytes, at);
+    return (value & 0x8000) ? value - 0x10000 : value;
+  }
+
+  function u32(bytes, at){
+    return (bytes[at] | (bytes[at + 1] << 8) | (bytes[at + 2] << 16) | (bytes[at + 3] * 16777216)) >>> 0;
+  }
+
+  function i32(bytes, at){
+    var value = u32(bytes, at);
+    return value > 2147483647 ? value - 4294967296 : value;
+  }
+
+  function fourcc(bytes, at){
+    var out = "";
+    for (var i = 0; i < 4; i += 1){
+      var value = bytes[at + i];
+      out += (value >= 32 && value < 127) ? String.fromCharCode(value) : "?";
+    }
+    return out;
+  }
+
+  function rawFourcc(bytes, at){
+    var out = "";
+    for (var i = 0; i < 4; i += 1) out += String.fromCharCode(bytes[at + i] & 255);
+    return out;
+  }
+
+  function text(bytes, start, end){
+    var out = "";
+    for (var i = start; i < end && i < bytes.length; i += 1){
+      if (bytes[i] === 0) break;
+      out += String.fromCharCode(bytes[i]);
+    }
+    return out;
+  }
+
+  function codecLabel(stream){
+    if (stream.typeCode === "vids"){
+      var name = VIDEO_CODECS[stream.compression];
+      return name ? name : "FourCC " + stream.compression;
+    }
+    if (stream.typeCode === "auds"){
+      var label = AUDIO_FORMATS[stream.formatTag];
+      if (label) return label;
+      return "Format 0x" + stream.formatTag.toString(16);
+    }
+    return STREAM_TYPES[stream.typeCode] || "Stream";
+  }
+
+  function readChunk(bytes, at, end){
+    if (at + 8 > end) return null;
+    var size = u32(bytes, at + 4);
+    var chunk = {
+      id: fourcc(bytes, at),
+      offset: at,
+      size: size,
+      isList: fourcc(bytes, at) === "LIST" || fourcc(bytes, at) === "RIFF",
+      listType: null,
+      dataStart: at + 8,
+      dataEnd: at + 8 + size,
+      next: at + 8 + size + (size & 1),
+      truncated: false
+    };
+    if (chunk.dataEnd > end){
+      chunk.truncated = true;
+      chunk.dataEnd = end;
+    }
+    if (chunk.isList && chunk.dataStart + 4 <= chunk.dataEnd) chunk.listType = fourcc(bytes, chunk.dataStart);
+    return chunk;
+  }
+
+  function parse(input){
+    if (!input || typeof input.length !== "number") throw new Error(ERRORS.input);
+    var bytes = input;
+    if (bytes.length === 0) throw new Error(ERRORS.empty);
+    if (bytes.length > LIMITS.maxBytes) throw new Error(ERRORS.size);
+    var riffId = fourcc(bytes, 0);
+    if (riffId !== "RIFF" && riffId !== "RF64") throw new Error(ERRORS.magic);
+    var declaredSize = u32(bytes, 4);
+    var formType = fourcc(bytes, 8);
+    if (formType !== "AVI " && formType !== "AVIX" && formType !== "AVI?"){
+      throw new Error(ERRORS.form + "'" + formType + "'.");
+    }
+
+    var fileSize = bytes.length;
+    var warnings = [];
+    var warningCount = 0;
+    var chunkCount = 0;
+    var openDmlChain = false;
+
+    function warn(message){
+      warningCount += 1;
+      if (warnings.length < LIMITS.maxWarnings) warnings.push(message);
+    }
+
+    var declaredEnd = declaredSize + 8;
+    if (declaredSize === 4294967295){
+      warn("The RIFF header declares a 64-bit size (RF64), so the file length is used instead.");
+      declaredEnd = fileSize;
+    } else if (declaredEnd > fileSize){
+      warn("The RIFF header declares " + declaredEnd + " bytes, but the file holds " + fileSize + ".");
+      declaredEnd = fileSize;
+    } else if (declaredEnd < fileSize){
+      if (fourcc(bytes, declaredEnd) === "RIFF"){
+        openDmlChain = true;
+      } else {
+        warn(fileSize - declaredEnd + " bytes follow the end of the RIFF chunk.");
+      }
+    }
+
+    var header = {
+      microSecPerFrame: null,
+      fps: null,
+      maxBytesPerSec: null,
+      paddingGranularity: null,
+      flags: null,
+      flagNames: [],
+      totalFrames: null,
+      initialFrames: null,
+      streamCount: null,
+      suggestedBufferSize: null,
+      width: null,
+      height: null,
+      openDmlTotalFrames: null
+    };
+    var flagNames = [
+      [LIMITS.avifHasIndex, "AVIF_HASINDEX"],
+      [LIMITS.avifMustUseIndex, "AVIF_MUSTUSEINDEX"],
+      [LIMITS.avifInterleaved, "AVIF_ISINTERLEAVED"],
+      [LIMITS.avifTrustCkType, "AVIF_TRUSTCKTYPE"],
+      [LIMITS.avifWasCaptureFile, "AVIF_WASCAPTUREFILE"],
+      [LIMITS.avifCopyrighted, "AVIF_COPYRIGHTED"]
+    ];
+    var streams = [];
+    var chunks = [];
+    var infoTags = [];
+    var dmlTotalFrames = null;
+    var movi = {
+      lists: 0,
+      dataStart: null,
+      dataEnd: null,
+      chunkCount: 0,
+      bytes: 0,
+      records: 0,
+      byStream: {}
+    };
+    var index = {
+      present: false,
+      entries: 0,
+      keyframes: 0,
+      listEntries: 0,
+      noTimeEntries: 0,
+      byStream: {},
+      outside: 0,
+      firstOffset: null,
+      lastOffset: null,
+      totalBytes: 0,
+      superIndex: null
+    };
+
+    var at = 12;
+    var limit = openDmlChain ? fileSize : declaredEnd;
+
+    function dispatch(chunk){
+      if (chunk.id === "LIST" && chunk.listType === "hdrl"){
+        readHeaderList(bytes, chunk.dataStart + 4, chunk.dataEnd, header, streams, infoTags, warn, flagNames);
+      } else if (chunk.id === "LIST" && chunk.listType === "movi"){
+        movi.lists += 1;
+        if (movi.dataStart === null) movi.dataStart = chunk.dataStart;
+        movi.dataEnd = chunk.dataEnd;
+        readMovi(bytes, chunk.dataStart + 4, chunk.dataEnd, movi);
+      } else if (chunk.id === "LIST" && chunk.listType === "INFO"){
+        readInfoList(bytes, chunk.dataStart + 4, chunk.dataEnd, infoTags);
+      } else if (chunk.id === "idx1"){
+        readIndex(bytes, chunk, index, movi);
+      } else if (chunk.id === "indx" && !index.superIndex){
+        readSuperIndex(bytes, chunk, index);
+      } else if (chunk.id === "RIFF" && chunk.listType === "AVIX"){
+        var inner = chunk.dataStart + 4;
+        while (inner + 8 <= chunk.dataEnd){
+          var child = readChunk(bytes, inner, chunk.dataEnd);
+          if (!child || child.next <= inner) break;
+          dispatch(child);
+          inner = child.next;
+        }
+      }
+    }
+
+    while (at + 8 <= limit){
+      if (chunkCount >= LIMITS.maxChunks){
+        warn("Stopped after " + LIMITS.maxChunks + " chunks.");
+        break;
+      }
+      var chunk = readChunk(bytes, at, limit);
+      if (!chunk) break;
+      chunkCount += 1;
+      if (chunk.truncated) warn("The '" + chunk.id + "' chunk at byte " + chunk.offset + " claims " + chunk.size + " bytes, past the end of the file.");
+      if (chunks.length < LIMITS.shownChunks){
+        chunks.push({
+          id: chunk.id,
+          kind: chunk.isList ? "LIST" : "chunk",
+          listType: chunk.listType,
+          offset: chunk.offset,
+          size: chunk.size,
+          truncated: chunk.truncated
+        });
+      }
+      dispatch(chunk);
+      at = chunk.next;
+      if (chunk.next <= chunk.offset) break;
+    }
+
+    if (header.streamCount !== null && header.streamCount !== streams.length){
+      warn("The main header declares " + header.streamCount + " streams, but " + streams.length + " stream header" + (streams.length === 1 ? " is" : "s are") + " present.");
+    }
+    if (header.openDmlTotalFrames !== null && header.totalFrames !== null && header.openDmlTotalFrames !== header.totalFrames){
+      warn("The OpenDML header declares " + header.openDmlTotalFrames + " frames, the main header " + header.totalFrames + ".");
+    }
+
+    var video = null;
+    var audio = null;
+    for (var s = 0; s < streams.length; s += 1){
+      var stream = streams[s];
+      stream.label = codecLabel(stream);
+      stream.fps = stream.typeCode === "vids" && stream.rate > 0 && stream.scale > 0 ? stream.rate / stream.scale : null;
+      stream.sampleRate = stream.typeCode === "auds" && stream.rate > 0 && stream.scale > 0 ? stream.rate / stream.scale : null;
+      stream.durationSeconds = stream.rate > 0 && stream.scale > 0 ? (stream.length * stream.scale) / stream.rate : null;
+      var data = movi.byStream[stream.index];
+      stream.chunkCount = data ? data.chunks : 0;
+      stream.chunkBytes = data ? data.bytes : 0;
+      var indexed = index.byStream[stream.index];
+      stream.indexedChunks = indexed ? indexed.entries : 0;
+      stream.indexedKeyframes = indexed ? indexed.keyframes : 0;
+      if (stream.typeCode === "vids" && (!video || (video.width === null && stream.width !== null))) video = stream;
+      if (stream.typeCode === "auds" && !audio) audio = stream;
+    }
+
+    var frameCount = header.totalFrames !== null ? header.totalFrames : 0;
+    if (!frameCount && video) frameCount = video.length;
+    var summaryFps = video && video.fps ? video.fps : header.fps;
+    var duration = null;
+    if (video && video.durationSeconds !== null) duration = video.durationSeconds;
+    if (duration === null && frameCount > 0 && summaryFps > 0) duration = frameCount / summaryFps;
+    if (duration === null){
+      for (var d = 0; d < streams.length; d += 1){
+        if (streams[d].durationSeconds !== null && (duration === null || streams[d].durationSeconds > duration)) duration = streams[d].durationSeconds;
+      }
+    }
+    if (header.totalFrames !== null && video && video.length !== null && header.totalFrames !== video.length){
+      warn("The main header declares " + header.totalFrames + " frames, the video stream header " + video.length + ".");
+    }
+    if (header.totalFrames === 0) warn("The main header declares no frames, which is normal for an unfinalised capture.");
+    if (!index.present) warn("No idx1 index chunk is present, so players have to seek through the movi list.");
+    if (index.present && index.entries !== movi.chunkCount){
+      warn("The index holds " + index.entries + " entries, the movi list " + movi.chunkCount + " data chunks.");
+    }
+    if (index.outside) warn(index.outside + " index entr" + (index.outside === 1 ? "y points" : "ies point") + " outside the movi list.");
+    if (header.flags !== null && !(header.flags & LIMITS.avifHasIndex) && index.present){
+      warn("An index chunk is present, but the main header does not set AVIF_HASINDEX.");
+    }
+    for (var id in movi.byStream){
+      if (!Object.prototype.hasOwnProperty.call(movi.byStream, id)) continue;
+      var known = false;
+      for (var k = 0; k < streams.length; k += 1) if (String(streams[k].index) === String(id)) known = true;
+      if (!known) warn("The movi list holds " + movi.byStream[id].chunks + " chunk(s) for stream " + id + ", which has no stream header.");
+    }
+
+    var summary = {
+      codecLabel: video ? video.label : (audio ? audio.label : "No video stream"),
+      width: video && video.width !== null ? video.width : header.width,
+      height: video && video.height !== null ? video.height : header.height,
+      fps: summaryFps,
+      frameCount: frameCount,
+      durationSeconds: duration,
+      streamCount: streams.length,
+      chunkCount: movi.chunkCount,
+      recordCount: movi.records,
+      indexEntries: index.entries,
+      keyframes: index.keyframes,
+      fileSize: fileSize,
+      bitrateKbps: duration && duration > 0 ? (fileSize * 8) / duration / 1000 : null,
+      audioFormatLabel: audio ? audio.label : null,
+      audioChannels: audio ? audio.channels : null,
+      audioSampleRate: audio ? audio.sampleRate : null
+    };
+
+    return {
+      ok: true,
+      fileSize: fileSize,
+      riffId: riffId,
+      declaredSize: declaredSize,
+      formType: formType,
+      header: header,
+      streams: streams,
+      chunks: chunks,
+      chunkCount: chunkCount,
+      infoTags: infoTags,
+      movi: movi,
+      index: index,
+      summary: summary,
+      warnings: warnings,
+      warningCount: warningCount
+    };
+  }
+
+  function readHeaderList(bytes, start, end, header, streams, infoTags, warn, flagNames){
+    var at = start;
+    while (at + 8 <= end){
+      var chunk = readChunk(bytes, at, end);
+      if (!chunk || chunk.next <= at) break;
+      if (chunk.id === "avih" && chunk.dataStart + 40 <= chunk.dataEnd){
+        header.microSecPerFrame = u32(bytes, chunk.dataStart);
+        header.maxBytesPerSec = u32(bytes, chunk.dataStart + 4);
+        header.paddingGranularity = u32(bytes, chunk.dataStart + 8);
+        header.flags = u32(bytes, chunk.dataStart + 12);
+        header.totalFrames = u32(bytes, chunk.dataStart + 16);
+        header.initialFrames = u32(bytes, chunk.dataStart + 20);
+        header.streamCount = u32(bytes, chunk.dataStart + 24);
+        header.suggestedBufferSize = u32(bytes, chunk.dataStart + 28);
+        header.width = u32(bytes, chunk.dataStart + 32);
+        header.height = u32(bytes, chunk.dataStart + 36);
+        header.fps = header.microSecPerFrame > 0 ? 1000000 / header.microSecPerFrame : null;
+        header.flagNames = [];
+        for (var f = 0; f < flagNames.length; f += 1) if (header.flags & flagNames[f][0]) header.flagNames.push(flagNames[f][1]);
+      } else if (chunk.id === "LIST" && chunk.listType === "strl"){
+        streams.push(readStreamList(bytes, chunk.dataStart + 4, chunk.dataEnd, streams.length, warn));
+      } else if (chunk.id === "LIST" && chunk.listType === "INFO"){
+        readInfoList(bytes, chunk.dataStart + 4, chunk.dataEnd, infoTags);
+      } else if (chunk.id === "LIST" && chunk.listType === "odml"){
+        readOdmlList(bytes, chunk.dataStart + 4, chunk.dataEnd, header);
+      }
+      at = chunk.next;
+    }
+  }
+
+  function readOdmlList(bytes, start, end, header){
+    var at = start;
+    while (at + 8 <= end){
+      var chunk = readChunk(bytes, at, end);
+      if (!chunk || chunk.next <= at) break;
+      if (chunk.id === "dmlh" && chunk.dataStart + 4 <= chunk.dataEnd) header.openDmlTotalFrames = u32(bytes, chunk.dataStart);
+      at = chunk.next;
+    }
+  }
+
+  function readInfoList(bytes, start, end, infoTags){
+    var names = { INAM: "Title", IART: "Artist", ICMT: "Comment", ISFT: "Software", ICRD: "Created", ICOP: "Copyright", IGNR: "Genre", IKEY: "Keywords" };
+    var at = start;
+    while (at + 8 <= end && infoTags.length < 12){
+      var chunk = readChunk(bytes, at, end);
+      if (!chunk || chunk.next <= at) break;
+      var label = names[chunk.id];
+      if (label) infoTags.push({ id: label, value: text(bytes, chunk.dataStart, chunk.dataEnd).slice(0, 120) });
+      at = chunk.next;
+    }
+  }
+
+  function readStreamList(bytes, start, end, index, warn){
+    var stream = {
+      index: index,
+      typeCode: "",
+      typeLabel: "",
+      handler: "",
+      name: "",
+      flags: 0,
+      scale: 0,
+      rate: 0,
+      start: 0,
+      length: 0,
+      sampleSize: 0,
+      quality: 0,
+      suggestedBufferSize: 0,
+      width: null,
+      height: null,
+      bitDepth: null,
+      compression: "",
+      topDown: false,
+      extraBytes: 0,
+      formatTag: null,
+      channels: null,
+      sampleRateValue: null,
+      avgBytesPerSec: null,
+      blockAlign: null,
+      bitsPerSample: null,
+      hasFormat: false
+    };
+    var at = start;
+    while (at + 8 <= end){
+      var chunk = readChunk(bytes, at, end);
+      if (!chunk || chunk.next <= at) break;
+      if (chunk.id === "strh" && chunk.dataStart + 48 <= chunk.dataEnd){
+        stream.typeCode = fourcc(bytes, chunk.dataStart);
+        stream.handler = fourcc(bytes, chunk.dataStart + 4);
+        stream.flags = u32(bytes, chunk.dataStart + 8);
+        stream.scale = u32(bytes, chunk.dataStart + 20);
+        stream.rate = u32(bytes, chunk.dataStart + 24);
+        stream.start = u32(bytes, chunk.dataStart + 28);
+        stream.length = u32(bytes, chunk.dataStart + 32);
+        stream.suggestedBufferSize = u32(bytes, chunk.dataStart + 36);
+        stream.quality = u32(bytes, chunk.dataStart + 40);
+        stream.sampleSize = u32(bytes, chunk.dataStart + 44);
+      } else if (chunk.id === "strf" && chunk.dataStart + 16 <= chunk.dataEnd){
+        stream.hasFormat = true;
+        if (stream.typeCode === "vids"){
+          stream.width = i32(bytes, chunk.dataStart + 4);
+          stream.height = i32(bytes, chunk.dataStart + 8);
+          stream.bitDepth = u16(bytes, chunk.dataStart + 14);
+          stream.compression = fourcc(bytes, chunk.dataStart + 16);
+          stream.extraBytes = chunk.size > 40 ? chunk.size - 40 : 0;
+          if (stream.height !== null && stream.height < 0){
+            stream.height = -stream.height;
+            stream.topDown = true;
+          }
+        } else if (stream.typeCode === "auds"){
+          stream.formatTag = u16(bytes, chunk.dataStart);
+          stream.channels = u16(bytes, chunk.dataStart + 2);
+          stream.sampleRateValue = u32(bytes, chunk.dataStart + 4);
+          stream.avgBytesPerSec = u32(bytes, chunk.dataStart + 8);
+          stream.blockAlign = u16(bytes, chunk.dataStart + 12);
+          stream.bitsPerSample = chunk.size >= 16 ? u16(bytes, chunk.dataStart + 14) : null;
+          stream.extraBytes = chunk.size > 18 ? chunk.size - 18 : 0;
+        }
+      } else if (chunk.id === "strn"){
+        stream.name = text(bytes, chunk.dataStart, chunk.dataEnd).slice(0, 80);
+      }
+      at = chunk.next;
+    }
+    stream.typeLabel = STREAM_TYPES[stream.typeCode] || (stream.typeCode ? "Type " + stream.typeCode : "No stream header");
+    if (!stream.hasFormat) warn("Stream " + index + " has no stream format chunk.");
+    if (stream.rate === 0 || stream.scale === 0) warn("Stream " + index + " declares no frame rate or sample rate (rate " + stream.rate + ", scale " + stream.scale + ").");
+    return stream;
+  }
+
+  function readMovi(bytes, start, end, movi){
+    var at = start;
+    while (at + 8 <= end && movi.chunkCount < LIMITS.maxChunks){
+      var chunk = readChunk(bytes, at, end);
+      if (!chunk || chunk.next <= at) break;
+      if (chunk.id === "LIST" || chunk.id === "RIFF"){
+        movi.records += 1;
+        readMovi(bytes, chunk.dataStart + 4, chunk.dataEnd, movi);
+        at = chunk.next;
+        continue;
+      }
+      movi.chunkCount += 1;
+      movi.bytes += chunk.size;
+      var digits = chunk.id.slice(0, 2);
+      var streamId = /^[0-9a-fA-F]{2}$/.test(digits) ? parseInt(digits, 16) : -1;
+      var entry = movi.byStream[streamId];
+      if (!entry){
+        entry = { chunks: 0, bytes: 0 };
+        movi.byStream[streamId] = entry;
+      }
+      entry.chunks += 1;
+      entry.bytes += chunk.size;
+      at = chunk.next;
+    }
+  }
+
+  function readIndex(bytes, chunk, index, movi){
+    index.present = true;
+    var count = Math.floor(chunk.size / 16);
+    var span = movi.dataStart !== null && movi.dataEnd !== null ? movi.dataEnd - movi.dataStart : null;
+    index.entries += count;
+    for (var i = 0; i < count; i += 1){
+      var at = chunk.dataStart + i * 16;
+      if (at + 16 > chunk.dataEnd) break;
+      var chunkId = fourcc(bytes, at);
+      var flags = u32(bytes, at + 4);
+      var offset = u32(bytes, at + 8);
+      var size = u32(bytes, at + 12);
+      var digits = chunkId.slice(0, 2);
+      var streamId = /^[0-9a-fA-F]{2}$/.test(digits) ? parseInt(digits, 16) : -1;
+      var entry = index.byStream[streamId];
+      if (!entry){
+        entry = { entries: 0, keyframes: 0, bytes: 0 };
+        index.byStream[streamId] = entry;
+      }
+      entry.entries += 1;
+      entry.bytes += size;
+      if (flags & LIMITS.aviifKeyframe){ entry.keyframes += 1; index.keyframes += 1; }
+      if (flags & LIMITS.aviifList) index.listEntries += 1;
+      if (flags & LIMITS.aviifNoTime) index.noTimeEntries += 1;
+      index.totalBytes += size;
+      if (index.firstOffset === null || offset < index.firstOffset) index.firstOffset = offset;
+      if (index.lastOffset === null || offset > index.lastOffset) index.lastOffset = offset;
+      if (span !== null && offset + 8 + size > span) index.outside += 1;
+    }
+  }
+
+  function readSuperIndex(bytes, chunk, index){
+    if (chunk.dataStart + 24 > chunk.dataEnd) return;
+    index.superIndex = {
+      longsPerEntry: u16(bytes, chunk.dataStart),
+      subType: bytes[chunk.dataStart + 2],
+      indexType: bytes[chunk.dataStart + 3],
+      entriesInUse: u32(bytes, chunk.dataStart + 4),
+      chunkId: fourcc(bytes, chunk.dataStart + 8)
+    };
+  }
+
+  function hex32(value){
+    var out = (value >>> 0).toString(16);
+    while (out.length < 8) out = "0" + out;
+    return out;
+  }
+
+  return {
+    ERRORS: ERRORS,
+    LIMITS: LIMITS,
+    STREAM_TYPES: STREAM_TYPES,
+    VIDEO_CODECS: VIDEO_CODECS,
+    AUDIO_FORMATS: AUDIO_FORMATS,
+    fourcc: fourcc,
+    hex32: hex32,
+    parse: parse,
+    readChunk: readChunk
+  };
+})();
+/* avicore:end */
+</script>
+<script>
+(function(){
+  "use strict";
+  var core = AviCore;
+  var form = document.getElementById('avi-form');
+  var input = document.getElementById('in-file');
+  var drop = document.getElementById('drop');
+  var loaded = document.getElementById('loaded');
+  var badge = document.getElementById('file-badge');
+  var fileName = document.getElementById('file-name');
+  var fileSize = document.getElementById('file-size');
+  var errBox = document.getElementById('err');
+  var out = document.getElementById('out');
+  var inspectButton = document.getElementById('inspect');
+  var resetButton = document.getElementById('reset-button');
+  var state = { bytes: null, name: '', size: 0 };
+
+  function showError(message){
+    errBox.textContent = message || '';
+  }
+
+  function formatBytes(value){
+    if (value >= 1048576) return (value / 1048576).toFixed(2) + ' MB';
+    if (value >= 1024) return (value / 1024).toFixed(1) + ' KB';
+    return value + ' bytes';
+  }
+
+  function formatDuration(value){
+    if (value === null || value === undefined) return 'not stated';
+    if (value >= 3600) return Math.floor(value / 3600) + ' h ' + Math.floor((value % 3600) / 60) + ' min';
+    if (value >= 60) return Math.floor(value / 60) + ' min ' + (value % 60).toFixed(3) + ' s';
+    return value.toFixed(3) + ' s';
+  }
+
+  function escapeHtml(value){
+    return String(value).replace(/[&<>"']/g, function(character){
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[character];
+    });
+  }
+
+  function reset(){
+    state = { bytes: null, name: '', size: 0 };
+    form.reset();
+    loaded.hidden = true;
+    fileName.textContent = '';
+    fileSize.textContent = '';
+    badge.textContent = 'AVI';
+    showError('');
+    out.innerHTML = '<span class="placeholder">Choose an AVI file to list its chunks, read the stream headers and check the index against the data chunks.</span>';
+  }
+
+  function row(html, key, value){
+    return html + '<div class="row"><span class="k">' + escapeHtml(key) + '</span><span class="v">' + escapeHtml(value) + '</span></div>';
+  }
+
+  function render(result, name){
+    var summary = result.summary;
+    var html = '<div class="label">' + escapeHtml(summary.codecLabel) + '</div>';
+    var sizeText = summary.width && summary.height ? summary.width + ' x ' + summary.height : 'unknown size';
+    html += '<div class="big">' + escapeHtml(sizeText) + '</div>';
+    html += '<div class="sub">' + escapeHtml(name) + ', ' + escapeHtml(formatDuration(summary.durationSeconds)) + ', ' + formatBytes(result.fileSize) + '</div>';
+    html = row(html, 'Codec', summary.codecLabel);
+    html = row(html, 'Frame rate', summary.fps ? summary.fps.toFixed(3) + ' fps' : 'not stated');
+    html = row(html, 'Frames', summary.frameCount ? String(summary.frameCount) : 'not stated');
+    html = row(html, 'Streams', String(summary.streamCount));
+    html = row(html, 'movi chunks', String(summary.chunkCount) + (summary.recordCount ? ', ' + summary.recordCount + ' rec groups' : ''));
+    html = row(html, 'Index', result.index.present ? summary.indexEntries + ' entries, ' + summary.keyframes + ' key' : 'no idx1 chunk');
+    if (summary.audioFormatLabel) html = row(html, 'Audio', summary.audioFormatLabel + ', ' + (summary.audioChannels || '?') + ' ch, ' + (summary.audioSampleRate ? summary.audioSampleRate.toLocaleString('en-US') + ' Hz' : 'rate unknown'));
+    html = row(html, 'Average bitrate', summary.bitrateKbps ? summary.bitrateKbps.toFixed(1) + ' kbps' : 'not stated');
+    html = row(html, 'Form type', result.formType + ', RIFF size ' + result.declaredSize);
+
+    html += '<h2 class="sect">Streams</h2><div class="scroll"><table><thead><tr><th>#</th><th class="l">Type</th><th class="l">Format</th><th class="l">Size</th><th>Scale</th><th>Rate</th><th>Length</th><th>Chunks</th><th>Keys</th></tr></thead><tbody>';
+    for (var s = 0; s < result.streams.length; s += 1){
+      var stream = result.streams[s];
+      var format = stream.typeCode === 'vids'
+        ? (stream.width + ' x ' + stream.height + ', ' + (stream.bitDepth || '?') + ' bit')
+        : (stream.typeCode === 'auds' ? (stream.channels || '?') + ' ch, ' + (stream.sampleRateValue ? stream.sampleRateValue.toLocaleString('en-US') + ' Hz, ' : '') + (stream.bitsPerSample || '?') + ' bit' : '-');
+      html += '<tr><td>' + stream.index + '</td><td class="l">' + escapeHtml(stream.typeLabel) + '</td><td class="l">' + escapeHtml(stream.label) +
+        (stream.name ? ' <span class="note">(' + escapeHtml(stream.name) + ')</span>' : '') + '</td><td class="l">' + escapeHtml(format) +
+        '</td><td>' + stream.scale + '</td><td>' + stream.rate + '</td><td>' + stream.length + '</td><td>' + stream.chunkCount +
+        '</td><td>' + (stream.indexedChunks ? stream.indexedKeyframes : '-') + '</td></tr>';
+    }
+    html += '</tbody></table></div>';
+    if (result.streams.length && result.streams[0].typeCode === 'vids'){
+      var video = result.streams[0];
+      html += '<p class="note">Video FOURCC ' + escapeHtml(video.handler) + (video.topDown ? ', stored bottom-up (negative height)' : '') +
+        (video.extraBytes ? ', ' + video.extraBytes + ' bytes of codec setup data follow the 40-byte BITMAPINFOHEADER' : '') + '.</p>';
+    }
+
+    var shown = result.chunks.slice(0, core.LIMITS.shownChunks);
+    html += '<h2 class="sect">Chunks</h2><div class="scroll"><table><thead><tr><th class="l">Chunk</th><th class="l">Kind</th><th>Offset</th><th>Size</th></tr></thead><tbody>';
+    for (var c = 0; c < shown.length; c += 1){
+      var chunk = shown[c];
+      var kind = chunk.kind === 'LIST' ? 'LIST ' + (chunk.listType || '') : 'data';
+      html += '<tr class="' + (chunk.truncated ? 'fail' : '') + '"><td class="l">' + escapeHtml(chunk.id) + '</td><td class="l">' + escapeHtml(kind) + '</td><td>' + chunk.offset + '</td><td>' + chunk.size + '</td></tr>';
+    }
+    html += '</tbody></table></div>';
+    if (result.chunkCount > shown.length){
+      html += '<p class="note">Showing the first ' + shown.length + ' of ' + result.chunkCount + ' top-level chunks.</p>';
+    }
+
+    var details = [];
+    if (result.header.microSecPerFrame) details.push(['Microseconds per frame', String(result.header.microSecPerFrame)]);
+    if (result.header.flagNames.length) details.push(['Main header flags', result.header.flagNames.join(' ')]);
+    if (result.header.maxBytesPerSec) details.push(['Declared max data rate', (result.header.maxBytesPerSec / 1000).toFixed(1) + ' kB/s']);
+    if (result.index.present){
+      details.push(['Index span', (result.index.firstOffset === null ? '-' : result.index.firstOffset) + ' .. ' + (result.index.lastOffset === null ? '-' : result.index.lastOffset)]);
+      if (result.index.noTimeEntries) details.push(['Index entries without timing', String(result.index.noTimeEntries)]);
+    }
+    if (result.index.superIndex){
+      details.push(['OpenDML super-index', result.index.superIndex.entriesInUse + ' entries, type ' + result.index.superIndex.indexType]);
+    }
+    for (var i = 0; i < result.infoTags.length; i += 1) details.push([result.infoTags[i].id, result.infoTags[i].value]);
+    if (details.length){
+      html += '<h2 class="sect">Header details</h2>';
+      for (var d = 0; d < details.length; d += 1) html = row(html, details[d][0], details[d][1]);
+    }
+
+    if (result.warningCount){
+      html += '<h2 class="sect">Warnings</h2><ul class="warnlist">';
+      for (var w = 0; w < result.warnings.length; w += 1) html += '<li>' + escapeHtml(result.warnings[w]) + '</li>';
+      if (result.warningCount > result.warnings.length) html += '<li>' + (result.warningCount - result.warnings.length) + ' more warnings are not listed.</li>';
+      html += '</ul>';
+    } else {
+      html += '<p class="note ok">Every chunk size fits the file, the stream headers agree with the index and the movi list holds the chunks the index lists.</p>';
+    }
+    out.innerHTML = html;
+  }
+
+  function load(file){
+    showError('');
+    if (!file) return;
+    state = { bytes: null, name: file.name, size: file.size };
+    loaded.hidden = false;
+    fileName.textContent = file.name;
+    fileSize.textContent = formatBytes(file.size);
+    badge.textContent = 'AVI';
+    out.innerHTML = '<span class="placeholder">Reading ' + escapeHtml(file.name) + ' in this browser.</span>';
+    if (file.size === 0){
+      showError(core.ERRORS.empty);
+      out.innerHTML = '<span class="placeholder">Nothing was read. Choose an AVI file.</span>';
+      return;
+    }
+    if (file.size > core.LIMITS.maxBytes){
+      showError(core.ERRORS.size);
+      out.innerHTML = '<span class="placeholder">Nothing was read. Choose a smaller file.</span>';
+      return;
+    }
+    file.arrayBuffer().then(function(buffer){
+      try {
+        state.bytes = new Uint8Array(buffer);
+        render(core.parse(state.bytes), file.name);
+      } catch (error){
+        showError(error.message);
+        out.innerHTML = '<span class="placeholder">This file could not be read as an AVI container.</span>';
+      }
+    }, function(){
+      showError('This browser could not read the file.');
+    });
+  }
+
+  input.addEventListener('change', function(){
+    load(input.files && input.files[0]);
+  });
+
+  ['dragenter', 'dragover'].forEach(function(name){
+    drop.addEventListener(name, function(event){
+      event.preventDefault();
+      drop.classList.add('over');
+    });
+  });
+  ['dragleave', 'drop'].forEach(function(name){
+    drop.addEventListener(name, function(event){
+      event.preventDefault();
+      drop.classList.remove('over');
+    });
+  });
+  drop.addEventListener('drop', function(event){
+    var file = event.dataTransfer && event.dataTransfer.files && event.dataTransfer.files[0];
+    if (file) load(file);
+  });
+
+  form.addEventListener('submit', function(event){
+    event.preventDefault();
+    if (!state.bytes){
+      showError('Choose an AVI file first.');
+      input.focus();
+      return;
+    }
+    inspectButton.disabled = true;
+    try {
+      render(core.parse(state.bytes), state.name);
+      showError('');
+    } catch (error){
+      showError(error.message);
+    }
+    inspectButton.disabled = false;
+  });
+
+  resetButton.addEventListener('click', reset);
+})();
+</script>
+</body>
+</html>
