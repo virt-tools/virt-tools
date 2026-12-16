@@ -188,8 +188,8 @@ assert.match(record.sources[0].url, /^https:\/\/www\.worldsquash\.sport\//);
 assert.ok(record.method.length > 500, 'the method explains the arithmetic');
 assert.ok(record.method.includes('56.361 m') && record.method.includes('49.961 m'), 'the method states both totals');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Sports & Outdoors').length, 77, 'Sports & Outdoors count');
-assert.equal(catalog.tools.length, 3020, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2758, 'public tools');
+assert.equal(catalog.tools.length, 3021, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2759, 'public tools');
 
 const kinds = record.testCases.reduce((acc, item) => {
   acc[item.kind] = (acc[item.kind] || 0) + 1;

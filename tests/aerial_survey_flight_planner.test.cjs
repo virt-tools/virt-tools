@@ -129,8 +129,8 @@ assert.equal(failure({ altitude: '10001' }), 'Keep the flight altitude at or bel
 assert.equal(failure({ speed: '101' }), 'Keep the ground speed at or below 100 m/s (224 mph).');
 
 // ---- Catalog record: counts, cases and metadata.
-assert.equal(catalog.tools.length, 3020, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2758, 'public tools');
+assert.equal(catalog.tools.length, 3021, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2759, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Geography').length, 78,
   'Geography count');
 assert.equal(record.category, 'Geography');
