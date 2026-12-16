@@ -183,8 +183,8 @@ assert.match(record.sources[0].url, /^https:\/\/www\.sdcard\.org\/developers\/sd
 assert.ok(/\bSpeed Class\b/.test(record.sources[0].title), 'the source names the standard');
 assert.ok(!/\bbearer\b/i.test(JSON.stringify(record)), 'no feedback identifiers');
 
-assert.equal(catalog.tools.length, 3010, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2748, 'public tools');
+assert.equal(catalog.tools.length, 3011, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2749, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Video').length, 75, 'Video count');
 
 // ---- Every catalog case replays through the same core the page uses.
