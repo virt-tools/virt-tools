@@ -256,8 +256,8 @@ assert.ok(html.includes('id="example"'), 'the example button exists');
 assert.ok(!/fetch\(|XMLHttpRequest|form\.action/.test(html), 'the page never sends anything');
 
 // Growth pins for this cycle.
-assert.equal(catalog.tools.length, 3003, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2741, 'public tools');
+assert.equal(catalog.tools.length, 3004, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2742, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Crafts & Hobbies').length, 76,
   'Crafts & Hobbies count');
 

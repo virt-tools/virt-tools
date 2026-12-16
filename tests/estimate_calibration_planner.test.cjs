@@ -305,8 +305,8 @@ assert.equal(new Set(record.tags).size, record.tags.length, 'tags are internally
 for (const tag of ['personal-productivity', 'estimate-calibration', 'planning-fallacy', 'planning']) {
   assert.ok(record.tags.includes(tag), 'new tag present: ' + tag);
 }
-assert.equal(catalog.tools.length, 3003, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2741, 'public tools');
+assert.equal(catalog.tools.length, 3004, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2742, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Personal Productivity').length, 77,
   'Personal Productivity records');
 
