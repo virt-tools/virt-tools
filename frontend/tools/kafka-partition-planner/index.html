@@ -1,0 +1,393 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<script src="/assets/theme-init.js"></script>
+<title>Kafka Partition Planner — Virtual Tools</title>
+<meta name="description" content="Size a Kafka topic's partitions from a target produce rate and the throughput you measured on one partition, then check what the replicas add to every write, the disk the retention window needs and the partitions per broker. Runs locally.">
+<link rel="stylesheet" href="/assets/style.css">
+<style>
+[hidden]{display:none!important}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:12px;margin:4px 0 6px}
+.field label{display:block;font-size:13px;font-weight:650;margin:0 0 5px;color:var(--text-dim,#9aa3b2);overflow-wrap:anywhere}
+.field input{box-sizing:border-box;width:100%;min-height:44px;padding:9px 11px;border-radius:8px;border:1px solid var(--border,#2a2f3a);background:var(--bg,#14181f);color:var(--text,#e6e6e6);font:inherit;font-variant-numeric:tabular-nums}
+.field input:focus{outline:3px solid var(--accent,#6ea8fe);outline-offset:2px}
+.hint{font-size:12px;line-height:1.45;color:var(--text-dim,#9aa3b2);margin:6px 0 0}
+.actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:14px 0 4px}
+.actions button{font:inherit;font-weight:650;padding:10px 22px;border-radius:8px;border:1px solid var(--accent,#6ea8fe);background:var(--accent,#6ea8fe);color:#0b1017;cursor:pointer;min-height:44px}
+.actions button.secondary{background:transparent;color:var(--accent,#6ea8fe)}
+.actions button:hover{filter:brightness(1.08)}
+.actions button:focus{outline:3px solid var(--accent,#6ea8fe);outline-offset:2px}
+.err{color:var(--bad,#f87171);font-size:14px;margin:10px 0 0;min-height:1.3em}
+.empty{color:var(--text-dim,#9aa3b2);margin:16px 0}
+.verdict{display:inline-block;padding:5px 13px;border-radius:999px;font-size:13px;font-weight:750;letter-spacing:.02em;border:1px solid var(--border,#2a2f3a)}
+.verdict[data-state="ok"]{border-color:#2f9e64;background:rgba(47,158,100,.14);color:#5fd394}
+.verdict[data-state="review"]{border-color:#c79a2b;background:rgba(199,154,43,.14);color:#e3bd63}
+.verdict[data-state="over"]{border-color:#c2453f;background:rgba(194,69,63,.16);color:#f08d88}
+.big{font-size:clamp(2rem,7vw,2.8rem);font-weight:800;font-variant-numeric:tabular-nums;text-align:center;padding:10px 0 0;overflow-wrap:anywhere}
+.big small{display:block;font-size:.34em;font-weight:650;color:var(--text-dim,#9aa3b2);margin-top:2px}
+.summary{text-align:center;color:var(--text-dim,#9aa3b2);font-size:13.5px;margin:6px 0 16px;line-height:1.5}
+table{width:100%;display:table;border-collapse:collapse;margin:0 0 14px}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--border,#2a2f3a);font-size:13.5px;vertical-align:top;overflow-wrap:anywhere}
+th{font-weight:600;color:var(--text-dim,#9aa3b2);width:52%}
+td{font-family:ui-monospace,monospace;font-variant-numeric:tabular-nums}
+.warnings{list-style:none;padding:0;margin:0 0 14px}
+.warnings li{font-size:13.5px;line-height:1.55;padding:10px 12px;border-left:3px solid #c79a2b;background:var(--bg-elev,#171a21);border-radius:0 8px 8px 0;margin:0 0 8px}
+.advice{font-size:13.5px;line-height:1.6;margin:0;padding:12px 14px;border-left:3px solid var(--accent,#6ea8fe);background:var(--bg-elev,#171a21);border-radius:0 8px 8px 0}
+.note{font-size:13px;color:var(--text-dim,#9aa3b2);line-height:1.55;margin:14px 0 0}
+.note code{background:var(--bg-elev-2,#1e222b);padding:1px 5px;border-radius:4px}
+@media(max-width:480px){.grid{grid-template-columns:1fr;gap:10px}.actions button{flex:1 1 140px}table,tbody,tr{display:block}th{width:100%;display:block;border-bottom:0;padding-bottom:0}td{display:block;padding-top:2px}th,td{padding:6px 6px 2px}}
+</style>
+</head>
+<body>
+<div id="site-header"></div>
+<main>
+<div class="tool-header">
+<h1>Kafka Partition Planner</h1>
+<p>Size a topic's partitions from the produce rate you need and the throughput you measured on one partition, then check what the copies, the retention window and the partitions per broker cost.</p>
+</div>
+<div class="panel">
+<form id="partition-form" novalidate>
+<div class="grid">
+<div class="field"><label for="targetRate">Target produce rate (MB/s)</label><input id="targetRate" type="number" inputmode="decimal" min="0.001" max="1000000" step="0.001" value="15"><span class="hint">What the topic has to accept at peak, in decimal MB (10⁶ bytes) per second. Size for a year or two out: partitions can be added but never removed.</span></div>
+<div class="field"><label for="partitionProduce">Produce ceiling per partition (MB/s)</label><input id="partitionProduce" type="number" inputmode="decimal" min="0.001" max="1000000" step="0.001" value="10"><span class="hint">MB/s one partition accepted in your own test, from the producer's own metrics.</span></div>
+<div class="field"><label for="partitionConsume">Consume ceiling per partition (MB/s)</label><input id="partitionConsume" type="number" inputmode="decimal" min="0.001" max="1000000" step="0.001" value="20"><span class="hint">MB/s one consumer read from a partition in your own test.</span></div>
+<div class="field"><label for="consumers">Peak consumers in the group</label><input id="consumers" type="number" inputmode="numeric" min="1" max="100000" step="1" value="2"><span class="hint">A partition is assigned to one consumer at a time, so a group cannot put more consumers to work than there are partitions.</span></div>
+<div class="field"><label for="replication">Replication factor</label><input id="replication" type="number" inputmode="numeric" min="1" max="10" step="1" value="3"><span class="hint">Copies of every partition; 3 is the common production setting, and every copy is written and stored.</span></div>
+<div class="field"><label for="retentionHours">Retention (hours)</label><input id="retentionHours" type="number" inputmode="numeric" min="1" max="87600" step="1" value="24"><span class="hint">How long the topic keeps events before discarding them; 168 hours is seven days.</span></div>
+<div class="field"><label for="brokers">Brokers</label><input id="brokers" type="number" inputmode="numeric" min="1" max="10000" step="1" value="3"><span class="hint">Cluster size; the copies of one partition sit on different brokers.</span></div>
+<div class="field"><label for="brokerWriteCeiling">Write ceiling per broker (MB/s)</label><input id="brokerWriteCeiling" type="number" inputmode="decimal" min="0.001" max="1000000" step="0.001" value="100"><span class="hint">MB/s one broker sustained in your own test, counting every replica it stores.</span></div>
+<div class="field"><label for="diskPerBroker">Disk per broker (GB)</label><input id="diskPerBroker" type="number" inputmode="decimal" min="1" max="10000000" step="0.001" value="3000"><span class="hint">Space available to Kafka on one broker, in decimal GB (10⁹ bytes).</span></div>
+</div>
+<div class="actions">
+<button type="submit" id="plan">Plan the partitions</button>
+<button type="button" class="secondary" id="reset">Reset</button>
+</div>
+</form>
+<p class="err" id="error" role="alert" aria-live="polite"></p>
+<p class="empty" id="empty">Choose Plan the partitions to see the partition count, the write the replicas add and the disk the retention window needs.</p>
+<section id="result" hidden>
+<div style="text-align:center"><span class="verdict" id="verdict" data-state="ok">Fits the budgets</span></div>
+<div class="big" id="headline">0<small>partitions</small></div>
+<p class="summary" id="summary" role="status" aria-live="polite"></p>
+<table>
+<tbody id="rows"></tbody>
+</table>
+<ul class="warnings" id="warnings"></ul>
+<p class="advice" id="advice"></p>
+</section>
+<p class="note">Confluent's sizing formula asks for at least <code>max(t/p, t/c)</code> partitions, where <code>t</code> is the target throughput and <code>p</code> and <code>c</code> are what one partition sustained for a producer and for a consumer in your own test; the page rounds each ratio up and also keeps one partition per peak consumer, because a partition is assigned to a single consumer in a group. Kafka replicates at the level of topic-partitions, so every copy takes the full write and the full retained data, which is why the write and storage figures carry the replication factor. Retained data is the produce rate per partition times the retention window, once per partition and once per copy. The arithmetic is this page's own: it assumes evenly spread keys and a single consumer group reading everything, and it does not model partition skew, consumer lag, compaction, tiered storage, rack awareness or replication throttling. Partition counts can be increased later but never reduced, and adding partitions breaks the mapping from a key to its partition, so size for the peak you expect rather than today's rate. Every number stays in your browser.</p>
+</div>
+</main>
+<script src="/assets/app.js"></script>
+<script>
+/* kafka-partition-core:start */
+var KafkaPartitionCore = (function(){
+  "use strict";
+  var DEFAULTS = {
+    targetRate: 15,
+    partitionProduce: 10,
+    partitionConsume: 20,
+    consumers: 2,
+    replication: 3,
+    retentionHours: 24,
+    brokers: 3,
+    brokerWriteCeiling: 100,
+    diskPerBroker: 3000
+  };
+  var LABELS = {
+    ok: "Fits the budgets",
+    review: "Review the plan",
+    over: "Over budget"
+  };
+
+  function fail(message){ throw new Error(message); }
+  function group(value){
+    return String(value).replace(/\B(?=(?:\d{3})+(?!\d))/g, ",");
+  }
+  function fixedText(value, places){
+    var parts = String(roundHalf(value, places)).split(".");
+    return group(parts[0]) + (parts.length > 1 ? "." + parts[1] : "");
+  }
+  function short(value){ return fixedText(value, 2); }
+  function one(value){ return fixedText(value, 1); }
+  function roundHalf(value, places){
+    var factor = Math.pow(10, places);
+    var scaled = value * factor;
+    var slack = Math.abs(scaled) * Number.EPSILON * 4;
+    var rounded = scaled >= 0 ? Math.floor(scaled + 0.5 + slack) : -Math.floor(-scaled + 0.5 + slack);
+    return Object.is(rounded / factor, -0) ? 0 : rounded / factor;
+  }
+  function pick(value, fallback){
+    if (value === undefined || value === null) return fallback;
+    return value;
+  }
+  function wholeOf(value, label, min, max, unit, missing){
+    var bound = " between " + group(min) + " and " + group(max) + " " + unit + ".";
+    var message = label + " must be a whole number" + bound;
+    if (typeof value === "number"){
+      if (!Number.isInteger(value) || value < min || value > max) fail(message);
+      return value;
+    }
+    var text = String(value).trim();
+    if (text === "") fail(missing);
+    if (!/^\d{1,10}$/.test(text)) fail(message);
+    var number = Number(text);
+    if (number < min || number > max) fail(message);
+    return number;
+  }
+  function amountOf(value, label, min, max, unit, missing){
+    var bound = " between " + group(min) + " and " + group(max) + " " + unit + ".";
+    var message = label + " must be a number with up to three decimal places" + bound;
+    if (typeof value === "number"){
+      if (!Number.isFinite(value) || value < min || value > max) fail(message);
+      return value;
+    }
+    var text = String(value).trim();
+    if (text === "") fail(missing);
+    if (!/^\d{1,10}(\.\d{1,3})?$/.test(text)) fail(message);
+    var number = Number(text);
+    if (number < min || number > max) fail(message);
+    return number;
+  }
+
+  function plan(input){
+    var data = input || {};
+    var targetRate = amountOf(pick(data.targetRate, DEFAULTS.targetRate), "Target produce rate", 0.001, 1000000, "MB/s", "Enter the target produce rate.");
+    var partitionProduce = amountOf(pick(data.partitionProduce, DEFAULTS.partitionProduce), "Produce ceiling per partition", 0.001, 1000000, "MB/s", "Enter the produce ceiling you measured on one partition.");
+    var partitionConsume = amountOf(pick(data.partitionConsume, DEFAULTS.partitionConsume), "Consume ceiling per partition", 0.001, 1000000, "MB/s", "Enter the consume ceiling you measured on one partition.");
+    var consumers = wholeOf(pick(data.consumers, DEFAULTS.consumers), "Peak consumers", 1, 100000, "consumers", "Enter how many consumers the group runs at peak.");
+    var replication = wholeOf(pick(data.replication, DEFAULTS.replication), "Replication factor", 1, 10, "copies", "Enter the replication factor, at least 1.");
+    var retentionHours = wholeOf(pick(data.retentionHours, DEFAULTS.retentionHours), "Retention", 1, 87600, "hours", "Enter the retention window in hours.");
+    var brokers = wholeOf(pick(data.brokers, DEFAULTS.brokers), "Brokers", 1, 10000, "brokers", "Enter the number of brokers.");
+    var brokerWriteCeiling = amountOf(pick(data.brokerWriteCeiling, DEFAULTS.brokerWriteCeiling), "Write ceiling per broker", 0.001, 1000000, "MB/s", "Enter the write ceiling you measured on one broker.");
+    var diskPerBroker = amountOf(pick(data.diskPerBroker, DEFAULTS.diskPerBroker), "Disk per broker", 1, 10000000, "GB", "Enter the disk available to Kafka on one broker.");
+
+    var producePartitions = Math.ceil(Math.round(targetRate / partitionProduce * 1e9) / 1e9);
+    var consumePartitions = Math.ceil(Math.round(targetRate / partitionConsume * 1e9) / 1e9);
+    var throughputPartitions = Math.max(producePartitions, consumePartitions);
+    var partitions = Math.max(throughputPartitions, consumers);
+    var perPartitionRaw = targetRate / partitions;
+    var amplificationRaw = targetRate * replication;
+    var perBrokerWriteRaw = amplificationRaw / brokers;
+    var retainedPerPartitionRaw = perPartitionRaw * 3.6 * retentionHours;
+    var retainedTotalRaw = retainedPerPartitionRaw * partitions * replication;
+    var retainedPerBrokerRaw = retainedTotalRaw / brokers;
+    var diskUseRaw = retainedPerBrokerRaw / diskPerBroker * 100;
+    var partitionsPerBroker = Math.ceil(partitions / brokers);
+    var spareConsumers = partitions - consumers;
+
+    var warnings = [];
+    if (consumers > throughputPartitions){
+      warnings.push("Throughput alone needs " + group(throughputPartitions) + " "
+        + (throughputPartitions === 1 ? "partition" : "partitions") + " for " + short(targetRate)
+        + " MB/s, but the plan carries " + group(partitions) + " so every consumer has one: extra partitions buy parallelism"
+        + " at the cost of more open files, more replication traffic and a longer controller failover.");
+    }
+    if (replication === 1){
+      warnings.push("A replication factor of 1 keeps a single copy, so losing a broker loses those partitions' data and leaves nothing to fail over to.");
+    }
+    if (perBrokerWriteRaw > brokerWriteCeiling){
+      warnings.push("Each broker would take " + short(perBrokerWriteRaw) + " MB/s of writes with "
+        + group(replication) + " copies, above the " + short(brokerWriteCeiling)
+        + " MB/s you measured for one broker. Add brokers, lower the produce rate or shrink the replication factor.");
+    }
+    if (retainedPerBrokerRaw > diskPerBroker){
+      warnings.push("The retention window needs " + short(retainedPerBrokerRaw) + " GB per broker but only "
+        + short(diskPerBroker) + " GB is available. Shorten the retention, add brokers or move the older segments to tiered storage.");
+    } else if (diskUseRaw >= 80){
+      warnings.push("Retained data would fill " + one(diskUseRaw) + "% of each broker's disk, which leaves little room for segments being written and read at the same time.");
+    }
+    if (partitions > 30000 || partitionsPerBroker > 4000){
+      warnings.push("This exceeds the published guidance of two to four thousand partitions per broker and low tens of thousands per cluster, where controller failover and latency start to suffer.");
+    }
+
+    var status = (retainedPerBrokerRaw > diskPerBroker || perBrokerWriteRaw > brokerWriteCeiling)
+      ? "over"
+      : ((consumers > throughputPartitions || replication === 1 || diskUseRaw >= 80 || partitions > 30000 || partitionsPerBroker > 4000) ? "review" : "ok");
+
+    return {
+      targetRate: targetRate,
+      partitionProduce: partitionProduce,
+      partitionConsume: partitionConsume,
+      consumers: consumers,
+      replication: replication,
+      retentionHours: retentionHours,
+      brokers: brokers,
+      brokerWriteCeiling: brokerWriteCeiling,
+      diskPerBroker: diskPerBroker,
+      producePartitions: producePartitions,
+      consumePartitions: consumePartitions,
+      throughputPartitions: throughputPartitions,
+      partitions: partitions,
+      perPartitionRate: roundHalf(perPartitionRaw, 2),
+      amplification: roundHalf(amplificationRaw, 2),
+      perBrokerWrite: roundHalf(perBrokerWriteRaw, 2),
+      retainedPerPartition: roundHalf(retainedPerPartitionRaw, 2),
+      retainedTotal: roundHalf(retainedTotalRaw, 2),
+      retainedPerBroker: roundHalf(retainedPerBrokerRaw, 2),
+      diskUse: roundHalf(diskUseRaw, 1),
+      partitionsPerBroker: partitionsPerBroker,
+      spareConsumers: spareConsumers,
+      status: status,
+      statusLabel: LABELS[status],
+      warnings: warnings
+    };
+  }
+
+  return {
+    DEFAULTS: DEFAULTS,
+    LABELS: LABELS,
+    plan: plan
+  };
+}());
+/* kafka-partition-core:end */
+(function(){
+  "use strict";
+  var form = document.getElementById("partition-form");
+  var error = document.getElementById("error");
+  var empty = document.getElementById("empty");
+  var result = document.getElementById("result");
+  var rows = document.getElementById("rows");
+  var verdict = document.getElementById("verdict");
+  var headline = document.getElementById("headline");
+  var summary = document.getElementById("summary");
+  var warnings = document.getElementById("warnings");
+  var advice = document.getElementById("advice");
+  var fields = ["targetRate", "partitionProduce", "partitionConsume", "consumers", "replication",
+    "retentionHours", "brokers", "brokerWriteCeiling", "diskPerBroker"];
+
+  function number(value){
+    return new Intl.NumberFormat("en-US").format(value);
+  }
+  function measure(value){
+    var parts = String(value).split(".");
+    return number(Number(parts[0])) + (parts.length > 1 ? "." + parts[1] : "");
+  }
+  function rate(value){
+    var parts = Number(value).toFixed(2).split(".");
+    return number(Number(parts[0])) + "." + parts[1];
+  }
+  function field(id){ return document.getElementById(id); }
+  function read(){
+    return {
+      targetRate: field("targetRate").value,
+      partitionProduce: field("partitionProduce").value,
+      partitionConsume: field("partitionConsume").value,
+      consumers: field("consumers").value,
+      replication: field("replication").value,
+      retentionHours: field("retentionHours").value,
+      brokers: field("brokers").value,
+      brokerWriteCeiling: field("brokerWriteCeiling").value,
+      diskPerBroker: field("diskPerBroker").value
+    };
+  }
+  function row(label, value){
+    var tr = document.createElement("tr");
+    var th = document.createElement("th");
+    th.scope = "row";
+    th.textContent = label;
+    var td = document.createElement("td");
+    td.textContent = value;
+    tr.appendChild(th);
+    tr.appendChild(td);
+    rows.appendChild(tr);
+  }
+  function plural(count, one, many){
+    return number(count) + " " + (count === 1 ? one : many);
+  }
+  function adviceFor(plan){
+    var head = "Confluent's formula asks for " + plural(plan.throughputPartitions, "partition", "partitions")
+      + " here (ceil(" + rate(plan.targetRate) + " ÷ " + rate(plan.partitionProduce) + ") for produce, ceil("
+      + rate(plan.targetRate) + " ÷ " + rate(plan.partitionConsume) + ") for consume)"
+      + (plan.consumers > plan.throughputPartitions
+        ? ", but the plan uses " + number(plan.partitions) + " so all " + plural(plan.consumers, "consumer", "consumers") + " can work at once."
+        : ", and the peak consumer count fits inside it with " + plural(plan.spareConsumers, "spare partition", "spare partitions") + ".")
+      + " Each partition carries " + rate(plan.perPartitionRate) + " MB/s, "
+      + (plan.perPartitionRate <= plan.partitionProduce
+        ? "inside the " + rate(plan.partitionProduce) + " MB/s produce ceiling."
+        : "above the produce ceiling you entered.");
+    var copies = plan.replication === 1
+      ? " One copy is stored, so the write and the retained data are the produce rate itself."
+      : " With " + number(plan.replication) + " copies every write lands on " + rate(plan.amplification)
+        + " MB/s of disk and the retained data is counted " + number(plan.replication) + " times.";
+    var disk = " The " + number(plan.retentionHours) + "-hour retention holds "
+      + measure(plan.retainedPerBroker) + " GB on each of " + plural(plan.brokers, "broker", "brokers")
+      + ", " + measure(plan.diskUse) + "% of the disk you entered."
+      + (plan.retainedPerBroker <= plan.diskPerBroker
+        ? " That fits, so the window survives a broker restart without trimming early."
+        : " That does not fit: segments would be deleted before their retention expired.");
+    var sizing = " Partition counts can be raised later but never lowered, and raising them changes which partition a key lands on, so keep the peak you sized for in view.";
+    return head + copies + disk + sizing;
+  }
+  function render(plan){
+    verdict.textContent = plan.statusLabel;
+    verdict.setAttribute("data-state", plan.status);
+    headline.textContent = plural(plan.partitions, "partition", "partitions");
+    var caption = document.createElement("small");
+    caption.textContent = "for " + rate(plan.targetRate) + " MB/s at a " + rate(plan.partitionProduce) + " MB/s partition";
+    headline.appendChild(caption);
+    summary.textContent = rate(plan.perPartitionRate) + " MB/s per partition · "
+      + rate(plan.amplification) + " MB/s with copies · "
+      + measure(plan.retainedPerBroker) + " GB retained per broker · "
+      + measure(plan.diskUse) + "% of each disk";
+    rows.textContent = "";
+    row("Partitions for the produce ceiling", number(plan.producePartitions) + " (ceil(" + rate(plan.targetRate) + " ÷ " + rate(plan.partitionProduce) + "))");
+    row("Partitions for the consume ceiling", number(plan.consumePartitions) + " (ceil(" + rate(plan.targetRate) + " ÷ " + rate(plan.partitionConsume) + "))");
+    row("Partitions for " + plural(plan.consumers, "consumer", "consumers"), number(plan.throughputPartitions) + " needed, " + number(plan.partitions) + " planned");
+    row("Produce rate per partition", rate(plan.perPartitionRate) + " MB/s of " + rate(plan.partitionProduce) + " MB/s");
+    row("Consume rate per partition", rate(plan.perPartitionRate) + " MB/s of " + rate(plan.partitionConsume) + " MB/s");
+    row("Write to the log", rate(plan.targetRate) + " MB/s");
+    row("Write across brokers with copies", rate(plan.amplification) + " MB/s (" + rate(plan.targetRate) + " x " + number(plan.replication) + ")");
+    row("Write per broker", rate(plan.perBrokerWrite) + " MB/s of " + rate(plan.brokerWriteCeiling) + " MB/s");
+    row("Retained per partition", measure(plan.retainedPerPartition) + " GB over " + plural(plan.retentionHours, "hour", "hours"));
+    row("Retained across the cluster", measure(plan.retainedTotal) + " GB (" + number(plan.partitions) + " partitions x " + number(plan.replication) + " copies)");
+    row("Retained per broker", measure(plan.retainedPerBroker) + " GB of " + measure(plan.diskPerBroker) + " GB (" + measure(plan.diskUse) + "% of disk)");
+    row("Partitions per broker", number(plan.partitionsPerBroker));
+    row("Spare partitions for consumers", number(plan.spareConsumers));
+    warnings.textContent = "";
+    plan.warnings.forEach(function(text){
+      var item = document.createElement("li");
+      item.textContent = text;
+      warnings.appendChild(item);
+    });
+    advice.textContent = adviceFor(plan);
+    empty.hidden = true;
+    result.hidden = false;
+  }
+  function run(){
+    try {
+      var plan = KafkaPartitionCore.plan(read());
+      error.textContent = "";
+      render(plan);
+    } catch (problem) {
+      error.textContent = problem.message;
+      result.hidden = true;
+      empty.hidden = false;
+      warnings.textContent = "";
+    }
+  }
+  form.addEventListener("submit", function(event){
+    event.preventDefault();
+    run();
+  });
+  document.getElementById("reset").addEventListener("click", function(){
+    var values = KafkaPartitionCore.DEFAULTS;
+    fields.forEach(function(id){
+      field(id).value = values[id];
+    });
+    error.textContent = "";
+    run();
+    field("targetRate").focus();
+  });
+  fields.forEach(function(id){
+    field(id).addEventListener("input", function(){
+      if (error.textContent) error.textContent = "";
+    });
+  });
+  run();
+}());
+</script>
+</body>
+</html>
