@@ -187,8 +187,8 @@ for (const [from, to] of [[1, 1], [80, 80], [3000, 3005], [50000, 50010]]) {
 const catalog = JSON.parse(fs.readFileSync(path.join(root, 'frontend/assets/tool-catalog.json'), 'utf8'));
 const record = catalog.tools.find((tool) => tool.slug === slug);
 assert.ok(record, 'catalog record missing');
-assert.equal(catalog.tools.length, 3017, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2755, 'public tools');
+assert.equal(catalog.tools.length, 3018, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2756, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Developer').length, 78, 'Developer count');
 assert.equal(record.name, 'Container Port Mapping Decoder');
 assert.equal(record.category, 'Developer');
