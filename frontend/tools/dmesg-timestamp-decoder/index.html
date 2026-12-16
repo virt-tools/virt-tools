@@ -1,0 +1,537 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<script src="/assets/theme-init.js"></script>
+<title>dmesg Timestamp Decoder — Virtual Tools</title>
+<meta name="description" content="Turn the seconds-since-boot timestamps in dmesg output into wall-clock times: paste the kernel log and the btime value from /proc/stat to see each message's uptime, the gap before it, and its UTC and local time.">
+<link rel="stylesheet" href="/assets/style.css">
+<style>
+.field{background:var(--bg,#14181f);border:1px solid var(--border,#2a2f3a);border-radius:8px;padding:10px}
+.field:focus-within{border-color:var(--accent,#6ea8fe);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent,#6ea8fe) 18%,transparent)}
+label.f{font-size:13px;opacity:.85;display:block;margin-bottom:4px}
+.field input{box-sizing:border-box;min-width:0;width:100%;min-height:44px;background:transparent;color:var(--text,#e6e6e6);border:none;font-family:ui-monospace,monospace;font-size:17px;padding:2px 0;outline:none}
+textarea{box-sizing:border-box;width:100%;min-height:150px;margin-top:6px;padding:10px;border-radius:8px;border:1px solid var(--border,#2a2f3a);background:var(--bg,#14181f);color:var(--text,#e6e6e6);font-family:ui-monospace,monospace;font-size:13px;line-height:1.5;resize:vertical}
+textarea:focus{border-color:var(--accent,#6ea8fe);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent,#6ea8fe) 18%,transparent);outline:none}
+.help{color:var(--text-dim,#9aa3b2);font-size:12px;line-height:1.45;margin:2px 0 8px}
+.actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:12px 0 4px}
+.actions button{font:inherit;font-weight:600;padding:10px 20px;border-radius:8px;border:1px solid var(--border,#2a2f3a);background:var(--bg-elev,#171a21);color:var(--text,#e6e6e6);cursor:pointer;min-height:44px}
+.actions button.primary{background:var(--accent,#6ea8fe);border-color:var(--accent,#6ea8fe);color:var(--on-accent,#fff);padding:10px 24px}
+.actions button:hover{filter:brightness(1.08)}
+.actions button:focus-visible{outline:3px solid var(--accent,#6ea8fe);outline-offset:2px}
+.out{background:var(--bg-elev,#171a21);border:1px solid var(--border,#2a2f3a);border-radius:10px;padding:16px;margin:14px 0}
+.out .big{font-size:clamp(1.5rem,6vw,2.1rem);font-weight:800;text-align:center;padding:4px 0 2px;overflow-wrap:anywhere;color:var(--accent,#6ea8fe)}
+.out .sub{text-align:center;color:var(--text-dim,#9aa3b2);font-size:13px;margin:0 0 12px;line-height:1.45;overflow-wrap:anywhere}
+.out .row{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:7px 0;border-bottom:1px solid var(--border,#2a2f3a);font-size:14px}
+.out .row:last-child{border-bottom:none}
+.out .row .k{color:var(--text-dim,#9aa3b2)}
+.out .row .v{font-family:ui-monospace,monospace;font-weight:700;color:var(--accent,#6ea8fe);text-align:right;overflow-wrap:anywhere}
+.tablewrap{overflow-x:auto;border:1px solid var(--border,#2a2f3a);border-radius:10px;margin:6px 0 0}
+table.lines{display:table;border-collapse:collapse;width:100%;font-size:13px}
+table.lines th{text-align:left;font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:var(--text-dim,#9aa3b2);padding:8px 10px;border-bottom:1px solid var(--border,#2a2f3a);white-space:nowrap}
+table.lines td{padding:8px 10px;border-bottom:1px solid var(--border,#2a2f3a);vertical-align:top}
+table.lines tr:last-child td{border-bottom:none}
+table.lines .num{font-family:ui-monospace,monospace;white-space:nowrap;text-align:right}
+table.lines .utc{font-family:ui-monospace,monospace;white-space:nowrap}
+table.lines .loc{display:block;font-family:ui-monospace,monospace;color:var(--text-dim,#9aa3b2);font-size:12px;white-space:nowrap}
+table.lines .msg{min-width:180px;overflow-wrap:anywhere}
+@media (max-width:640px){
+table.lines thead{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);border:0}
+table.lines,table.lines tbody,table.lines tr,table.lines td{display:block;width:auto}
+table.lines tr{padding:8px 2px;border-bottom:1px solid var(--border,#2a2f3a)}
+table.lines tr:last-child{border-bottom:none}
+table.lines td{border:none;padding:3px 8px;text-align:left}
+table.lines td.num{text-align:left}
+table.lines td[data-label]:before{content:attr(data-label);display:block;color:var(--text-dim,#9aa3b2);font-size:10px;text-transform:uppercase;letter-spacing:.04em;margin-bottom:1px}
+table.lines td.num[data-label]:before{display:inline-block;min-width:64px;margin-bottom:0}
+table.lines caption{display:block;width:100%;box-sizing:border-box;text-align:left}
+table.lines .loc{margin-left:0;white-space:normal}
+table.lines .utc{white-space:normal}
+}
+table.lines .lvl{display:inline-block;font-family:ui-monospace,monospace;font-size:11px;color:var(--text-dim,#9aa3b2);border:1px solid var(--border,#2a2f3a);border-radius:4px;padding:0 4px;margin-right:6px}
+table.lines .none{color:var(--text-dim,#9aa3b2)}
+.err{color:var(--bad,#f87171);font-size:13px;margin:6px 0;min-height:1.2em;line-height:1.4}
+.warn{color:var(--warn,#fbbf24);font-size:13px;margin:10px 0 0;line-height:1.45}
+.note{color:var(--text-dim,#9aa3b2);font-size:.85rem;line-height:1.5;margin:14px 0 0}
+</style>
+</head>
+<body>
+<div id="site-header"></div>
+<main>
+<div class="tool-header">
+<h1>dmesg Timestamp Decoder</h1>
+<p>dmesg timestamps count seconds since the kernel booted, not wall-clock time. Paste the boot instant and a kernel log to see when each message was actually written.</p>
+</div>
+<div class="panel">
+<form id="dmesg-form" novalidate>
+<div class="field">
+<label class="f" for="boot">Boot time (epoch seconds)</label>
+<input type="text" id="boot" inputmode="numeric" autocomplete="off" value="1765862400" aria-describedby="boot-help">
+</div>
+<p class="help" id="boot-help">The <code>btime</code> value from <code>/proc/stat</code>: <code>awk '/btime/{print $2}' /proc/stat</code>. Whole seconds since 1970-01-01 UTC.</p>
+
+<label class="f" for="text">dmesg output</label>
+<textarea id="text" spellcheck="false" aria-describedby="text-help">[    0.000000] Linux version 6.12.0 (gcc version 14.2.0) #1 SMP PREEMPT_DYNAMIC
+[    0.000000] Command line: BOOT_IMAGE=/vmlinuz-6.12.0 root=/dev/mapper/vg0-root ro quiet
+[    0.004512] BIOS-provided physical RAM map:
+[    0.152337] ACPI: Core revision 20240827
+[    1.284915] systemd[1]: Detected architecture x86-64.
+[   12.345678] e1000e 0000:00:1f.6 enp0s31f6: NIC Link is Up 1000 Mbps Full Duplex
+[   33.401220] EXT4-fs (dm-0): mounted filesystem with ordered data mode
+[   47.100004] audit: type=1400 audit(1765862447.101:12): apparmor="STATUS"</textarea>
+<p class="help" id="text-help">One message per line, as <code>dmesg</code> prints it: <code>[seconds.microseconds]</code>, also with a <code>&lt;delta&gt;</code> inside the bracket or as the only field. Lines without a kernel timestamp are kept but not mapped. At most 2,000 lines.</p>
+
+<div class="err" id="err" role="alert" aria-live="polite"></div>
+<div class="actions">
+<button type="submit" class="primary">Decode timestamps</button>
+<button type="button" id="reset">Reset</button>
+</div>
+</form>
+
+<div class="out" id="out" aria-live="polite" aria-atomic="true"></div>
+<div class="warn" id="warn" role="status" aria-live="polite"></div>
+
+<div class="tablewrap">
+<table class="lines" id="lines">
+<caption class="help" style="text-align:left;padding:8px 10px">Each message, its uptime, the gap since the message before it, and the wall-clock instant it names.</caption>
+<thead>
+<tr><th scope="col">Line</th><th scope="col">Uptime (s)</th><th scope="col">Gap (s)</th><th scope="col">Wall clock</th><th scope="col">Message</th></tr>
+</thead>
+<tbody id="rows"></tbody>
+</table>
+</div>
+
+<p class="note">A kernel log line carries the monotonic clock, not the calendar: <code>[   12.345678]</code> means 12.345678 seconds after the kernel started. Adding that to <code>btime</code> gives the instant the message was written, so the UTC column is <code>btime</code> plus the timestamp and the local column is the same instant in this browser's time zone. Two limits follow from the underlying clocks. Kernel timestamps do not advance while the machine is suspended, and <code>btime</code> is recorded once at boot, so if the clock was stepped afterwards — by NTP or by hand — every wall-clock value moves by that step. Messages logged before the last resume are also the ones <code>dmesg --ctime</code> itself warns about. Only the kernel's own bracket is decoded: reltime prints local date breaks, <code>--ctime</code> prints a human date and <code>--time-format=iso</code> prints a calendar string, so a paste in those formats is counted as untimed — use the default output, <code>--time-format=raw</code> or <code>--time-format=delta</code>. This page reads the paste only: nothing is sent, stored or compared with the machine you are on.</p>
+</div>
+</main>
+<script src="/assets/app.js"></script>
+<script>
+/* dmesg-timestamp-core:start */
+var DmesgTimestampCore = (function(){
+  "use strict";
+  var MICRO = 1000000;
+  var BOOT_MIN = 1;
+  var BOOT_MAX = 4102444800;
+  var UPTIME_MAX = 3153600000;
+  var MAX_LINES = 2000;
+
+  var LEVELS = ["emerg", "alert", "crit", "err", "warning", "notice", "info", "debug"];
+  var FACILITIES = ["kern", "user", "mail", "daemon", "auth", "syslog", "lpr", "news",
+    "uucp", "cron", "authpriv", "ftp", "ntp", "audit", "alert", "clock",
+    "local0", "local1", "local2", "local3", "local4", "local5", "local6", "local7"];
+
+  var MESSAGES = {
+    bootEmpty: "Enter the boot time in epoch seconds.",
+    bootFormat: "Boot time must be a whole number of epoch seconds.",
+    bootRange: "Boot time must be between 1 and 4102444800 epoch seconds (1970 to 2100).",
+    textEmpty: "Paste at least one line of dmesg output.",
+    tooMany: "Paste at most 2000 lines at once; split the capture into smaller batches.",
+    uptimeRange: "Line {line} claims a kernel uptime of {seconds} s, which is longer than the 100 years this page accepts; check that the capture is dmesg output.",
+    untimed: "{n} line(s) carry no kernel timestamp; they are listed without a wall-clock time.",
+    future: "The boot time is after now, so every wall-clock time below is in the future; check the btime value."
+  };
+
+  function fill(template, values){
+    return String(template).replace(/\{(\w+)\}/g, function(match, key){
+      return values && values[key] !== undefined ? String(values[key]) : match;
+    });
+  }
+
+  function fail(message){
+    throw new Error(message);
+  }
+
+  function pad(value, width){
+    var text = String(value);
+    while (text.length < width) text = "0" + text;
+    return text;
+  }
+
+  function toMicros(text){
+    var parts = String(text).split(".");
+    var seconds = Number(parts[0]);
+    var fraction = parts.length > 1 ? parts[1] : "";
+    fraction = (fraction + "000000").slice(0, 6);
+    return seconds * MICRO + Number(fraction);
+  }
+
+  function signedMicros(text){
+    var value = String(text);
+    if (value.charAt(0) === "-") return -toMicros(value.slice(1));
+    if (value.charAt(0) === "+") return toMicros(value.slice(1));
+    return toMicros(value);
+  }
+
+  function parseStamp(inner){
+    var text = String(inner).replace(/\s+/g, " ").trim();
+    if (text === "") return null;
+    var match = /^([0-9]+(?:\.[0-9]{1,9})?)$/.exec(text);
+    if (match) return { kind: "absolute", micros: toMicros(match[1]) };
+    match = /^\+([0-9]+(?:\.[0-9]{1,9})?)$/.exec(text);
+    if (match) return { kind: "delta", micros: toMicros(match[1]) };
+    match = /^-([0-9]+(?:\.[0-9]{1,9})?)$/.exec(text);
+    if (match) return { kind: "delta", micros: -toMicros(match[1]) };
+    match = /^([0-9]+(?:\.[0-9]{1,9})?)\s*<\s*([+-]?[0-9]+(?:\.[0-9]{1,9})?)\s*>$/.exec(text);
+    if (match) return { kind: "absolute", micros: toMicros(match[1]), delta: signedMicros(match[2]) };
+    match = /^<\s*([+-]?[0-9]+(?:\.[0-9]{1,9})?)\s*>$/.exec(text);
+    if (match) return { kind: "delta", micros: signedMicros(match[1]) };
+    return null;
+  }
+
+  function levelName(priority){
+    if (priority === null || priority === undefined) return "";
+    var p = Number(priority);
+    if (!isFinite(p) || p < 0) return "";
+    var facility = Math.floor(p / 8);
+    var severity = p % 8;
+    if (facility >= FACILITIES.length) return "<" + p + ">";
+    return FACILITIES[facility] + ":" + LEVELS[severity];
+  }
+
+  function offsetLabel(minutes){
+    var sign = minutes < 0 ? "-" : "+";
+    var total = Math.abs(minutes);
+    return sign + pad(Math.floor(total / 60), 2) + ":" + pad(total % 60, 2);
+  }
+
+  function offsetFor(epochMicros, mode){
+    if (mode !== "auto") return mode;
+    var seconds = Math.floor(epochMicros / MICRO);
+    return -new Date(seconds * 1000).getTimezoneOffset();
+  }
+
+  function civil(epochMicros, offsetMinutes){
+    var total = epochMicros + offsetMinutes * 60 * MICRO;
+    var seconds = Math.floor(total / MICRO);
+    var micros = total - seconds * MICRO;
+    var date = new Date(seconds * 1000);
+    return {
+      micros: micros,
+      text: date.getUTCFullYear() + "-" + pad(date.getUTCMonth() + 1, 2) + "-" + pad(date.getUTCDate(), 2)
+        + " " + pad(date.getUTCHours(), 2) + ":" + pad(date.getUTCMinutes(), 2) + ":" + pad(date.getUTCSeconds(), 2)
+        + "." + pad(micros, 6)
+    };
+  }
+
+  function formatStamp(epochMicros, mode){
+    var utc = civil(epochMicros, 0);
+    var offset = offsetFor(epochMicros, mode === undefined ? "auto" : mode);
+    var local = civil(epochMicros, offset);
+    return {
+      utc: utc.text + " UTC",
+      local: local.text + " " + offsetLabel(offset),
+      offset: offsetLabel(offset)
+    };
+  }
+
+  function uptimeText(micros){
+    var seconds = Math.floor(micros / MICRO);
+    return seconds + "." + pad(micros - seconds * MICRO, 6);
+  }
+
+  function readBoot(raw){
+    var text = String(raw === null || raw === undefined ? "" : raw).trim();
+    if (text === "") fail(MESSAGES.bootEmpty);
+    if (!/^[0-9]{1,12}$/.test(text)) fail(MESSAGES.bootFormat);
+    var value = Number(text);
+    if (!isFinite(value) || value < BOOT_MIN || value > BOOT_MAX) fail(MESSAGES.bootRange);
+    return value;
+  }
+
+  function decode(input){
+    input = input || {};
+    var boot = readBoot(input.bootEpoch);
+    var mode = "auto";
+    if (input.offsetMinutes !== undefined && input.offsetMinutes !== null && input.offsetMinutes !== ""){
+      var offText = String(input.offsetMinutes).trim();
+      if (offText === "auto" || offText === "Auto") mode = "auto";
+      else if (/^[+-]?[0-9]{1,4}$/.test(offText)){
+        var off = Number(offText);
+        mode = off < -840 ? -840 : off > 840 ? 840 : off;
+      }
+    }
+
+    var source = String(input.text === null || input.text === undefined ? "" : input.text);
+    var lines = source.split(/\r?\n/);
+    var index, nonBlank = 0;
+    for (index = 0; index < lines.length; index += 1){
+      if (lines[index].replace(/\s+$/, "").trim() !== "") nonBlank += 1;
+    }
+    if (nonBlank === 0) fail(MESSAGES.textEmpty);
+    if (nonBlank > MAX_LINES) fail(MESSAGES.tooMany);
+
+    var rows = [];
+    var last = 0;
+    var timed = 0;
+    var untimed = 0;
+    var first = null;
+    var lastMicros = null;
+
+    for (index = 0; index < lines.length; index += 1){
+      var raw = lines[index].replace(/\s+$/, "");
+      if (raw.trim() === "") continue;
+      var rest = raw.replace(/^\s+/, "");
+      var priority = null;
+      var prefix = /^<([0-9]{1,3})>/.exec(rest);
+      if (prefix){
+        priority = Number(prefix[1]);
+        rest = rest.slice(prefix[0].length);
+      }
+      var stamp = null;
+      var bracket = /^\[([^\]]*)\]/.exec(rest);
+      if (bracket) stamp = parseStamp(bracket[1]);
+      var message = rest;
+      var micros = null;
+      var gap = null;
+      var kind = "none";
+      if (stamp){
+        message = rest.slice(bracket[0].length).replace(/^\s/, "");
+        if (stamp.kind === "absolute") micros = stamp.micros;
+        else micros = last + stamp.micros;
+        if (micros < 0) micros = 0;
+        if (micros > UPTIME_MAX * MICRO){
+          fail(fill(MESSAGES.uptimeRange, { line: index + 1, seconds: uptimeText(micros) }));
+        }
+        gap = timed ? micros - last : null;
+        last = micros;
+        timed += 1;
+        kind = stamp.kind;
+        if (first === null) first = micros;
+        lastMicros = micros;
+      } else {
+        untimed += 1;
+      }
+      rows.push({
+        line: index + 1,
+        raw: raw,
+        kind: kind,
+        uptime: micros === null ? null : micros / MICRO,
+        uptimeText: micros === null ? "" : uptimeText(micros),
+        gap: gap === null ? null : gap / MICRO,
+        gapText: gap === null ? "" : uptimeText(gap),
+        utc: micros === null ? "" : formatStamp(boot * MICRO + micros, mode).utc,
+        local: micros === null ? "" : formatStamp(boot * MICRO + micros, mode).local,
+        priority: priority,
+        level: levelName(priority),
+        message: message
+      });
+    }
+
+    var bootStamp = formatStamp(boot * MICRO, mode);
+    var firstStamp = first === null ? null : formatStamp(boot * MICRO + first, mode);
+    var lastStamp = lastMicros === null ? null : formatStamp(boot * MICRO + lastMicros, mode);
+
+    var warnings = [];
+    if (untimed > 0) warnings.push(fill(MESSAGES.untimed, { n: untimed }));
+    if (input.now !== undefined && input.now !== null && input.now !== ""){
+      var now = Number(input.now);
+      if (isFinite(now) && boot * 1000 > now + 60000) warnings.push(MESSAGES.future);
+    }
+
+    return {
+      bootEpoch: boot,
+      offset: bootStamp.offset,
+      bootUtc: bootStamp.utc,
+      bootLocal: bootStamp.local,
+      count: rows.length,
+      timed: timed,
+      untimed: untimed,
+      firstUptime: first === null ? null : first / MICRO,
+      lastUptime: lastMicros === null ? null : lastMicros / MICRO,
+      span: first === null ? null : (lastMicros - first) / MICRO,
+      firstUtc: firstStamp ? firstStamp.utc : "",
+      firstLocal: firstStamp ? firstStamp.local : "",
+      lastUtc: lastStamp ? lastStamp.utc : "",
+      lastLocal: lastStamp ? lastStamp.local : "",
+      rows: rows,
+      warnings: warnings
+    };
+  }
+
+  return {
+    MICRO: MICRO,
+    BOOT_MIN: BOOT_MIN,
+    BOOT_MAX: BOOT_MAX,
+    UPTIME_MAX: UPTIME_MAX,
+    MAX_LINES: MAX_LINES,
+    LEVELS: LEVELS,
+    FACILITIES: FACILITIES,
+    MESSAGES: MESSAGES,
+    fill: fill,
+    parseStamp: parseStamp,
+    levelName: levelName,
+    formatStamp: formatStamp,
+    uptimeText: uptimeText,
+    offsetLabel: offsetLabel,
+    decode: decode
+  };
+})();
+/* dmesg-timestamp-core:end */
+</script>
+<script>
+(function(){
+"use strict";
+
+var defaults = {
+  boot: "1765862400",
+  text: "[    0.000000] Linux version 6.12.0 (gcc version 14.2.0) #1 SMP PREEMPT_DYNAMIC\n"
+    + "[    0.000000] Command line: BOOT_IMAGE=/vmlinuz-6.12.0 root=/dev/mapper/vg0-root ro quiet\n"
+    + "[    0.004512] BIOS-provided physical RAM map:\n"
+    + "[    0.152337] ACPI: Core revision 20240827\n"
+    + "[    1.284915] systemd[1]: Detected architecture x86-64.\n"
+    + "[   12.345678] e1000e 0000:00:1f.6 enp0s31f6: NIC Link is Up 1000 Mbps Full Duplex\n"
+    + "[   33.401220] EXT4-fs (dm-0): mounted filesystem with ordered data mode\n"
+    + "[   47.100004] audit: type=1400 audit(1765862447.101:12): apparmor=\"STATUS\""
+};
+
+var els = {
+  form: document.getElementById("dmesg-form"),
+  boot: document.getElementById("boot"),
+  text: document.getElementById("text"),
+  err: document.getElementById("err"),
+  out: document.getElementById("out"),
+  warn: document.getElementById("warn"),
+  rows: document.getElementById("rows"),
+  reset: document.getElementById("reset")
+};
+var timer = null;
+
+function clear(node){
+  while (node.firstChild) node.removeChild(node.firstChild);
+}
+
+function addRow(parent, key, value){
+  var row = document.createElement("div");
+  row.className = "row";
+  var name = document.createElement("span");
+  name.className = "k";
+  name.textContent = key;
+  var val = document.createElement("span");
+  val.className = "v";
+  val.textContent = value;
+  row.appendChild(name);
+  row.appendChild(val);
+  parent.appendChild(row);
+}
+
+function cell(row, className, text, label){
+  var node = document.createElement("td");
+  if (className) node.className = className;
+  if (text !== undefined) node.textContent = text;
+  if (label) node.setAttribute("data-label", label);
+  row.appendChild(node);
+  return node;
+}
+
+function renderTable(result){
+  clear(els.rows);
+  result.rows.forEach(function(item){
+    var row = document.createElement("tr");
+    cell(row, "num none", String(item.line), "Line");
+    cell(row, "num", item.uptime === null ? "\u2014" : item.uptimeText, "Uptime (s)");
+    cell(row, "num", item.gap === null ? "\u2014" : item.gapText, "Gap (s)");
+    var clock = cell(row, "utc", item.utc || "\u2014", "Wall clock");
+    if (item.local) {
+      var local = document.createElement("span");
+      local.className = "loc";
+      local.textContent = item.local;
+      clock.appendChild(local);
+    }
+    var message = cell(row, "msg", undefined, "Message");
+    if (item.level) {
+      var level = document.createElement("span");
+      level.className = "lvl";
+      level.textContent = item.level;
+      message.appendChild(level);
+    }
+    message.appendChild(document.createTextNode(item.message || "\u2014"));
+    els.rows.appendChild(row);
+  });
+}
+
+function render(result){
+  els.err.textContent = "";
+  els.warn.textContent = "";
+  clear(els.out);
+  renderTable(result);
+
+  var big = document.createElement("div");
+  big.className = "big";
+  big.textContent = result.count + (result.count === 1 ? " message" : " messages");
+  var sub = document.createElement("div");
+  sub.className = "sub";
+  sub.textContent = result.timed
+    ? "kernel uptime " + result.rows.filter(function(row){ return row.uptime !== null; })[0].uptimeText
+      + " s to " + DmesgTimestampCore.uptimeText(result.lastUptime * DmesgTimestampCore.MICRO) + " s"
+      + " \u00B7 " + result.untimed + " without a timestamp"
+    : "no line carries a kernel timestamp";
+  els.out.appendChild(big);
+  els.out.appendChild(sub);
+
+  addRow(els.out, "Boot instant (btime)", result.bootUtc);
+  addRow(els.out, "Boot instant, this browser", result.bootLocal);
+  if (result.timed) {
+    addRow(els.out, "First message", result.firstUtc);
+    addRow(els.out, "Last message", result.lastUtc);
+    addRow(els.out, "Last message, this browser", result.lastLocal);
+    addRow(els.out, "Span from first to last", DmesgTimestampCore.uptimeText(result.span * DmesgTimestampCore.MICRO) + " s");
+  }
+  addRow(els.out, "Browser offset from UTC", result.offset);
+
+  els.warn.textContent = result.warnings.join(" ");
+}
+
+function showError(message){
+  els.err.textContent = message;
+  els.warn.textContent = "";
+  clear(els.out);
+  clear(els.rows);
+  var placeholder = document.createElement("div");
+  placeholder.className = "sub";
+  placeholder.textContent = "Fix the boot time or the pasted log to see the wall-clock times.";
+  els.out.appendChild(placeholder);
+}
+
+function run(){
+  try {
+    render(DmesgTimestampCore.decode({
+      bootEpoch: els.boot.value,
+      text: els.text.value,
+      now: Date.now()
+    }));
+  } catch (error){
+    showError(error.message);
+  }
+}
+
+function later(){
+  if (timer) window.clearTimeout(timer);
+  timer = window.setTimeout(run, 240);
+}
+
+els.text.addEventListener("input", later);
+els.boot.addEventListener("input", later);
+els.text.addEventListener("change", function(){ if (timer) window.clearTimeout(timer); run(); });
+els.boot.addEventListener("change", function(){ if (timer) window.clearTimeout(timer); run(); });
+
+els.form.addEventListener("submit", function(event){
+  event.preventDefault();
+  if (timer) window.clearTimeout(timer);
+  run();
+  if (els.err.textContent) els.boot.focus();
+});
+
+els.reset.addEventListener("click", function(){
+  if (timer) window.clearTimeout(timer);
+  els.boot.value = defaults.boot;
+  els.text.value = defaults.text;
+  run();
+  els.boot.focus();
+});
+
+run();
+})();
+</script>
+</body>
+</html>
