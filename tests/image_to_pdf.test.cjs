@@ -232,8 +232,8 @@ assert.ok(html.includes('aria-live="polite"'), 'results are announced');
 assert.ok(html.includes('2,400'), 'the re-encode limit is stated');
 assert.ok(html.includes('ISO 216'), 'the page size standard is named');
 
-assert.equal(catalog.tools.length, 3002, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2740, 'public tools');
+assert.equal(catalog.tools.length, 3003, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2741, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Image').length, 77, 'Image count');
 
 console.log(`${slug}: ${record.testCases.length} catalog cases, ${sweep} layout configurations, the PDF structure and the page contract ok`);

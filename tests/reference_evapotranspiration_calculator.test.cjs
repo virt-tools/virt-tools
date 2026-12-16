@@ -22,8 +22,8 @@ const catalog = JSON.parse(fs.readFileSync(path.join(root, 'frontend/assets/tool
 const slug = 'reference-evapotranspiration-calculator';
 const entry = catalog.tools.find((tool) => tool.slug === slug);
 assert.ok(entry, 'catalog entry missing');
-assert.equal(catalog.tools.length, 3002, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2740, 'public tools');
+assert.equal(catalog.tools.length, 3003, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2741, 'public tools');
 assert.equal(entry.category, 'Environment', 'category');
 assert.equal(entry.risk, 'low', 'risk');
 assert.equal(entry.maturity, 'draft', 'maturity');

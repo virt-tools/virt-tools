@@ -243,8 +243,8 @@ assert.match(build(base({ kind: 'bond', bondMode: 'broadcast' })).warnings[0].te
 assert.match(build(base({ kind: 'bond', bondMode: 'balance-alb' })).warnings[0].text, /^balance-alb/);
 
 // ---- Catalog totals.
-assert.equal(catalog.tools.length, 3002, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2740, 'public tools');
+assert.equal(catalog.tools.length, 3003, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2741, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'System').length, 77, 'System count');
 assert.equal(catalog.tools.filter((tool) => tool.slug === slug).length, 1, 'slug appears once');
 const names = catalog.tools.map((tool) => tool.name);
