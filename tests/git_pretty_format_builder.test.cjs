@@ -291,6 +291,6 @@ assert.ok(record.method.length > 600);
 assert.ok(record.guidance.length > 120);
 
 // ---- Totals move by exactly one and the category keeps growing.
-assert.equal(catalog.tools.length, 3012, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2750, 'public tools');
+assert.equal(catalog.tools.length, 3013, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2751, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Developer').length, 78, 'Developer count');

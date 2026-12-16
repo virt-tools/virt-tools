@@ -216,9 +216,9 @@ assert.deepEqual(counts, { golden: 6, boundary: 6, validation: 13 }, 'case mix')
 assert.ok(checked >= 90, 'the cases replay many fields: ' + checked);
 
 // ---- Counts the release ships.
-assert.equal(catalog.tools.length, 3012, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2750, 'public tools');
-assert.equal(catalog.tools.filter((tool) => tool.category === 'Design').length, 77, 'Design count');
+assert.equal(catalog.tools.length, 3013, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2751, 'public tools');
+assert.equal(catalog.tools.filter((tool) => tool.category === 'Design').length, 78, 'Design count');
 
 // ---- Uniqueness: no other record shares the slug, name, alias or tag set.
 const others = catalog.tools.filter((tool) => tool.slug !== slug);
