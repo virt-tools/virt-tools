@@ -187,8 +187,8 @@ assert.equal(new Set(record.aliases).size, record.aliases.length, 'aliases are i
 for (const alias of ['Piston Motion Calculator', 'piston speed calculator', 'Slider Crank Calculator']) {
   assert.ok(record.aliases.includes(alias), 'alias present: ' + alias);
 }
-assert.equal(catalog.tools.length, 3019, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2757, 'public tools');
+assert.equal(catalog.tools.length, 3020, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2758, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Mechanical & Structural Engineering').length, 78,
   'Mechanical & Structural Engineering count');
 

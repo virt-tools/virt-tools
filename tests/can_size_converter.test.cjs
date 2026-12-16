@@ -138,8 +138,8 @@ assert.ok(record.sources[0].title.includes('Table 2'), 'the USDA table is named'
 assert.match(record.sources[1].url, /^https:\/\/food\.unl\.edu\//, 'Nebraska source URL');
 assert.ok(record.testCases.length >= 12, 'catalog cases');
 
-assert.equal(catalog.tools.length, 3019, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2757, 'public tools');
+assert.equal(catalog.tools.length, 3020, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2758, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Food').length, 77, 'Food count');
 assert.equal(catalog.tools.filter((tool) => tool.slug === slug).length, 1, 'the slug appears once');
 
