@@ -70,8 +70,8 @@ for (const tag of ['crosswind', 'wind-components', 'runway-wind']) {
 }
 
 // ---- Catalog totals and the Geography count.
-assert.equal(catalog.tools.length, 3036, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed !== false).length, 2774, 'public tools');
+assert.equal(catalog.tools.length, 3037, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed !== false).length, 2775, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Geography').length, 78, 'Geography count');
 
 const close = (actual, expected, message) => {

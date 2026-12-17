@@ -213,8 +213,8 @@ for (const kind of ['golden', 'boundary', 'validation']) {
   assert.ok(record.testCases.some((item) => item.kind === kind), 'a case of kind ' + kind);
 }
 assert.equal(catalog.tools.filter((tool) => tool.slug === slug).length, 1, 'one record for the slug');
-assert.equal(catalog.tools.length, 3036, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2774, 'public tools');
+assert.equal(catalog.tools.length, 3037, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2775, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Geography').length, 78, 'Geography count');
 
 // ---- Page contract: shared assets, labelled controls, no storage or network.
