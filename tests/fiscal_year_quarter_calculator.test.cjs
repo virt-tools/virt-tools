@@ -260,8 +260,8 @@ for (const tag of ['fiscal-calendar', 'fiscal-quarter', 'accounting-period']) {
 }
 
 // ---- Catalog totals and the category this tool joins.
-assert.equal(catalog.tools.length, 3028, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2766, 'public tools');
+assert.equal(catalog.tools.length, 3029, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2767, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Time').length, 78, 'Time count');
 
 // ---- Page contract.

@@ -154,9 +154,9 @@ const pageDirs = fs.readdirSync(path.join(root, 'frontend', 'tools'), { withFile
   .filter((entry) => entry.isDirectory()).length;
 assert.equal(catalog.tools.filter((tool) => tool.listed !== false).length, pageDirs,
   'every listed tool record has a page');
-assert.equal(catalog.tools.length, 3028, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2766, 'public tools');
-assert.equal(catalog.tools.filter((tool) => tool.category === 'Food').length, 77, 'Food count');
+assert.equal(catalog.tools.length, 3029, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2767, 'public tools');
+assert.equal(catalog.tools.filter((tool) => tool.category === 'Food').length, 78, 'Food count');
 const record = catalog.tools.find((tool) => tool.slug === slug);
 assert.ok(record, 'catalog record missing');
 assert.equal(catalog.tools.filter((tool) => tool.slug === slug).length, 1, 'slug must exist exactly once');

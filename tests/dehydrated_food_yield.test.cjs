@@ -299,9 +299,9 @@ assert.ok(/<option value="g" selected>/.test(html), 'grammes is the default unit
 
 // The generated set carries the page and the record.
 assert.ok(fs.existsSync(path.join(root, 'frontend/assets/tool-meta', slug + '.json')), 'generated meta exists');
-assert.equal(catalog.tools.length, 3028, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2766, 'public tools');
-assert.equal(catalog.tools.filter((tool) => tool.category === 'Food').length, 77, 'Food count');
+assert.equal(catalog.tools.length, 3029, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2767, 'public tools');
+assert.equal(catalog.tools.filter((tool) => tool.category === 'Food').length, 78, 'Food count');
 
 console.log('dehydrated-food-yield: ' + record.testCases.length + ' catalog cases, ' + swept +
   ' exact-model cases, mass balance, sweep, unit and refusal checks passed');
