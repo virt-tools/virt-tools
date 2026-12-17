@@ -275,7 +275,7 @@ assert.match(html, /id="status" role="status"/, 'the summary line is announced')
 assert.match(html, /\.table-scroll\{overflow-x:auto/, 'the table scrolls instead of overflowing');
 assert.match(html, /@media \(max-width:640px\)/, 'a small-screen rule');
 assert.match(html, /event\.key === "Enter"/, 'Ctrl+Enter submits');
-assert.equal(catalog.tools.length, 3042, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2780, 'public tools');
+assert.equal(catalog.tools.length, 3043, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2781, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Video').length, 78, 'Video count');
 console.log('scc-closed-caption-decoder: ' + record.testCases.length + ' catalog cases and the core invariants pass');
