@@ -229,9 +229,9 @@ const pageDirs = fs.readdirSync(path.join(root, 'frontend', 'tools'), { withFile
   .filter((entry) => entry.isDirectory()).length;
 assert.equal(catalog.tools.filter((tool) => tool.listed !== false).length, pageDirs,
   'every listed tool record has a page');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2776, 'public tools');
-assert.equal(catalog.tools.length, 3038, 'catalog total');
-assert.equal(catalog.tools.filter((tool) => tool.category === 'Converters').length, 76, 'Converters count');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2777, 'public tools');
+assert.equal(catalog.tools.length, 3039, 'catalog total');
+assert.equal(catalog.tools.filter((tool) => tool.category === 'Converters').length, 77, 'Converters count');
 const record = catalog.tools.find((tool) => tool.slug === slug);
 assert.ok(record, 'catalog record missing');
 assert.equal(record.name, 'Thermal Expansion Coefficient Converter');
