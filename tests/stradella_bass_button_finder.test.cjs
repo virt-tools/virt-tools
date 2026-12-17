@@ -263,8 +263,8 @@ function markdownSafe(text) { return text; }
 
 // The generated set carries the page and the record.
 assert.ok(fs.existsSync(path.join(root, 'frontend/assets/tool-meta', slug + '.json')), 'generated meta exists');
-assert.equal(catalog.tools.length, 3037, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2775, 'public tools');
+assert.equal(catalog.tools.length, 3038, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2776, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Music').length, 77, 'Music count');
 
 console.log('stradella-bass-button: ' + record.testCases.length + ' catalog cases, ' + checked +
