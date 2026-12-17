@@ -250,8 +250,8 @@ for (const testCase of entry.testCases) {
 }
 
 // ---- Catalog totals and the Mechanical & Structural Engineering count.
-assert.equal(catalog.tools.length, 3027, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2765, 'public tools');
+assert.equal(catalog.tools.length, 3028, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2766, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Mechanical & Structural Engineering').length, 78,
   'Mechanical & Structural Engineering count');
 

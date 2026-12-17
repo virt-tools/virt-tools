@@ -318,8 +318,8 @@ if (!LIB) {
   for (const source of record.sources) assert.match(source.url, /^https:\/\//);
   assert.ok(record.sources.some((source) => source.title.includes('USB 2.0 Specification')));
   assert.ok(record.sources.some((source) => source.title.includes('Defined Class Codes')));
-  assert.equal(catalog.tools.length, 3027, 'catalog records');
-  assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2765, 'public tools');
+  assert.equal(catalog.tools.length, 3028, 'catalog records');
+  assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2766, 'public tools');
   assert.equal(catalog.tools.filter((tool) => tool.category === 'System').length, 79, 'System count');
   assert.equal(catalog.tools.filter((tool) => tool.slug === slug).length, 1, 'one record');
   assert.equal(catalog.tools.filter((tool) => tool.name === record.name).length, 1, 'one name');
