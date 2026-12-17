@@ -51,13 +51,16 @@ assert.equal(catalog.tools.filter((tool) => tool.slug === slug).length, 1);
 assert.equal(catalog.tools.filter((tool) => tool.name === record.name).length, 1);
 const rivals = catalog.tools.filter((tool) => /\bmap-e\b|\bpsid\b|port set|port-set/i.test(
   [tool.slug, tool.name, tool.description, (tool.tags || []).join(' '), (tool.aliases || []).join(' ')].join(' ')));
-assert.deepEqual(rivals.map((tool) => tool.slug), [slug], 'only the new record maps a MAP-E port set');
+assert.deepEqual(rivals.map((tool) => tool.slug).sort(), ['map-e-port-set-calculator', 'map-ipv6-address-calculator'],
+  'only the MAP-E port set and the MAP address records claim the mapping surface');
+const addressRival = catalog.tools.find((tool) => tool.slug === 'map-ipv6-address-calculator');
+assert.match(addressRival.method, /does not model the port set/, 'the address tool leaves ports to this page');
 assert.equal(fs.readdirSync(path.join(root, 'frontend/tools')).filter((name) => name === slug).length, 1);
 
 // ---- Catalog totals and the Networking count.
-assert.equal(catalog.tools.length, 3035, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed !== false).length, 2773, 'public tools');
-assert.equal(catalog.tools.filter((tool) => tool.category === 'Networking').length, 78, 'Networking count');
+assert.equal(catalog.tools.length, 3036, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed !== false).length, 2774, 'public tools');
+assert.equal(catalog.tools.filter((tool) => tool.category === 'Networking').length, 79, 'Networking count');
 
 const close = (actual, expected, message) => {
   assert.ok(Number.isFinite(actual), `${message}: not a finite number`);
