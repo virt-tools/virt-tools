@@ -346,9 +346,9 @@ assert.equal(new Set(record.tags).size, record.tags.length, 'tags are internally
 for (const tag of ['developer', 'fonts', 'woff', 'opentype', 'truetype']) {
   assert.ok(record.tags.includes(tag), 'new tag present: ' + tag);
 }
-assert.equal(catalog.tools.length, 3044, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2782, 'public tools');
-assert.equal(catalog.tools.filter((tool) => tool.category === 'Developer').length, 78, 'Developer count');
+assert.equal(catalog.tools.length, 3045, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2783, 'public tools');
+assert.equal(catalog.tools.filter((tool) => tool.category === 'Developer').length, 79, 'Developer count');
 
 // ---- Page contract: shared assets, labelled controls, no storage or network.
 const markupIds = [...html.matchAll(/\sid="([^"]+)"/g)].map((match) => match[1]);

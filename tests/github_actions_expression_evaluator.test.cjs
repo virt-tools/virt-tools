@@ -246,9 +246,9 @@ assert.equal(record.listed, true);
 assert.equal(record.sources.length, 1);
 assert.equal(record.sources[0].url, 'https://docs.github.com/en/actions/reference/workflows-and-actions/expressions');
 assert.ok(record.method.length > 1200, 'the method explains the language');
-assert.equal(catalog.tools.filter((tool) => tool.category === 'Developer').length, 78, 'Developer count');
-assert.equal(catalog.tools.length, 3044, 'catalog total');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2782, 'public total');
+assert.equal(catalog.tools.filter((tool) => tool.category === 'Developer').length, 79, 'Developer count');
+assert.equal(catalog.tools.length, 3045, 'catalog total');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2783, 'public total');
 
 const kinds = record.testCases.reduce((acc, item) => {
   acc[item.kind] = (acc[item.kind] || 0) + 1;

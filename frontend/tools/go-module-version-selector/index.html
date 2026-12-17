@@ -1,0 +1,396 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<script src="/assets/theme-init.js"></script>
+<title>Go Module Version Selector &mdash; Virtual Tools</title>
+<meta name="description" content="Paste the output of go mod graph to get the build list Go would use: the version minimal version selection picks for every module, and how many requirements it raised.">
+<link rel="stylesheet" href="/assets/style.css">
+<style>
+.tool{max-width:820px;margin:auto}
+.panel{padding:18px;border:1px solid var(--border);border-radius:10px;background:var(--bg-panel,var(--bg))}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:12px;margin:0 0 12px}
+.field{background:var(--bg-elev,var(--bg));border:1px solid var(--border);border-radius:8px;padding:11px;min-width:0}
+.field:focus-within{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+.field label{display:block;font-size:13px;font-weight:650;margin-bottom:6px}
+.field input,.field textarea{box-sizing:border-box;width:100%;min-width:0;border:0;outline:0;background:transparent;color:var(--text);padding:2px 0}
+.field input{min-height:44px;font:16px ui-monospace,monospace}
+.field textarea{min-height:168px;resize:vertical;font:13px/1.6 ui-monospace,monospace;tab-size:2}
+.field input[aria-invalid="true"],.field textarea[aria-invalid="true"]{color:var(--bad,#b91c1c)}
+.field input:focus-visible,.field textarea:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:4px}
+.field .unit{font-size:12px;color:var(--text-dim);margin-top:4px}
+.graph{margin:0 0 14px}
+.err{color:var(--bad,#b91c1c);font-size:13.5px;line-height:1.5;margin:0 0 8px;min-height:1.2em}
+.big{font-size:clamp(26px,6vw,38px);font-weight:700;letter-spacing:-.01em;line-height:1.15}
+.sub{color:var(--text-dim);font-size:13.5px;line-height:1.5;margin:6px 0 12px}
+.rows{border-top:1px solid var(--border)}
+.row{display:flex;flex-wrap:nowrap;justify-content:space-between;align-items:baseline;gap:12px;padding:8px 0;border-bottom:1px solid var(--border);font-size:13.5px}
+#rows .row{flex-wrap:nowrap}
+.row .k{color:var(--text-dim);flex:1 1 auto;min-width:0;overflow-wrap:anywhere}
+.row .v{font-family:ui-monospace,monospace;text-align:right;flex:0 0 auto;white-space:nowrap}
+.warn{margin:12px 0 0;font-size:13px;line-height:1.5;color:var(--warn,#a16207)}
+.warn[hidden]{display:none}
+.note{margin:14px 0 0;font-size:12.5px;line-height:1.55;color:var(--text-dim)}
+@media(max-width:560px){.panel{padding:14px}.row{font-size:13px;gap:10px}.field textarea{font-size:12.5px}}
+</style>
+</head>
+<body>
+<div id="site-header"></div>
+<main>
+<div class="tool-header">
+<h1>Go Module Version Selector</h1>
+<p>Paste the output of <code>go mod graph</code> to see the build list Go would use: the version minimal version selection picks for each module, and which requirements it raised. Runs locally in your browser.</p>
+</div>
+<div class="tool panel">
+<div class="grid">
+<div class="field">
+<label for="in-main">Main module</label>
+<input type="text" id="in-main" autocomplete="off" spellcheck="false" value="example.com/app" aria-describedby="help">
+<div class="unit">the path that starts a line</div>
+</div>
+</div>
+<div class="field graph">
+<label for="in-graph">Module graph</label>
+<textarea id="in-graph" spellcheck="false" autocapitalize="off" autocomplete="off" aria-describedby="help">example.com/app example.com/lib@v1.2.0
+example.com/app example.com/tool@v1.0.0
+example.com/app go@1.21
+example.com/lib@v1.2.0 example.com/util@v1.0.0
+example.com/tool@v1.0.0 example.com/util@v1.1.0</textarea>
+<div class="unit">one module@version and one of its requirements per line</div>
+</div>
+<div class="err" id="err" role="alert" aria-live="polite"></div>
+<div class="out" aria-live="polite" aria-atomic="true">
+<div class="big" id="big">&mdash;</div>
+<div class="sub" id="sub">Paste the graph to select versions.</div>
+<div class="rows" id="rows"></div>
+</div>
+<p class="warn" id="warn" hidden></p>
+<p class="note" id="help">What <code>go mod graph</code> prints: each line is a module version and one of the modules it requires, and the main module carries no version. Up to 2,000 lines and 500 modules. Replacements and exclusions are already applied in that output, and Go 1.17 and later prunes the module graph, so a tidied graph can name fewer modules than an older one. Retractions, <code>go.sum</code> hashes and the <code>go</code> directive are not checked.</p>
+</div>
+</main>
+<script src="/assets/app.js"></script>
+<script>
+/* go-mvs-core:start */
+var GoMvsCore = (function(){
+  "use strict";
+  var LIMITS = {lines: 2000, modules: 500, shown: 60};
+  var VERSION = /^v(\d+)(?:\.(\d+))?(?:\.(\d+))?(?:-([0-9A-Za-z.-]+))?(?:\+([0-9A-Za-z.-]+))?$/;
+  var PATH = /^[A-Za-z0-9._~-]+(?:\/[A-Za-z0-9._~-]+)*$/;
+  var GO_DIRECTIVE = "go";
+
+  function fail(message, field){
+    var error = new Error(message);
+    error.field = field;
+    return error;
+  }
+
+  function isPath(text){
+    return typeof text === "string" && text.length > 0 && PATH.test(text);
+  }
+
+  function parseVersion(text){
+    var match = VERSION.exec(String(text));
+    if (!match) return null;
+    var pre = null;
+    if (match[4]){
+      pre = match[4].split(".");
+      for (var i = 0; i < pre.length; i += 1){
+        if (!/^[0-9A-Za-z-]+$/.test(pre[i])) return null;
+      }
+    }
+    return {
+      major: Number(match[1]),
+      minor: Number(match[2] || 0),
+      patch: Number(match[3] || 0),
+      pre: pre
+    };
+  }
+
+  function comparePre(a, b){
+    if (!a && !b) return 0;
+    if (!a) return 1;
+    if (!b) return -1;
+    var shared = Math.min(a.length, b.length);
+    for (var i = 0; i < shared; i += 1){
+      var x = a[i];
+      var y = b[i];
+      var xNumeric = /^[0-9]+$/.test(x);
+      var yNumeric = /^[0-9]+$/.test(y);
+      if (xNumeric && yNumeric){
+        var dx = Number(x);
+        var dy = Number(y);
+        if (dx !== dy) return dx < dy ? -1 : 1;
+        continue;
+      }
+      if (xNumeric !== yNumeric) return xNumeric ? -1 : 1;
+      if (x !== y) return x < y ? -1 : 1;
+    }
+    if (a.length !== b.length) return a.length < b.length ? -1 : 1;
+    return 0;
+  }
+
+  // Semantic-version order, build metadata ignored: v2.0.0 equals v2.0.0+incompatible.
+  function compare(a, b){
+    if (a.major !== b.major) return a.major < b.major ? -1 : 1;
+    if (a.minor !== b.minor) return a.minor < b.minor ? -1 : 1;
+    if (a.patch !== b.patch) return a.patch < b.patch ? -1 : 1;
+    return comparePre(a.pre, b.pre);
+  }
+
+  function compareVersions(left, right){
+    var a = parseVersion(left);
+    var b = parseVersion(right);
+    if (!a || !b) return null;
+    return compare(a, b);
+  }
+
+  function splitId(text){
+    var at = text.lastIndexOf("@");
+    if (at < 0) return {path: text, version: null};
+    return {path: text.slice(0, at), version: text.slice(at + 1)};
+  }
+
+  function calculate(input){
+    var source = input || {};
+    var main = String(source.main == null ? "" : source.main).trim();
+    if (!main) throw fail("Enter the main module path.", "main");
+    if (!isPath(main)) throw fail("The main module path is not a module path: use letters, digits, dots, dashes and slashes.", "main");
+
+    var text = String(source.graph == null ? "" : source.graph);
+    if (!text.trim()) throw fail("Paste the output of go mod graph.", "graph");
+    var lines = text.split(/\r?\n/);
+    if (lines.length > LIMITS.lines){
+      throw fail("The pasted graph has " + lines.length + " lines; keep it under 2,000.", "graph");
+    }
+
+    var edges = {};
+    var records = [];
+    var seen = {};
+    var edgeCount = 0;
+    var mainSeen = false;
+
+    for (var i = 0; i < lines.length; i += 1){
+      var number = i + 1;
+      var line = lines[i].trim();
+      if (!line) continue;
+      var fields = line.split(/\s+/);
+      if (fields.length < 2) throw fail("Line " + number + " needs a module and one of its requirements.", "graph");
+      if (fields.length > 2) throw fail("Line " + number + " has more than two fields.", "graph");
+
+      var leftId = splitId(fields[0]);
+      var rightId = splitId(fields[1]);
+      if (!isPath(leftId.path)) throw fail("Line " + number + " has a module path that is not valid: " + leftId.path + ".", "graph");
+      if (!isPath(rightId.path)) throw fail("Line " + number + " has a requirement path that is not valid: " + rightId.path + ".", "graph");
+      if (leftId.version === null && leftId.path !== main){
+        throw fail("Line " + number + " must name the module as path@version; only the main module goes without one.", "graph");
+      }
+      if (leftId.version !== null){
+        var leftParsed = parseVersion(leftId.version);
+        if (!leftParsed) throw fail("Line " + number + " has a version that is not a semantic version: " + leftId.version + ".", "graph");
+      }
+      // The go directive travels as a module named go but is not a module, and
+      // its value is a language version such as 1.21, not a semantic version.
+      if (rightId.path === GO_DIRECTIVE) continue;
+      if (rightId.version === null){
+        throw fail("Line " + number + " must name the requirement as path@version.", "graph");
+      }
+      var rightParsed = parseVersion(rightId.version);
+      if (!rightParsed) throw fail("Line " + number + " has a version that is not a semantic version: " + rightId.version + ".", "graph");
+
+      var leftKey = leftId.version === null ? leftId.path : leftId.path + "@" + leftId.version;
+      if (leftId.version === null) mainSeen = true;
+      if (rightId.path === main) continue;
+
+      var pair = leftKey + " " + rightId.path + "@" + rightId.version;
+      if (seen[pair]) continue;
+      seen[pair] = true;
+      edgeCount += 1;
+      if (!edges[leftKey]) edges[leftKey] = [];
+      edges[leftKey].push({path: rightId.path, version: rightId.version, parsed: rightParsed});
+      records.push({node: leftKey, leftPath: leftId.path, leftVersion: leftId.version, path: rightId.path, version: rightId.version, parsed: rightParsed});
+    }
+
+    if (!mainSeen){
+      throw fail("No requirement line starts from " + main + ": check the main module path, or paste the full graph.", "main");
+    }
+
+    // Reachability: a requirement names a module version, that version's own
+    // requirements are in the graph too, and every reachable requirement counts
+    // toward the build list even when a higher version of the same module wins.
+    var selected = {};
+    selected[main] = null;
+    var nodes = {};
+    var visited = {};
+    var queue = [main];
+    while (queue.length){
+      var node = queue.shift();
+      if (visited[node]) continue;
+      visited[node] = true;
+      var list = edges[node] || [];
+      for (var n = 0; n < list.length; n += 1){
+        var requirement = list[n];
+        nodes[requirement.path + "@" + requirement.version] = requirement.parsed;
+        var current = selected[requirement.path];
+        if (!current || compare(requirement.parsed, current.parsed) > 0){
+          selected[requirement.path] = {text: requirement.version, parsed: requirement.parsed};
+        }
+        queue.push(requirement.path + "@" + requirement.version);
+      }
+    }
+
+    var modules = Object.keys(selected).filter(function(path){ return path !== main; }).sort();
+    var moduleCount = modules.length + 1;
+    if (moduleCount > LIMITS.modules){
+      throw fail("The graph selects " + moduleCount + " modules; keep it under " + LIMITS.modules + ".", "graph");
+    }
+
+    var upgrades = 0;
+    var superseded = 0;
+    records.forEach(function(record){
+      if (!visited[record.node]) return;
+      if (compare(record.parsed, selected[record.path].parsed) < 0) upgrades += 1;
+    });
+    Object.keys(nodes).forEach(function(node){
+      var at = node.lastIndexOf("@");
+      var path = node.slice(0, at);
+      var chosen = selected[path];
+      if (chosen && compare(nodes[node], chosen.parsed) !== 0) superseded += 1;
+    });
+
+    var parts = [edgeCount + (edgeCount === 1 ? " requirement edge" : " requirement edges")];
+    if (upgrades === 0){
+      parts.push("no version raised above its lowest requirement");
+    } else {
+      parts.push(upgrades + (upgrades === 1 ? " version raised" : " versions raised") + " by minimal version selection");
+    }
+    if (superseded){
+      parts.push(superseded + (superseded === 1 ? " superseded version" : " superseded versions") + " also in the graph");
+    }
+    var sub = parts.join(", ");
+    var shown = modules;
+    if (modules.length > LIMITS.shown){
+      shown = modules.slice(0, LIMITS.shown);
+      sub += "; showing the first " + LIMITS.shown + " of " + modules.length;
+    }
+
+    var rows = [[main, "main"]];
+    shown.forEach(function(path){
+      rows.push([path, selected[path].text]);
+    });
+
+    var warning = null;
+    modules.forEach(function(path){
+      if (warning) return;
+      var match = /\/v(\d+)$/.exec(path);
+      if (!match) return;
+      var major = Number(match[1]);
+      if (major < 2) return;
+      if (selected[path].parsed.major !== major){
+        warning = path + " is selected at " + selected[path].text + ", but a path ending in /v" + major +
+          " must be released as v" + major + " or later, so Go would refuse this build list.";
+      }
+    });
+
+    return {
+      big: moduleCount + (moduleCount === 1 ? " module" : " modules"),
+      sub: sub,
+      rows: rows,
+      warning: warning,
+      main: main,
+      moduleCount: moduleCount,
+      edgeCount: edgeCount,
+      upgrades: upgrades,
+      superseded: superseded,
+      modules: modules.map(function(path){ return [path, selected[path].text]; })
+    };
+  }
+
+  return {
+    LIMITS: LIMITS,
+    GO_DIRECTIVE: GO_DIRECTIVE,
+    isPath: isPath,
+    parseVersion: parseVersion,
+    compareVersions: compareVersions,
+    calculate: calculate
+  };
+})();
+/* go-mvs-core:end */
+(function(){
+  var els = {
+    main: document.getElementById("in-main"),
+    graph: document.getElementById("in-graph")
+  };
+  var err = document.getElementById("err");
+  var big = document.getElementById("big");
+  var sub = document.getElementById("sub");
+  var rows = document.getElementById("rows");
+  var warn = document.getElementById("warn");
+  var controls = [els.main, els.graph];
+
+  function mark(field){
+    controls.forEach(function(control){
+      control.setAttribute("aria-invalid", els[field] === control ? "true" : "false");
+    });
+  }
+
+  function blank(){
+    err.textContent = "";
+    big.textContent = "\u2014";
+    sub.textContent = "Paste the graph to select versions.";
+    rows.textContent = "";
+    warn.hidden = true;
+    mark(null);
+  }
+
+  function render(result){
+    err.textContent = "";
+    mark(null);
+    big.textContent = result.big;
+    sub.textContent = result.sub;
+    rows.textContent = "";
+    result.rows.forEach(function(row){
+      var line = document.createElement("div");
+      line.className = "row";
+      var key = document.createElement("span");
+      key.className = "k";
+      key.textContent = row[0];
+      var value = document.createElement("span");
+      value.className = "v";
+      value.textContent = row[1];
+      line.appendChild(key);
+      line.appendChild(value);
+      rows.appendChild(line);
+    });
+    if (result.warning){
+      warn.textContent = result.warning;
+      warn.hidden = false;
+    } else {
+      warn.textContent = "";
+      warn.hidden = true;
+    }
+  }
+
+  function calculate(){
+    if (!els.main.value.trim() || !els.graph.value.trim()){ blank(); return; }
+    try {
+      render(GoMvsCore.calculate({main: els.main.value, graph: els.graph.value}));
+    } catch (error){
+      err.textContent = error.message;
+      mark(error.field);
+      big.textContent = "\u2014";
+      sub.textContent = "Correct the marked value to select versions.";
+      rows.textContent = "";
+      warn.hidden = true;
+    }
+  }
+
+  controls.forEach(function(control){
+    control.addEventListener("input", calculate);
+    control.addEventListener("change", calculate);
+  });
+  calculate();
+})();
+</script>
+</body>
+</html>
