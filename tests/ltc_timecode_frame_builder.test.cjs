@@ -32,9 +32,9 @@ assert.equal(record.risk, 'low');
 assert.equal(record.maturity, 'draft');
 assert.equal(record.category, 'Video');
 assert.equal(record.subcategory, 'Conversion');
-assert.equal(catalog.tools.length, 3039, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2777, 'public tools');
-assert.equal(catalog.tools.filter((tool) => tool.category === 'Video').length, 77, 'Video count');
+assert.equal(catalog.tools.length, 3040, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2778, 'public tools');
+assert.equal(catalog.tools.filter((tool) => tool.category === 'Video').length, 78, 'Video count');
 assert.equal(record.sources.length, 2, 'the bit map is cited twice');
 for (const source of record.sources) {
   assert.ok(/^https:\/\//.test(source.url), 'source url is absolute https: ' + source.url);
