@@ -220,8 +220,8 @@ assert.ok(html.includes('11 by 11 Gaussian'), 'the SSIM window is stated');
 assert.ok(html.includes('4 megapixels'), 'the scaling limit is stated');
 
 const publicCount = catalog.tools.filter((tool) => tool.listed).length;
-assert.equal(catalog.tools.length, 3031, 'catalog total');
-assert.equal(publicCount, 2769, 'public total');
+assert.equal(catalog.tools.length, 3032, 'catalog total');
+assert.equal(publicCount, 2770, 'public total');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Image').length, 78, 'Image count');
 
 console.log('image-quality: ' + fixture.cases.length + ' catalog cases, the independent fixture, the metric identities, 64 seeded draws and the page contracts passed');
