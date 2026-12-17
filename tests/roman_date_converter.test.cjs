@@ -305,8 +305,8 @@ const pageDirs = fs.readdirSync(path.join(root, 'frontend', 'tools'), { withFile
   .filter((entry) => entry.isDirectory()).length;
 assert.equal(catalog.tools.filter((tool) => tool.listed !== false).length, pageDirs,
   'every listed tool record has a page');
-assert.equal(catalog.tools.length, 3024, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2762, 'public tools');
+assert.equal(catalog.tools.length, 3025, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2763, 'public tools');
 assert.ok(catalog.tools.some((tool) => tool.slug === slug), 'the new record is present');
 const record = catalog.tools.find((tool) => tool.slug === slug);
 assert.equal(record.name, 'Roman Date Converter');
@@ -364,7 +364,7 @@ for (const tag of ['time', 'calendar', 'roman-calendar', 'calendar-conversion'])
   assert.ok(record.tags.includes(tag), 'new tag present: ' + tag);
 }
 const timeCount = catalog.tools.filter((tool) => tool.category === 'Time').length;
-assert.equal(timeCount, 77, 'Time count');
+assert.equal(timeCount, 78, 'Time count');
 
 // ---- Page contract: shared assets, labelled controls, no storage or network.
 const markupIds = new Set([...html.matchAll(/\sid="([^"]+)"/g)].map((match) => match[1]));

@@ -166,8 +166,8 @@ assert.ok(record.description.length > 80 && record.description.endsWith('browser
 assert.ok(record.testCases.length >= 20, 'the catalog carries the test cases');
 assert.equal(catalog.tools.filter((tool) => tool.slug === slug).length, 1, 'the slug is unique');
 assert.equal(catalog.tools.filter((tool) => tool.name === record.name).length, 1, 'the name is unique');
-assert.equal(catalog.tools.filter((tool) => tool.category === 'Time').length, 77, 'Time count');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2762, 'public tools');
+assert.equal(catalog.tools.filter((tool) => tool.category === 'Time').length, 78, 'Time count');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2763, 'public tools');
 
 // ---- Replay every case stored in the record.
 for (const item of record.testCases) {

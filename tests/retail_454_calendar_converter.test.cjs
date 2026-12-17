@@ -325,9 +325,9 @@ for (const tag of ['retail-calendar', '454-calendar', 'fiscal-week', 'period-num
 }
 
 // ---- Catalog totals and the category this tool joins.
-assert.equal(catalog.tools.length, 3024, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2762, 'public tools');
-assert.equal(catalog.tools.filter((tool) => tool.category === 'Time').length, 77, 'Time count');
+assert.equal(catalog.tools.length, 3025, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2763, 'public tools');
+assert.equal(catalog.tools.filter((tool) => tool.category === 'Time').length, 78, 'Time count');
 
 // ---- Page contract.
 assert.ok(/<h1>Retail 4-5-4 Calendar Converter<\/h1>/.test(html), 'heading');
