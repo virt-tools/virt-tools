@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<script src="/assets/theme-init.js"></script>
+<title>Touch Target Size Checker &mdash; Virtual Tools</title>
+<meta name="description" content="Check pointer targets against WCAG 2.2 target size: 24 x 24 CSS pixels for AA, the 24 px spacing exception and 44 x 44 for AAA, from a list of sizes and positions.">
+<link rel="stylesheet" href="/assets/style.css">
+<style>
+.tool{max-width:820px;margin:auto}
+.panel{padding:18px;border:1px solid var(--border);border-radius:10px;background:var(--bg-panel,var(--bg))}
+.field{background:var(--bg-elev,var(--bg));border:1px solid var(--border);border-radius:8px;padding:11px;min-width:0;margin:0 0 14px}
+.field:focus-within{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+.field label{display:block;font-size:13px;font-weight:650;margin-bottom:6px}
+.field textarea{box-sizing:border-box;width:100%;min-width:0;border:0;outline:0;background:transparent;color:var(--text);padding:2px 0;min-height:172px;resize:vertical;font:13px/1.6 ui-monospace,monospace;tab-size:2}
+.field textarea[aria-invalid="true"]{color:var(--bad,#b91c1c)}
+.field textarea:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:4px}
+.field .unit{font-size:12px;color:var(--text-dim);margin-top:4px}
+.err{color:var(--bad,#b91c1c);font-size:13.5px;line-height:1.5;margin:0 0 8px;min-height:1.2em}
+.big{font-size:clamp(26px,6vw,38px);font-weight:700;letter-spacing:-.01em;line-height:1.15}
+.sub{color:var(--text-dim);font-size:13.5px;line-height:1.5;margin:6px 0 12px}
+.rows{border-top:1px solid var(--border)}
+.row{display:flex;flex-wrap:nowrap;justify-content:space-between;align-items:baseline;gap:12px;padding:8px 0;border-bottom:1px solid var(--border);font-size:13.5px}
+.row .k{color:var(--text-dim);flex:1 1 auto;min-width:0;overflow-wrap:anywhere}
+.row .v{font-family:ui-monospace,monospace;text-align:right;flex:0 0 auto;white-space:nowrap}
+.row .v[data-state="fail"]{color:var(--bad,#b91c1c)}
+.warn{margin:12px 0 0;font-size:13px;line-height:1.5;color:var(--warn,#a16207)}
+.warn[hidden]{display:none}
+.note{margin:14px 0 0;font-size:12.5px;line-height:1.55;color:var(--text-dim)}
+@media(max-width:560px){.panel{padding:14px}.row{font-size:13px;gap:10px}.field textarea{font-size:12.5px}}
+</style>
+</head>
+<body>
+<div id="site-header"></div>
+<main>
+<div class="tool-header">
+<h1>Touch Target Size Checker</h1>
+<p>List the pointer targets on a screen by size and position: the page measures each one against the WCAG 2.2 target size rule, the 24 px spacing exception and the AAA size, then names the ones that still fail. Runs locally in your browser.</p>
+</div>
+<div class="tool panel">
+<div class="field">
+<label for="in-targets">Targets: name, width, height, left, top</label>
+<textarea id="in-targets" spellcheck="false" autocapitalize="off" autocomplete="off" aria-describedby="help">Save, 48, 48, 0, 0
+Bold, 20, 20, 60, 8
+Italic, 20, 20, 84, 8
+Underline, 20, 20, 108, 8
+Link, 16, 16, 60, 36
+Code, 16, 16, 76, 36</textarea>
+<div class="unit">one target per line in CSS pixels; four numbers without a name are accepted too</div>
+</div>
+<div class="err" id="err" role="alert" aria-live="polite"></div>
+<div class="out" aria-live="polite" aria-atomic="true">
+<div class="big" id="big">&mdash;</div>
+<div class="sub" id="sub">List the targets to check them.</div>
+<div class="rows" id="rows"></div>
+</div>
+<p class="warn" id="warn" hidden></p>
+<p class="note" id="help">Each line is one target: its name, then width, height, left and top in CSS pixels, where left and top are the position of the target's box. WCAG 2.2 asks for at least 24 by 24 CSS pixels (AA); a smaller target still passes when a 24 CSS pixel diameter circle centred on its box touches no other target and no other undersized target's circle, and 44 by 44 is the AAA size. Values may carry a px suffix. Up to 200 targets, sizes to 10,000 and positions to 100,000 either way. Overlapping targets fail, and the inline, equivalent, user-agent and essential exceptions are not modelled.</p>
+</div>
+</main>
+<script src="/assets/app.js"></script>
+<script>
+/* touch-target-core:start */
+var TouchTargetCore = (function(){
+  "use strict";
+  var LIMITS = {targets: 200, size: 10000, coordinate: 100000, listed: 4};
+  var AA = 24;
+  var AAA = 44;
+  var RADIUS = AA / 2;
+  var EPSILON = 1e-9;
+
+  function fail(message, field){
+    var error = new Error(message);
+    error.field = field || null;
+    return error;
+  }
+
+  function toNumber(token){
+    var text = String(token == null ? "" : token).trim().toLowerCase();
+    if (text.slice(-2) === "px") text = text.slice(0, -2).trim();
+    if (!/^[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)$/.test(text)) return null;
+    var value = Number(text);
+    return isFinite(value) ? value : null;
+  }
+
+  function format(value){
+    return String(Math.round(value * 100) / 100);
+  }
+
+  function sizeLabel(box){
+    return box.label + " " + format(box.width) + " x " + format(box.height);
+  }
+
+  // Distance from a point to the nearest point of a box: zero inside it.
+  function boxDistance(px, py, box){
+    var dx = Math.max(box.left - px, 0, px - (box.left + box.width));
+    var dy = Math.max(box.top - py, 0, py - (box.top + box.height));
+    return Math.sqrt(dx * dx + dy * dy);
+  }
+
+  function parseList(text){
+    var lines = String(text == null ? "" : text).split(/\r?\n/);
+    var targets = [];
+    for (var i = 0; i < lines.length; i += 1){
+      var number = i + 1;
+      var line = lines[i].trim();
+      if (!line || line.charAt(0) === "#") continue;
+      if (targets.length >= LIMITS.targets){
+        throw fail("Keep the list to " + LIMITS.targets + " targets or fewer.", "targets");
+      }
+      var fields = line.split(/[,;\t]+/);
+      for (var f = 0; f < fields.length; f += 1) fields[f] = fields[f].trim();
+      var label = "";
+      var values = fields;
+      if (fields.length === 5){
+        label = fields[0];
+        values = fields.slice(1);
+      } else if (fields.length !== 4){
+        throw fail("Line " + number + " needs a name and four numbers, or four numbers: width, height, left, top.", "targets");
+      }
+      var numbers = [];
+      for (var k = 0; k < values.length; k += 1){
+        var parsed = toNumber(values[k]);
+        if (parsed === null){
+          throw fail("Line " + number + " has a value that is not a number: " + values[k] + ".", "targets");
+        }
+        numbers.push(parsed);
+      }
+      var width = numbers[0];
+      var height = numbers[1];
+      var left = numbers[2];
+      var top = numbers[3];
+      if (!(width > 0)) throw fail("Line " + number + " has a width that must be greater than zero.", "targets");
+      if (!(height > 0)) throw fail("Line " + number + " has a height that must be greater than zero.", "targets");
+      if (width > LIMITS.size) throw fail("Line " + number + " has a width above 10,000 CSS px.", "targets");
+      if (height > LIMITS.size) throw fail("Line " + number + " has a height above 10,000 CSS px.", "targets");
+      if (Math.abs(left) > LIMITS.coordinate) throw fail("Line " + number + " has a left position beyond 100,000 CSS px.", "targets");
+      if (Math.abs(top) > LIMITS.coordinate) throw fail("Line " + number + " has a top position beyond 100,000 CSS px.", "targets");
+      targets.push({
+        label: label || "Target " + (targets.length + 1),
+        width: width,
+        height: height,
+        left: left,
+        top: top
+      });
+    }
+    if (!targets.length) throw fail("Add at least one target: a name and four numbers per line.", "targets");
+    return targets;
+  }
+
+  // A target passes on size at 24 x 24; an undersized one passes on the spacing
+  // exception when its 24 px circle clears every other target and every other
+  // undersized target's circle. The reported shortfall is how much more
+  // clearance the worst neighbour would need.
+  function evaluate(targets){
+    var boxes = targets.map(function(target){
+      return {
+        label: target.label,
+        width: target.width,
+        height: target.height,
+        left: target.left,
+        top: target.top,
+        cx: target.left + target.width / 2,
+        cy: target.top + target.height / 2,
+        sized: target.width >= AA && target.height >= AA,
+        aaa: target.width >= AAA && target.height >= AAA
+      };
+    });
+    var rows = [];
+    var failures = [];
+    var spacing = 0;
+    var sized = 0;
+    var aaa = 0;
+    for (var i = 0; i < boxes.length; i += 1){
+      var a = boxes[i];
+      if (a.aaa) aaa += 1;
+      if (a.sized){
+        sized += 1;
+        rows.push([sizeLabel(a), "pass", "pass"]);
+        continue;
+      }
+      var shortfall = 0;
+      for (var j = 0; j < boxes.length; j += 1){
+        if (i === j) continue;
+        var b = boxes[j];
+        shortfall = Math.max(shortfall, RADIUS - boxDistance(a.cx, a.cy, b));
+        if (!b.sized){
+          var centres = Math.sqrt((a.cx - b.cx) * (a.cx - b.cx) + (a.cy - b.cy) * (a.cy - b.cy));
+          shortfall = Math.max(shortfall, AA - centres);
+        }
+      }
+      if (shortfall > EPSILON){
+        var shortText = String(Math.round(shortfall * 100) / 100);
+        rows.push([sizeLabel(a), "fail " + shortText + " px short", "fail"]);
+        failures.push({label: a.label, width: a.width, height: a.height, shortfall: Number(shortText)});
+      } else {
+        spacing += 1;
+        rows.push([sizeLabel(a), "spacing", "spacing"]);
+      }
+    }
+    var total = boxes.length;
+    var passed = total - failures.length;
+    var big;
+    if (!failures.length) big = total === 1 ? "1 target passes" : "All " + total + " targets pass";
+    else big = passed + " of " + total + " pass";
+    var parts = ["AA needs " + AA + " x " + AA + " CSS px"];
+    if (spacing) parts.push(spacing + (spacing === 1 ? " passes" : " pass") + " only on the " + AA + " px spacing exception");
+    if (failures.length) parts.push(failures.length + (failures.length === 1 ? " fails" : " fail"));
+    var sub = parts.join("; ") + ". AAA (" + AAA + " x " + AAA + "): " + aaa + " of " + total + ".";
+    var warning = null;
+    if (failures.length){
+      var shown = failures.slice(0, LIMITS.listed).map(function(item){
+        return item.label + " needs " + item.shortfall.toFixed(1) + " px more clearance";
+      });
+      if (failures.length > LIMITS.listed){
+        shown.push("and " + (failures.length - LIMITS.listed) + " more");
+      }
+      warning = "Failures: " + shown.join("; ") + ".";
+    }
+    return {
+      big: big,
+      sub: sub,
+      rows: rows,
+      warning: warning,
+      counts: {targets: total, sized: sized, spacing: spacing, fail: failures.length, aaa: aaa},
+      failures: failures
+    };
+  }
+
+  function calculate(input){
+    var source = input || {};
+    return evaluate(parseList(source.targets));
+  }
+
+  return {
+    LIMITS: LIMITS,
+    AA: AA,
+    AAA: AAA,
+    RADIUS: RADIUS,
+    toNumber: toNumber,
+    boxDistance: boxDistance,
+    parseList: parseList,
+    evaluate: evaluate,
+    calculate: calculate
+  };
+})();
+/* touch-target-core:end */
+(function(){
+  var field = document.getElementById("in-targets");
+  var err = document.getElementById("err");
+  var big = document.getElementById("big");
+  var sub = document.getElementById("sub");
+  var rows = document.getElementById("rows");
+  var warn = document.getElementById("warn");
+
+  function mark(invalid){
+    field.setAttribute("aria-invalid", invalid ? "true" : "false");
+  }
+
+  function blank(){
+    err.textContent = "";
+    big.textContent = "\u2014";
+    sub.textContent = "List the targets to check them.";
+    rows.textContent = "";
+    warn.textContent = "";
+    warn.hidden = true;
+    mark(false);
+  }
+
+  function render(result){
+    err.textContent = "";
+    mark(false);
+    big.textContent = result.big;
+    sub.textContent = result.sub;
+    rows.textContent = "";
+    result.rows.forEach(function(row){
+      var line = document.createElement("div");
+      line.className = "row";
+      var key = document.createElement("span");
+      key.className = "k";
+      key.textContent = row[0];
+      var value = document.createElement("span");
+      value.className = "v";
+      value.setAttribute("data-state", row[2]);
+      value.textContent = row[1];
+      line.appendChild(key);
+      line.appendChild(value);
+      rows.appendChild(line);
+    });
+    if (result.warning){
+      warn.textContent = result.warning;
+      warn.hidden = false;
+    } else {
+      warn.textContent = "";
+      warn.hidden = true;
+    }
+  }
+
+  function calculate(){
+    if (!field.value.trim()){ blank(); return; }
+    try {
+      render(TouchTargetCore.calculate({targets: field.value}));
+    } catch (error){
+      err.textContent = error.message;
+      mark(error.field === "targets");
+      big.textContent = "\u2014";
+      sub.textContent = "Correct the list to check the targets.";
+      rows.textContent = "";
+      warn.textContent = "";
+      warn.hidden = true;
+    }
+  }
+
+  field.addEventListener("input", calculate);
+  field.addEventListener("change", calculate);
+  calculate();
+})();
+</script>
+</body>
+</html>
