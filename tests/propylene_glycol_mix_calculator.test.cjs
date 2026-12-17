@@ -238,9 +238,9 @@ assert.equal(new Set(record.aliases).size, record.aliases.length, 'aliases are i
 for (const alias of ['Hydronic Antifreeze Calculator', 'Glycol Concentration Calculator', 'Glycol Dose Calculator']) {
   assert.ok(record.aliases.includes(alias), 'alias present: ' + alias);
 }
-assert.equal(catalog.tools.length, 3043, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2781, 'public tools');
-assert.equal(catalog.tools.filter((tool) => tool.category === 'Home Systems').length, 78, 'Home Systems count');
+assert.equal(catalog.tools.length, 3044, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2782, 'public tools');
+assert.equal(catalog.tools.filter((tool) => tool.category === 'Home Systems').length, 79, 'Home Systems count');
 
 // ---- The slug, name and aliases are unique across every record.
 const owners = new Map();
