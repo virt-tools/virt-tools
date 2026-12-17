@@ -408,9 +408,9 @@ for (const tool of catalog.tools) {
 for (const key of [record.slug, record.name].concat(record.aliases)) {
   assert.deepEqual(Array.from(keyOwners.get(String(key).toLowerCase())), [slug], 'catalog key is unique: ' + key);
 }
-assert.equal(catalog.tools.length, 3046, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2784, 'public tools');
-assert.equal(catalog.tools.filter((tool) => tool.category === 'Image').length, 78, 'Image count');
+assert.equal(catalog.tools.length, 3047, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2785, 'public tools');
+assert.equal(catalog.tools.filter((tool) => tool.category === 'Image').length, 79, 'Image count');
 
 // ---------- Replay every catalog case.
 function resolvePath(object, dotted) {
