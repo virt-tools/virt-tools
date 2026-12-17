@@ -163,8 +163,8 @@ assert.equal(new Set(record.tags).size, record.tags.length, 'tags are internally
 assert.equal(new Set(record.aliases).size, record.aliases.length, 'aliases are internally unique');
 
 const publicCount = catalog.tools.filter((tool) => tool.listed).length;
-assert.equal(catalog.tools.length, 3030, 'catalog records');
-assert.equal(publicCount, 2768, 'public total');
+assert.equal(catalog.tools.length, 3031, 'catalog records');
+assert.equal(publicCount, 2769, 'public total');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Crafts & Hobbies').length, 78, 'Crafts & Hobbies count');
 
 console.log('kiln cone: ' + C.CONES.length + ' chart rows, ' + record.testCases.length + ' catalog cases, unit pairs, brackets and page contracts passed');
