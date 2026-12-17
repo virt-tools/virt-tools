@@ -252,8 +252,8 @@ assert.equal(new Set(record.tags).size, record.tags.length, 'tags are internally
 for (const tag of ['sports-&-outdoors', 'fishing', 'trolling', 'lure-depth', 'line-angle']) {
   assert.ok(record.tags.includes(tag), 'new tag present: ' + tag);
 }
-assert.equal(catalog.tools.length, 3033, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2771, 'public tools');
+assert.equal(catalog.tools.length, 3034, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2772, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Sports & Outdoors').length, 78,
   'Sports & Outdoors records');
 

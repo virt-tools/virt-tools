@@ -167,8 +167,8 @@ assert.equal(failure({ checkStation: '0+800' }), 'The check station must lie bet
 assert.equal(failure({ checkStation: 'later' }), 'Check station must be a number or a chainage such as 12+300.');
 
 // ---- Catalog record: counts, cases and metadata.
-assert.equal(catalog.tools.length, 3033, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2771, 'public tools');
+assert.equal(catalog.tools.length, 3034, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2772, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Civil & Geotechnical Engineering').length, 78,
   'Civil & Geotechnical Engineering count');
 assert.equal(record.category, 'Civil & Geotechnical Engineering');
