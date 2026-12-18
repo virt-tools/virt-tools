@@ -31,8 +31,8 @@ assert.equal(record.risk, 'low');
 assert.equal(record.maturity, 'draft');
 assert.equal(record.category, 'Personal Productivity');
 assert.equal(record.subcategory, 'Estimation & calculation');
-assert.equal(catalog.tools.length, 3061, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2799, 'public tools');
+assert.equal(catalog.tools.length, 3062, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2800, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Personal Productivity').length, 79,
   'Personal Productivity count');
 assert.deepEqual(record.sources, [], 'the week is a definition, so nothing is cited');

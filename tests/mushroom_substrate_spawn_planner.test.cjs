@@ -138,8 +138,8 @@ refusal(input('heavy', 'kg', 65, 10, 2.5, 100), 'Enter a dry substrate weight of
 assert.equal(M.plan(input(5, 'KG', 65, 10, 2.5, 100)).unit, 'kg', 'the unit is case folded');
 
 // ---- Totals and the category count.
-assert.equal(catalog.tools.length, 3061, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2799, 'public tools');
+assert.equal(catalog.tools.length, 3062, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2800, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Home & Garden').length, 79, 'Home & Garden count');
 
 // ---- The record is unique and internally consistent.

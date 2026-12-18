@@ -1,0 +1,700 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<script src="/assets/theme-init.js"></script>
+<title>Kubernetes RBAC Rule Evaluator &mdash; Virtual Tools</title>
+<meta name="description" content="Check whether a pasted Kubernetes Role or ClusterRole grants one request: give the verb, API group, resource or non-resource URL, see allowed or denied, and read the rule that decided it. Runs in your browser.">
+<link rel="stylesheet" href="/assets/style.css">
+<style>
+[hidden]{display:none!important}
+.rbac-shell{max-width:960px;margin:0 auto}
+.lead,.hint{color:var(--text-dim,#9aa3b2)}
+.panel,.result{background:var(--bg-elev,#171a21);border:1px solid var(--border,#2a2f3a);border-radius:10px;padding:16px;margin:16px 0}
+h2{font-size:1.02rem;margin:0 0 6px}
+.fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 16px;margin-top:12px}
+.field{display:flex;flex-direction:column;gap:5px;min-width:0}
+.field label{font-size:12px;letter-spacing:.05em;text-transform:uppercase;color:var(--text-dim,#9aa3b2)}
+textarea,input,select{box-sizing:border-box;width:100%;background:var(--bg,#0d1117);color:var(--text,#e6e6e6);
+  border:1px solid var(--border,#2a2f3a);border-radius:8px;padding:9px 10px;font:inherit;font-size:.9rem;line-height:1.5}
+textarea{min-height:16rem;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;resize:vertical}
+input,select{min-height:44px}
+textarea:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--accent,#6ea8fe);outline-offset:1px}
+.hint{font-size:12px;margin:0;line-height:1.5;overflow-wrap:anywhere}
+.actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}
+button{font:inherit;font-weight:600;padding:10px 18px;border-radius:8px;border:1px solid var(--accent,#6ea8fe);
+  background:var(--accent,#6ea8fe);color:#0b1017;cursor:pointer;min-height:44px}
+button.ghost{background:transparent;color:var(--accent,#6ea8fe)}
+button:hover{filter:brightness(1.08)}
+button:focus-visible{outline:3px solid var(--accent,#6ea8fe);outline-offset:2px}
+.status{min-height:1.3rem;margin:10px 0 0;font-size:14px}
+.status.bad{color:var(--bad,#f87171)}
+.status.ok{color:var(--good,#3fb950)}
+.verdict{font-size:1.3rem;font-weight:700;margin:2px 0 4px;overflow-wrap:anywhere}
+.verdict.ok{color:var(--good,#3fb950)}
+.verdict.bad{color:var(--bad,#f87171)}
+.badge{display:block;width:max-content;font:700 11px/1 ui-monospace,monospace;letter-spacing:.06em;text-transform:uppercase;
+  padding:5px 8px;border-radius:6px;border:1px solid var(--border,#2a2f3a);color:var(--text-dim,#9aa3b2);margin:8px 0 0}
+.table-wrap{overflow-x:auto;margin-top:14px}
+table{border-collapse:collapse;width:100%;font-size:.92rem}
+th,td{text-align:left;padding:.45rem .5rem;border-bottom:1px solid var(--border,#2a2f3a);vertical-align:top}
+th{font-size:12px;color:var(--text-dim,#9aa3b2);font-weight:600;white-space:nowrap}
+tbody tr:last-child td{border-bottom:0}
+td code,.summary code{font-size:.9em;overflow-wrap:anywhere}
+.yes{color:var(--good,#3fb950);font-weight:700}
+.no{color:var(--bad,#f87171);font-weight:700}
+ul{margin:.5rem 0 0;padding-left:1.15rem}
+li{margin:.25rem 0;line-height:1.5}
+#warnings:empty{display:none}
+#errors{margin:10px 0 0;padding-left:1.15rem;color:var(--bad,#f87171);font-size:13px}
+#errors:empty{display:none}
+.note{color:var(--text-dim,#9aa3b2);font-size:.85rem;line-height:1.55;margin:14px 0 0}
+@media(max-width:720px){
+  .fields{grid-template-columns:1fr}
+  .actions>*{flex:1 1 10rem}
+  .panel,.result{padding:12px}
+  table{font-size:.85rem}
+  th,td{padding:.4rem .3rem}
+  th{white-space:normal}
+  textarea{min-height:13rem}
+}
+</style></head>
+<body>
+<div id="site-header"></div>
+<main class="tool-container"><div class="rbac-shell">
+<h1>Kubernetes RBAC Rule Evaluator</h1>
+<p class="lead">Paste a Role or ClusterRole and ask one question: does it grant <code>get pods/log</code>, <code>create deployments</code> or <code>/healthz</code>? The page applies the documented RBAC matching rules to every rule and names the one that decides the request. Nothing leaves your browser.</p>
+
+<form id="rbac-form" novalidate>
+<section class="panel" aria-labelledby="rules-title">
+<h2 id="rules-title">Role rules</h2>
+<div class="field">
+<label for="rules">Rules as JSON</label>
+<textarea id="rules" spellcheck="false" autocomplete="off" autocapitalize="off" aria-describedby="rules-hint"></textarea>
+<p class="hint" id="rules-hint">Paste the <code>rules</code> array, or the whole Role or ClusterRole object from <code>kubectl get role NAME -o json</code>. A policy rule carries only <code>apiGroups</code>, <code>resources</code>, <code>resourceNames</code>, <code>verbs</code> and <code>nonResourceURLs</code>; use <code>[""]</code> for the core group.</p>
+</div>
+</section>
+
+<section class="panel" aria-labelledby="request-title">
+<h2 id="request-title">Binding and request</h2>
+<div class="fields">
+<div class="field">
+<label for="binding">Bound with</label>
+<select id="binding">
+<option value="rolebinding">RoleBinding &mdash; one namespace</option>
+<option value="clusterrolebinding">ClusterRoleBinding &mdash; cluster-wide</option>
+</select>
+</div>
+<div class="field">
+<label for="kind">Request kind</label>
+<select id="kind">
+<option value="resource">A resource</option>
+<option value="nonresource">A non-resource URL</option>
+</select>
+</div>
+<div class="field">
+<label for="verb">Verb</label>
+<input id="verb" list="verb-options" autocomplete="off" spellcheck="false" placeholder="get">
+<datalist id="verb-options">
+<option value="get"></option>
+<option value="list"></option>
+<option value="watch"></option>
+<option value="create"></option>
+<option value="update"></option>
+<option value="patch"></option>
+<option value="delete"></option>
+<option value="deletecollection"></option>
+</datalist>
+</div>
+<div class="field resource-only">
+<label for="apiGroup">API group</label>
+<input id="apiGroup" autocomplete="off" spellcheck="false" placeholder="leave empty for the core group">
+</div>
+<div class="field resource-only">
+<label for="resource">Resource</label>
+<input id="resource" autocomplete="off" spellcheck="false" placeholder="pods or pods/log">
+</div>
+<div class="field resource-only">
+<label for="name">Object name <span class="hint">(optional)</span></label>
+<input id="name" autocomplete="off" spellcheck="false" placeholder="every object">
+</div>
+<div class="field resource-only">
+<label for="scope">Resource scope</label>
+<select id="scope">
+<option value="namespaced">Namespaced &mdash; pods, deployments</option>
+<option value="cluster">Cluster-scoped &mdash; nodes, namespaces</option>
+</select>
+</div>
+<div class="field url-only" hidden>
+<label for="url">Non-resource URL</label>
+<input id="url" autocomplete="off" spellcheck="false" placeholder="/healthz">
+</div>
+</div>
+<div class="actions">
+<button id="evaluate" class="primary" type="submit">Evaluate</button>
+<button id="example" class="ghost" type="button">Load example</button>
+<button id="reset" class="ghost" type="button">Reset</button>
+</div>
+<p id="status" class="status" role="status" aria-live="polite"></p>
+</section>
+</form>
+
+<section class="result" aria-labelledby="result-title">
+<h2 id="result-title">Decision</h2>
+<p id="verdict" class="verdict">&nbsp;</p>
+<p id="summary" class="hint">&nbsp;</p>
+<ul id="errors" role="alert"></ul>
+<div class="table-wrap" id="rule-wrap" hidden>
+<table>
+<thead><tr><th scope="col">#</th><th scope="col">Rule</th><th scope="col">Result</th><th scope="col">Why</th></tr></thead>
+<tbody id="rule-rows"></tbody>
+</table>
+</div>
+<ul id="warnings"></ul>
+</section>
+
+<p class="note" id="method">The model is the documented RBAC rule match. Permissions are additive and there are no deny rules, so a request is allowed when any one rule matches all of its parts. A resource request carries a verb, an API group and a resource; a subresource is written <code>resource/subresource</code> such as <code>pods/log</code>, and a rule entry matches only the exact resource or the exact pair, while <code>*</code> in <code>apiGroups</code>, <code>resources</code> or <code>verbs</code> matches everything in that field. A non-resource request is a URL, matched against <code>nonResourceURLs</code>, where a <code>*</code> is a suffix glob, so <code>/healthz/*</code> covers <code>/healthz/ready</code> but not <code>/healthz</code> itself. <code>resourceNames</code> limits a rule to the named objects: an empty list means every object, a request without a name cannot match a named rule, <code>deletecollection</code> and a top-level <code>create</code> can never be restricted by name (a subresource <code>create</code> such as <code>pods/exec</code> can), and a <code>list</code> or <code>watch</code> needs a <code>metadata.name</code> field selector for one of the names. A RoleBinding grants only inside one namespace, so it never grants a cluster-scoped resource or a non-resource URL, and that needs a ClusterRole bound with a ClusterRoleBinding. The page reads the rules you paste, assumes a RoleBinding sits in the namespace of the request, does not resolve an <code>aggregationRule</code> or read any other Role, and does not model a wildcard resource with a subresource such as <code>*/scale</code>; refuse that entry and list each pair instead. It contacts no cluster, so <code>kubectl auth can-i</code> remains the authority.</p>
+</div></main>
+<script src="/assets/app.js"></script>
+<script>
+/* kubernetes-rbac-core:start */
+var KubernetesRbacCore = (function () {
+"use strict";
+
+var RULE_FIELDS = ["apiGroups", "resources", "resourceNames", "verbs", "nonResourceURLs"];
+
+var VERB_SUGGESTIONS = ["get", "list", "watch", "create", "update", "patch", "delete", "deletecollection"];
+
+var DEFAULT_RULES = [
+  '[',
+  '  {"apiGroups": [""], "resources": ["pods"], "verbs": ["get", "list", "watch"]},',
+  '  {"apiGroups": [""], "resources": ["pods/log"], "verbs": ["get"]}',
+  ']'
+].join("\n");
+
+var DEFAULT_REQUEST = {
+  binding: "rolebinding",
+  kind: "resource",
+  verb: "get",
+  apiGroup: "",
+  resource: "pods",
+  name: "",
+  scope: "namespaced",
+  url: ""
+};
+
+function readText(value) {
+  return String(value === undefined || value === null ? "" : value);
+}
+
+function isPlainObject(value) {
+  return !!value && typeof value === "object" && !Array.isArray(value);
+}
+
+function stringsOnly(value, allowEmptyEntry) {
+  if (!Array.isArray(value) || value.length === 0) return false;
+  for (var i = 0; i < value.length; i += 1) {
+    if (typeof value[i] !== "string") return false;
+    if (!allowEmptyEntry && value[i] === "") return false;
+  }
+  return true;
+}
+
+function quotedList(list) {
+  return JSON.stringify(list);
+}
+
+function displayGroup(group) {
+  return group === "" ? "the core group" : "\"" + group + "\"";
+}
+
+function parseRules(source) {
+  var rules = [], errors = [], aggregated = false, bad = false, i, k;
+  var raw = readText(source).trim();
+  if (raw === "") {
+    return {rules: rules, errors: [{code: "empty-rules", message: "Paste the role's rules as JSON first."}], aggregated: false};
+  }
+  var doc;
+  try {
+    doc = JSON.parse(raw);
+  } catch (error) {
+    return {rules: rules, errors: [{code: "bad-json", message: "The rules are not valid JSON (" + error.message + ")."}], aggregated: false};
+  }
+  var list;
+  if (Array.isArray(doc)) {
+    list = doc;
+  } else if (isPlainObject(doc) && Array.isArray(doc.rules)) {
+    list = doc.rules;
+    aggregated = isPlainObject(doc.aggregationRule);
+  } else {
+    return {rules: rules, errors: [{code: "bad-shape", message: "Paste the rules array itself, or a Role or ClusterRole object that carries one."}], aggregated: false};
+  }
+  for (i = 0; i < list.length; i += 1) {
+    var rule = list[i], n = i + 1, unknown = [];
+    if (!isPlainObject(rule)) {
+      errors.push({code: "rule-not-object", message: "Rule " + n + " is not a JSON object."});
+      continue;
+    }
+    var keys = Object.keys(rule);
+    for (k = 0; k < keys.length; k += 1) {
+      if (RULE_FIELDS.indexOf(keys[k]) === -1) unknown.push("\"" + keys[k] + "\"");
+    }
+    if (unknown.length) {
+      errors.push({code: "unknown-field", message: "Rule " + n + " carries " + unknown.join(", ") + "; a policy rule has only apiGroups, resources, resourceNames, verbs and nonResourceURLs."});
+      continue;
+    }
+    if (!stringsOnly(rule.verbs, false)) {
+      errors.push({code: "bad-verbs", message: "Rule " + n + " needs a verbs array of non-empty strings, such as [\"get\"] or [\"*\"]."});
+      continue;
+    }
+    var hasUrls = rule.nonResourceURLs !== undefined, hasResources = rule.resources !== undefined;
+    if (hasUrls && hasResources) {
+      errors.push({code: "mixed-rule", message: "Rule " + n + " has both resources and nonResourceURLs; a rule is either a resource rule or a URL rule."});
+      continue;
+    }
+    if (!hasUrls && !hasResources) {
+      errors.push({code: "missing-resources", message: "Rule " + n + " has neither resources nor nonResourceURLs, so it grants nothing."});
+      continue;
+    }
+    bad = false;
+    if (hasUrls) {
+      if (!stringsOnly(rule.nonResourceURLs, false)) {
+        errors.push({code: "bad-urls", message: "Rule " + n + " needs a nonResourceURLs array of non-empty strings."});
+        continue;
+      }
+      for (k = 0; k < rule.nonResourceURLs.length; k += 1) {
+        if (rule.nonResourceURLs[k].charAt(0) !== "/") bad = true;
+      }
+      if (bad) {
+        errors.push({code: "bad-urls", message: "Rule " + n + " has a nonResourceURL that does not start with \"/\"."});
+        continue;
+      }
+    } else {
+      if (!stringsOnly(rule.apiGroups, true)) {
+        errors.push({code: "bad-api-groups", message: "Rule " + n + " needs an apiGroups array; use [\"\"] for the core group."});
+        continue;
+      }
+      if (!stringsOnly(rule.resources, false)) {
+        errors.push({code: "bad-resources", message: "Rule " + n + " needs a resources array such as [\"pods\"] or [\"pods/log\"]."});
+        continue;
+      }
+      for (k = 0; k < rule.resources.length; k += 1) {
+        if (rule.resources[k].indexOf("*/") === 0) bad = true;
+      }
+      if (bad) {
+        errors.push({code: "wildcard-subresource", message: "Rule " + n + " lists \"*/...\"; write each resource/subresource pair (deployments/scale, pods/scale) because the page does not model a wildcard resource with a subresource."});
+        continue;
+      }
+    }
+    if (rule.resourceNames !== undefined) {
+      if (!Array.isArray(rule.resourceNames) || (rule.resourceNames.length > 0 && !stringsOnly(rule.resourceNames, false))) {
+        errors.push({code: "bad-resource-names", message: "Rule " + n + " needs resourceNames to be an array of object names, or an empty array for every object."});
+        continue;
+      }
+    }
+    rules.push({
+      n: n,
+      verbs: rule.verbs.slice(),
+      apiGroups: hasUrls ? null : rule.apiGroups.slice(),
+      resources: hasUrls ? null : rule.resources.slice(),
+      resourceNames: rule.resourceNames ? rule.resourceNames.slice() : [],
+      nonResourceURLs: hasUrls ? rule.nonResourceURLs.slice() : null
+    });
+  }
+  return {rules: rules, errors: errors, aggregated: aggregated};
+}
+
+function parseRequest(input) {
+  var errors = [];
+  var request = {
+    binding: readText(input.binding) === "clusterrolebinding" ? "clusterrolebinding" : "rolebinding",
+    kind: readText(input.kind) === "nonresource" ? "nonresource" : "resource",
+    verb: readText(input.verb).trim(),
+    apiGroup: readText(input.apiGroup).trim(),
+    resource: "",
+    subresource: "",
+    name: readText(input.name).trim(),
+    scope: readText(input.scope) === "cluster" ? "cluster" : "namespaced",
+    url: readText(input.url).trim()
+  };
+  if (request.verb === "") {
+    errors.push({code: "missing-verb", message: "Enter the verb the request checks, such as get or list."});
+  } else if (request.verb === "*") {
+    errors.push({code: "wildcard-verb", message: "A request never asks for \"*\"; enter the verb it checks, such as get."});
+  } else if (!/^[a-z][a-z0-9]*$/.test(request.verb)) {
+    errors.push({code: "bad-verb", message: "A verb is lowercase letters and digits, such as get, deletecollection or use; \"" + request.verb + "\" is not."});
+  }
+  if (request.kind === "resource") {
+    var resourceText = readText(input.resource).trim();
+    if (request.apiGroup === "*") {
+      errors.push({code: "bad-api-group", message: "A request names one API group; \"*\" is only a wildcard inside a rule."});
+    } else if (request.apiGroup !== "" && !/^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$/.test(request.apiGroup)) {
+      errors.push({code: "bad-api-group", message: "An API group is a DNS name such as apps or example.com; leave the field empty for the core group."});
+    }
+    if (resourceText === "") {
+      errors.push({code: "missing-resource", message: "Enter the resource the request targets, such as pods or pods/log."});
+    } else {
+      var parts = resourceText.split("/"), badPart = "";
+      if (parts.length > 2 || parts[0] === "" || (parts.length === 2 && parts[1] === "")) {
+        errors.push({code: "bad-resource", message: "Write the resource as pods or resource/subresource, for example pods/log."});
+      } else {
+        for (var i = 0; i < parts.length; i += 1) {
+          if (!/^[a-z0-9]([-a-z0-9]*[a-z0-9])?$/.test(parts[i])) badPart = parts[i];
+        }
+        if (badPart !== "") {
+          errors.push({code: "bad-resource", message: "\"" + badPart + "\" is not a lowercase resource name; the API calls a Pod pods and its log subresource pods/log."});
+        } else {
+          request.resource = parts[0];
+          request.subresource = parts.length === 2 ? parts[1] : "";
+        }
+      }
+    }
+    if (request.name !== "" && (request.name.length > 253 || /\s/.test(request.name))) {
+      errors.push({code: "bad-name", message: "An object name is at most 253 characters and carries no spaces."});
+    }
+  } else {
+    if (request.url === "") {
+      errors.push({code: "missing-url", message: "Enter the non-resource URL the request targets, such as /healthz."});
+    } else if (request.url.charAt(0) !== "/") {
+      errors.push({code: "bad-url", message: "A non-resource URL starts with \"/\", for example /healthz."});
+    } else if (request.url.length > 2048 || /\s/.test(request.url)) {
+      errors.push({code: "bad-url", message: "A non-resource URL is at most 2048 characters and carries no spaces."});
+    }
+  }
+  return {request: request, errors: errors};
+}
+
+function verbsMatch(rule, verb) {
+  return rule.verbs.indexOf("*") !== -1 || rule.verbs.indexOf(verb) !== -1;
+}
+
+function groupMatches(rule, group) {
+  return rule.apiGroups.indexOf("*") !== -1 || rule.apiGroups.indexOf(group) !== -1;
+}
+
+function resourceMatches(rule, request) {
+  var want = request.subresource === "" ? request.resource : request.resource + "/" + request.subresource;
+  for (var i = 0; i < rule.resources.length; i += 1) {
+    if (rule.resources[i] === "*" || rule.resources[i] === want) return true;
+  }
+  return false;
+}
+
+function urlMatches(rule, url) {
+  for (var i = 0; i < rule.nonResourceURLs.length; i += 1) {
+    var entry = rule.nonResourceURLs[i];
+    if (entry === url) return true;
+    if (entry.length > 1 && entry.charAt(entry.length - 1) === "*" && url.indexOf(entry.slice(0, -1)) === 0) return true;
+  }
+  return false;
+}
+
+function namesVerdict(rule, request) {
+  var names = rule.resourceNames;
+  if (!names || names.length === 0) return {ok: true};
+  if (request.verb === "deletecollection") {
+    return {ok: false, reason: "names-deletecollection", why: "A deletecollection request cannot be restricted by resource name."};
+  }
+  if (request.verb === "create" && request.subresource === "") {
+    return {ok: false, reason: "names-create", why: "A top-level create cannot be restricted by resource name, because the new object's name is not known when it is authorized."};
+  }
+  if (request.name === "") {
+    if (request.verb === "list" || request.verb === "watch") {
+      return {ok: false, reason: "names-selector", why: "The rule is limited to " + names.join(", ") + ", so the list or watch needs a metadata.name field selector that picks one of them."};
+    }
+    return {ok: false, reason: "names-need-name", why: "The rule is limited to " + names.join(", ") + "; name the object."};
+  }
+  if (names.indexOf(request.name) === -1) {
+    return {ok: false, reason: "names-other", why: "The rule is limited to " + names.join(", ") + ", not " + request.name + "."};
+  }
+  return {ok: true};
+}
+
+function requestText(request) {
+  if (request.kind === "nonresource") return request.verb + " " + request.url;
+  return request.verb + " " + (request.subresource === "" ? request.resource : request.resource + "/" + request.subresource) + " in " + displayGroup(request.apiGroup);
+}
+
+function matchRule(rule, request) {
+  if (request.kind === "nonresource") {
+    if (!rule.nonResourceURLs) {
+      return {matched: false, reason: "resource-rule", why: "A resource rule; a URL request is matched only by nonResourceURLs."};
+    }
+    if (!verbsMatch(rule, request.verb)) {
+      return {matched: false, reason: "verbs", why: "The rule's verbs " + quotedList(rule.verbs) + " do not include \"" + request.verb + "\"."};
+    }
+    if (!urlMatches(rule, request.url)) {
+      return {matched: false, reason: "url", why: "No nonResourceURLs entry covers \"" + request.url + "\"."};
+    }
+    return {matched: true, reason: "matched", why: "The rule covers \"" + request.url + "\" for " + request.verb + "."};
+  }
+  if (!rule.resources) {
+    return {matched: false, reason: "url-rule", why: "A nonResourceURLs rule; a resource request is matched only by resources."};
+  }
+  if (!verbsMatch(rule, request.verb)) {
+    return {matched: false, reason: "verbs", why: "The rule's verbs " + quotedList(rule.verbs) + " do not include \"" + request.verb + "\"."};
+  }
+  if (!groupMatches(rule, request.apiGroup)) {
+    return {matched: false, reason: "api-group", why: "The rule's API groups " + quotedList(rule.apiGroups) + " do not include " + displayGroup(request.apiGroup) + "."};
+  }
+  if (!resourceMatches(rule, request)) {
+    return {matched: false, reason: "resource", why: "The rule's resources " + quotedList(rule.resources) + " do not include \"" + (request.subresource === "" ? request.resource : request.resource + "/" + request.subresource) + "\"."};
+  }
+  var names = namesVerdict(rule, request);
+  if (!names.ok) return {matched: false, reason: names.reason, why: names.why};
+  return {matched: true, reason: "matched", why: "The rule grants " + request.verb + " on " + (request.subresource === "" ? request.resource : request.resource + "/" + request.subresource) + "."};
+}
+
+function ruleLabel(rule) {
+  var verbs = rule.verbs.join(", ");
+  if (rule.nonResourceURLs) return verbs + " · URL " + rule.nonResourceURLs.join(", ");
+  var groups = rule.apiGroups.map(function (group) { return group === "" ? "core" : group; }).join(", ");
+  return verbs + " · " + groups + "/" + rule.resources.join(", ");
+}
+
+function evaluate(input) {
+  input = input || {};
+  var parsed = parseRules(input.rules);
+  var checked = parseRequest(input);
+  var errors = parsed.errors.concat(checked.errors);
+  if (errors.length) {
+    return {ok: false, errors: errors, verdict: "", allowed: false, matchedRule: null, reason: "invalid", rules: [], notes: [], request: checked.request, aggregated: parsed.aggregated, summary: ""};
+  }
+  var request = checked.request, rows = [], matched = null, i, verdict, reason, summary;
+  var blocked = request.binding === "rolebinding" && (request.kind === "nonresource" || request.scope === "cluster");
+  if (blocked) {
+    for (i = 0; i < parsed.rules.length; i += 1) {
+      rows.push({
+        n: parsed.rules[i].n,
+        label: ruleLabel(parsed.rules[i]),
+        matched: false,
+        reason: "scope",
+        why: request.kind === "nonresource" ? "A URL rule only applies through a ClusterRoleBinding." : "A RoleBinding grants nothing for a cluster-scoped resource."
+      });
+    }
+    verdict = "denied";
+    reason = "binding-scope";
+  } else if (parsed.rules.length === 0) {
+    verdict = "denied";
+    reason = "empty-role";
+  } else {
+    for (i = 0; i < parsed.rules.length; i += 1) {
+      var outcome = matchRule(parsed.rules[i], request);
+      rows.push({n: parsed.rules[i].n, label: ruleLabel(parsed.rules[i]), matched: outcome.matched, reason: outcome.reason, why: outcome.why});
+      if (outcome.matched && matched === null) matched = i + 1;
+    }
+    verdict = matched === null ? "denied" : "allowed";
+    reason = matched === null ? "no-match" : "matched";
+  }
+
+  var notes = [];
+  if (parsed.aggregated) {
+    notes.push({code: "aggregated", message: "This object carries an aggregationRule: the control plane fills its rules from the ClusterRoles the selector matches, so the real policy can grant more than the rules pasted here."});
+  }
+  if (matched !== null) {
+    var winner = parsed.rules[matched - 1];
+    var wild = winner.verbs.indexOf("*") !== -1 ||
+      (winner.resources && winner.resources.indexOf("*") !== -1) ||
+      (winner.apiGroups && winner.apiGroups.indexOf("*") !== -1);
+    if (wild) {
+      notes.push({code: "wildcard", message: "Rule " + matched + " uses a wildcard, which also covers resources, verbs and API groups added in later releases."});
+    }
+    if (winner.resourceNames && winner.resourceNames.length > 0) {
+      notes.push({code: "resource-names", message: "The grant is limited to the named objects; a list or watch also needs a metadata.name field selector for one of them."});
+    }
+  }
+  if (request.binding === "rolebinding" && parsed.rules.length > 0) {
+    for (i = 0; i < parsed.rules.length; i += 1) {
+      if (parsed.rules[i].nonResourceURLs) {
+        notes.push({code: "url-rule-in-rolebinding", message: "A rule on nonResourceURLs has no effect through a RoleBinding; only a ClusterRoleBound to the cluster grants a URL."});
+        break;
+      }
+    }
+  }
+
+  if (verdict === "allowed") {
+    summary = "Rule " + matched + " of " + parsed.rules.length + " grants " + requestText(request) + " through a " + (request.binding === "clusterrolebinding" ? "ClusterRoleBinding" : "RoleBinding") + ".";
+  } else if (reason === "binding-scope") {
+    summary = "A RoleBinding covers one namespace, so it cannot grant " + (request.kind === "nonresource" ? "a non-resource URL" : requestText(request) + " as a cluster-scoped resource") + "; that needs a ClusterRole bound with a ClusterRoleBinding.";
+  } else if (reason === "empty-role") {
+    summary = "The rules array is empty, so the role grants nothing.";
+  } else {
+    summary = "No pasted rule matches every part of " + requestText(request) + ", so RBAC allows nothing.";
+  }
+
+  return {
+    ok: true,
+    errors: [],
+    verdict: verdict,
+    allowed: verdict === "allowed",
+    matchedRule: matched,
+    reason: reason,
+    request: request,
+    rules: rows,
+    notes: notes,
+    aggregated: parsed.aggregated,
+    summary: summary
+  };
+}
+
+return {
+  evaluate: evaluate,
+  DEFAULT_RULES: DEFAULT_RULES,
+  DEFAULT_REQUEST: DEFAULT_REQUEST,
+  VERB_SUGGESTIONS: VERB_SUGGESTIONS
+};
+})();
+/* kubernetes-rbac-core:end */
+(function () {
+"use strict";
+var core = KubernetesRbacCore;
+var form = document.getElementById("rbac-form");
+var rulesEl = document.getElementById("rules");
+var bindingEl = document.getElementById("binding");
+var kindEl = document.getElementById("kind");
+var verbEl = document.getElementById("verb");
+var groupEl = document.getElementById("apiGroup");
+var resourceEl = document.getElementById("resource");
+var nameEl = document.getElementById("name");
+var scopeEl = document.getElementById("scope");
+var urlEl = document.getElementById("url");
+var statusEl = document.getElementById("status");
+var verdictEl = document.getElementById("verdict");
+var summaryEl = document.getElementById("summary");
+var errorsEl = document.getElementById("errors");
+var ruleWrap = document.getElementById("rule-wrap");
+var rowsEl = document.getElementById("rule-rows");
+var warningsEl = document.getElementById("warnings");
+
+function esc(value) {
+  return String(value).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+
+function currentInput() {
+  return {
+    rules: rulesEl.value,
+    binding: bindingEl.value,
+    kind: kindEl.value,
+    verb: verbEl.value,
+    apiGroup: groupEl.value,
+    resource: resourceEl.value,
+    name: nameEl.value,
+    scope: scopeEl.value,
+    url: urlEl.value
+  };
+}
+
+function syncFields() {
+  var nonResource = kindEl.value === "nonresource";
+  var fields = document.querySelectorAll(".resource-only");
+  for (var i = 0; i < fields.length; i += 1) {
+    fields[i].hidden = nonResource;
+  }
+  document.querySelector(".url-only").hidden = !nonResource;
+}
+
+function render(result) {
+  errorsEl.innerHTML = "";
+  rowsEl.innerHTML = "";
+  warningsEl.innerHTML = "";
+  if (!result.ok) {
+    verdictEl.className = "verdict bad";
+    verdictEl.textContent = "Request not evaluated";
+    summaryEl.textContent = result.errors.length === 1 ? "One thing to fix." : result.errors.length + " things to fix.";
+    statusEl.className = "status bad";
+    statusEl.textContent = "Fix the input to see a decision.";
+    ruleWrap.hidden = true;
+    var items = "";
+    result.errors.forEach(function (error) {
+      items += "<li>" + esc(error.message) + "</li>";
+    });
+    errorsEl.innerHTML = items;
+    return;
+  }
+  verdictEl.className = "verdict " + (result.allowed ? "ok" : "bad");
+  verdictEl.textContent = result.allowed ? "Allowed" : "Denied";
+  var badge = document.createElement("span");
+  badge.className = "badge";
+  badge.textContent = result.allowed ? "rule " + result.matchedRule + " matches" : result.reason.replace(/-/g, " ");
+  verdictEl.appendChild(badge);
+  summaryEl.textContent = result.summary;
+  statusEl.className = "status " + (result.allowed ? "ok" : "bad");
+  statusEl.textContent = result.allowed ? "RBAC allows this request." : "RBAC allows nothing for this request.";
+
+  var html = "";
+  result.rules.forEach(function (row) {
+    html += "<tr><td>" + row.n + "</td><td><code>" + esc(row.label) + "</code></td><td class=\"" + (row.matched ? "yes" : "no") + "\">" +
+      (row.matched ? "match" : "no") + "</td><td>" + esc(row.why) + "</td></tr>";
+  });
+  rowsEl.innerHTML = html;
+  ruleWrap.hidden = result.rules.length === 0;
+
+  var notes = "";
+  result.notes.forEach(function (note) {
+    notes += "<li>" + esc(note.message) + "</li>";
+  });
+  warningsEl.innerHTML = notes;
+}
+
+function run() {
+  render(core.evaluate(currentInput()));
+}
+
+function setValues(values) {
+  rulesEl.value = values.rules;
+  bindingEl.value = values.binding;
+  kindEl.value = values.kind;
+  verbEl.value = values.verb;
+  groupEl.value = values.apiGroup;
+  resourceEl.value = values.resource;
+  nameEl.value = values.name;
+  scopeEl.value = values.scope;
+  urlEl.value = values.url;
+  syncFields();
+}
+
+form.addEventListener("submit", function (event) {
+  event.preventDefault();
+  run();
+});
+
+kindEl.addEventListener("change", function () {
+  syncFields();
+  run();
+});
+
+document.getElementById("reset").addEventListener("click", function () {
+  setValues(core.DEFAULT_REQUEST);
+  rulesEl.value = core.DEFAULT_RULES;
+  run();
+  rulesEl.focus();
+});
+
+document.getElementById("example").addEventListener("click", function () {
+  setValues({
+    rules: [
+      '[',
+      '  {"apiGroups": [""], "resources": ["pods", "pods/log"], "verbs": ["get", "list"]},',
+      '  {"apiGroups": [""], "resources": ["configmaps"], "resourceNames": ["app-config"], "verbs": ["get", "update"]}',
+      ']'
+    ].join("\n"),
+    binding: "rolebinding",
+    kind: "resource",
+    verb: "get",
+    apiGroup: "",
+    resource: "configmaps",
+    name: "app-config",
+    scope: "namespaced",
+    url: ""
+  });
+  run();
+});
+
+setValues(core.DEFAULT_REQUEST);
+rulesEl.value = core.DEFAULT_RULES;
+run();
+})();
+</script>
+</body>
+</html>
