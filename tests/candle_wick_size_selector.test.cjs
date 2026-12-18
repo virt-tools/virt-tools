@@ -256,9 +256,9 @@ assert.ok(html.includes('id="example"'), 'the example button exists');
 assert.ok(!/fetch\(|XMLHttpRequest|form\.action/.test(html), 'the page never sends anything');
 
 // Growth pins for this cycle.
-assert.equal(catalog.tools.length, 3050, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2788, 'public tools');
-assert.equal(catalog.tools.filter((tool) => tool.category === 'Crafts & Hobbies').length, 78,
+assert.equal(catalog.tools.length, 3051, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2789, 'public tools');
+assert.equal(catalog.tools.filter((tool) => tool.category === 'Crafts & Hobbies').length, 79,
   'Crafts & Hobbies count');
 
 console.log(`${slug}: ${record.testCases.length} catalog cases, 84 chart rows, band resolution, `
