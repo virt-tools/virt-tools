@@ -138,9 +138,9 @@ refusal(input('heavy', 'kg', 65, 10, 2.5, 100), 'Enter a dry substrate weight of
 assert.equal(M.plan(input(5, 'KG', 65, 10, 2.5, 100)).unit, 'kg', 'the unit is case folded');
 
 // ---- Totals and the category count.
-assert.equal(catalog.tools.length, 3055, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2793, 'public tools');
-assert.equal(catalog.tools.filter((tool) => tool.category === 'Home & Garden').length, 77, 'Home & Garden count');
+assert.equal(catalog.tools.length, 3056, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2794, 'public tools');
+assert.equal(catalog.tools.filter((tool) => tool.category === 'Home & Garden').length, 78, 'Home & Garden count');
 
 // ---- The record is unique and internally consistent.
 const owners = new Map();
