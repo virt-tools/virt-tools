@@ -46,9 +46,9 @@ for (const source of record.sources) {
 assert.match(record.sources[0].url, /Langelier_saturation_index/, 'the first source documents the index');
 assert.match(record.sources[1].url, /langelier/, 'the second source documents the formula');
 
-assert.equal(catalog.tools.length, 3066, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2804, 'public tools');
-assert.equal(catalog.tools.filter((tool) => tool.category === 'Environment').length, 79, 'Environment count');
+assert.equal(catalog.tools.length, 3067, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2805, 'public tools');
+assert.equal(catalog.tools.filter((tool) => tool.category === 'Environment').length, 80, 'Environment count');
 
 // The slug, name and aliases must not be shared with another record.
 for (const tool of catalog.tools) {

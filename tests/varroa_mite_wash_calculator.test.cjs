@@ -180,8 +180,8 @@ assert.ok(record.sources.some((source) => source.url.includes('nationalbeeunit.c
 assert.ok(record.sources.some((source) => source.url.includes('varroa.org.au')), 'the Australian program is cited');
 assert.ok(!/\bbearer\b/i.test(JSON.stringify(record)), 'no feedback identifiers');
 
-assert.equal(catalog.tools.length, 3066, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2804, 'public tools');
+assert.equal(catalog.tools.length, 3067, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2805, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Home & Garden').length, 79, 'Home & Garden count');
 
 // ---- Every catalog case replays through the same core the page uses.

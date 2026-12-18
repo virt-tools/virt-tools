@@ -223,9 +223,9 @@ for (const tag of ['metar', 'aviation-weather', 'flight-category']) {
 }
 
 // ---- Catalog totals and the category this tool joins.
-assert.equal(catalog.tools.length, 3066, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2804, 'public tools');
-assert.equal(catalog.tools.filter((tool) => tool.category === 'Environment').length, 79, 'Environment count');
+assert.equal(catalog.tools.length, 3067, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2805, 'public tools');
+assert.equal(catalog.tools.filter((tool) => tool.category === 'Environment').length, 80, 'Environment count');
 
 // ---- Page contract.
 assert.ok(/<h1>METAR Weather Report Decoder<\/h1>/.test(html), 'heading');
