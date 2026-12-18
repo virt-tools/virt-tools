@@ -183,8 +183,8 @@ assert.equal(record.maturity, 'draft');
 assert.equal(record.listed, true);
 assert.equal(record.sources.length, 4);
 for (const source of record.sources) assert.match(source.url, /^https:\/\//);
-assert.equal(catalog.tools.filter((tool) => tool.category === 'Audio').length, 78, 'Audio count');
-assert.equal(catalog.tools.length, 3047, 'catalog total');
+assert.equal(catalog.tools.filter((tool) => tool.category === 'Audio').length, 79, 'Audio count');
+assert.equal(catalog.tools.length, 3048, 'catalog total');
 
 const kinds = record.testCases.reduce((acc, item) => {
   acc[item.kind] = (acc[item.kind] || 0) + 1;
