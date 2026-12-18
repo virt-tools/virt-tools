@@ -373,9 +373,9 @@ assert.deepEqual(kinds, { golden: 6, boundary: 6, validation: 14 }, 'case mix');
 assert.ok(checked >= 60, 'the cases replay many fields: ' + checked);
 
 // ---------- Counts the release ships.
-assert.equal(catalog.tools.length, 3069, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2807, 'public tools');
-assert.equal(catalog.tools.filter((tool) => tool.category === 'Video').length, 78, 'Video count');
+assert.equal(catalog.tools.length, 3070, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2808, 'public tools');
+assert.equal(catalog.tools.filter((tool) => tool.category === 'Video').length, 79, 'Video count');
 
 // ---------- Uniqueness.
 const others = catalog.tools.filter((tool) => tool.slug !== slug);
@@ -394,7 +394,7 @@ const workbenches = JSON.parse(fs.readFileSync(path.join(root, 'data/formula-wor
 assert.ok(JSON.stringify(workbenches).indexOf(slug) === -1, 'not a formula workbench');
 const pageDirs = fs.readdirSync(path.join(root, 'frontend', 'tools'), { withFileTypes: true })
   .filter((entry) => entry.isDirectory()).length;
-assert.equal(pageDirs, 2807, 'one page per listed tool');
+assert.equal(pageDirs, 2808, 'one page per listed tool');
 
 // ---------- The record itself.
 assert.equal(record.category, 'Video');

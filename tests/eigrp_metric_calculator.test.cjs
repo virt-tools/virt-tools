@@ -203,8 +203,8 @@ for (const testCase of record.testCases) {
 assert.deepEqual(counts, { golden: 6, boundary: 7, validation: 7 }, 'case mix');
 
 // ---- Counts the release ships.
-assert.equal(catalog.tools.length, 3069, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2807, 'public tools');
+assert.equal(catalog.tools.length, 3070, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2808, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'IT & Networking').length, 80,
   'IT & Networking count');
 

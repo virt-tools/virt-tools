@@ -277,8 +277,8 @@ assert.deepEqual(counts, { golden: 6, boundary: 5, validation: 10 });
 assert.equal(record.testCases.length, 21);
 
 // ---- Catalog totals and uniqueness.
-assert.equal(catalog.tools.length, 3069, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2807, 'public tools');
+assert.equal(catalog.tools.length, 3070, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2808, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Geography').length, 79, 'Geography count');
 assert.equal(catalog.tools.filter((tool) => tool.slug === slug).length, 1, 'slug appears once');
 assert.equal(catalog.tools.filter((tool) => tool.name === record.name).length, 1, 'name appears once');
