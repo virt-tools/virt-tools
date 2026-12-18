@@ -32,8 +32,8 @@ assert.equal(record.risk, 'moderate');
 assert.equal(record.maturity, 'draft');
 assert.equal(record.category, 'Oil, Gas & Marine Engineering');
 assert.equal(record.subcategory, 'Estimation & calculation');
-assert.equal(catalog.tools.length, 3053, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2791, 'public tools');
+assert.equal(catalog.tools.length, 3054, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2792, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Oil, Gas & Marine Engineering').length, 78,
   'Oil, Gas & Marine Engineering count');
 assert.equal(record.sources.length, 2, 'both the velocity model and the rate conversion are cited');
