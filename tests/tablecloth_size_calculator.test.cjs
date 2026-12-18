@@ -141,8 +141,9 @@ for (const shape of ['rect', 'round']) {
       for (const match of out.matches) {
         assert.ok(match.minDrop >= out.dropMin - 1e-9, 'a chart row never gives less than the wanted drop');
       }
+      const area = (match) => (shape === 'round' ? match.diameter * match.diameter : match.width * match.length);
       for (let i = 1; i < out.matches.length; i += 1) {
-        assert.ok(out.matches[i].minDrop >= out.matches[i - 1].minDrop, 'chart rows climb in drop');
+        assert.ok(area(out.matches[i]) >= area(out.matches[i - 1]), 'chart rows climb in size');
       }
       const backwards = shape === 'round'
         ? { mode: 'drop', shape: shape, diameter: String(dim), height: '30',
