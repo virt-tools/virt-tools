@@ -212,9 +212,9 @@ for (const testCase of entry.testCases) {
 }
 
 // ---- Catalog totals and the Sports & Outdoors count.
-assert.equal(catalog.tools.length, 3049, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2787, 'public tools');
-assert.equal(catalog.tools.filter((tool) => tool.category === 'Sports & Outdoors').length, 78,
+assert.equal(catalog.tools.length, 3050, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2788, 'public tools');
+assert.equal(catalog.tools.filter((tool) => tool.category === 'Sports & Outdoors').length, 79,
   'Sports & Outdoors count');
 
 // ---- The new name and aliases belong to no other tool.

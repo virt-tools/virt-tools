@@ -55,8 +55,8 @@ const rivals = catalog.tools.filter((tool) => /elastic\s*search/i.test(
 assert.deepEqual(rivals.map((tool) => tool.slug), [slug], 'only the new record plans Elasticsearch shards');
 
 // ---- Catalog totals and the IT & Networking count.
-assert.equal(catalog.tools.length, 3049, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed !== false).length, 2787, 'public tools');
+assert.equal(catalog.tools.length, 3050, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed !== false).length, 2788, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'IT & Networking').length, 79, 'IT & Networking count');
 
 const close = (actual, expected, message) => {
