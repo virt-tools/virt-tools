@@ -257,9 +257,9 @@ assert.deepEqual(counts, { golden: 6, boundary: 7, validation: 7 }, 'case mix');
 assert.ok(checked >= 60, 'the cases replay many fields: ' + checked);
 
 // ---- Counts the release ships.
-assert.equal(catalog.tools.length, 3057, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2795, 'public tools');
-assert.equal(catalog.tools.filter((tool) => tool.category === 'Civil & Geotechnical Engineering').length, 78,
+assert.equal(catalog.tools.length, 3058, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2796, 'public tools');
+assert.equal(catalog.tools.filter((tool) => tool.category === 'Civil & Geotechnical Engineering').length, 79,
   'Civil & Geotechnical Engineering count');
 
 // ---- Uniqueness: no other record shares the slug, name, alias or tag set.
