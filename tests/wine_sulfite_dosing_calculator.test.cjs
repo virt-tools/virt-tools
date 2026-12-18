@@ -240,8 +240,8 @@ assert.equal(new Set(record.aliases).size, record.aliases.length, 'aliases are i
 for (const alias of ['Molecular SO2 Calculator', 'Free SO2 Calculator', 'Sulfite Addition Calculator']) {
   assert.ok(record.aliases.includes(alias), 'alias present: ' + alias);
 }
-assert.equal(catalog.tools.length, 3056, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2794, 'public tools');
+assert.equal(catalog.tools.length, 3057, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2795, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Food').length, 78, 'Food count');
 
 // ---- The slug, name and aliases are unique across every record.
