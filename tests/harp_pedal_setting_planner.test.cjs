@@ -278,8 +278,8 @@ for (const testCase of entry.testCases) {
 }
 
 // ---- Catalog totals and the Music count.
-assert.equal(catalog.tools.length, 3062, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2800, 'public tools');
+assert.equal(catalog.tools.length, 3063, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2801, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Music').length, 78, 'Music count');
 
 // ---- The new name and aliases belong to no other tool.

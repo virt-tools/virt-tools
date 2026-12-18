@@ -125,8 +125,8 @@ try { run({ up: '' }); } catch (error) { assert.equal(error.field, 'up'); }
 try { run({ targetFriction: '99' }); } catch (error) { assert.equal(error.field, 'target-friction'); }
 
 // ---- Catalog record: counts, metadata, uniqueness and every case.
-assert.equal(catalog.tools.length, 3062, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2800, 'public tools');
+assert.equal(catalog.tools.length, 3063, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2801, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Music').length, 78, 'Music count');
 assert.equal(record.category, 'Music');
 assert.equal(record.subcategory, 'Estimation & calculation');

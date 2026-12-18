@@ -64,8 +64,8 @@ for (const tag of ['xpath']) {
 }
 
 // ---- Catalog totals and the Developer count.
-assert.equal(catalog.tools.length, 3062, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed !== false).length, 2800, 'public tools');
+assert.equal(catalog.tools.length, 3063, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed !== false).length, 2801, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Developer').length, 79, 'Developer count');
 
 // ---- Every catalog case replays against the page core.
