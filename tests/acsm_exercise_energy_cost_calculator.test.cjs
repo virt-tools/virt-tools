@@ -41,8 +41,8 @@ assert.equal(record.sources.length, 1, 'one metabolic-equation source');
 assert.match(record.sources[0].url, /^https:\/\/www\.ideafit\.com\//, 'source URL');
 assert.ok(record.sources[0].title.includes('ACSM'), 'source title names the standard');
 
-assert.equal(catalog.tools.length, 3081, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2819, 'public tools');
+assert.equal(catalog.tools.length, 3082, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2820, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Health').length, 63, 'Health count');
 assert.equal(catalog.tools.filter((tool) => tool.slug === slug).length, 1, 'the slug appears once');
 
