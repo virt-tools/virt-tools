@@ -1,0 +1,903 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<script src="/assets/theme-init.js"></script>
+<title>DHCPv6 Message Decoder &mdash; Virtual Tools</title>
+<meta name="description" content="Decode a DHCPv6 message from its hex bytes: the message type and transaction id, every option with its IANA name and decoded value, the IA_NA and IA_PD leases with their addresses, prefixes and lifetimes, and the relay chain.">
+<link rel="stylesheet" href="/assets/style.css">
+<style>
+.field{display:flex;flex-direction:column;gap:6px;margin:0}
+.field label{font-weight:700}
+select#example{font:inherit;padding:9px 10px;border-radius:8px;border:1px solid var(--border,#2a2f3a);
+  background:var(--bg-elev,#171a21);color:var(--text,#e6e6e6);min-height:44px;box-sizing:border-box;max-width:340px;width:100%}
+select#example:focus-visible{outline:2px solid var(--accent,#6ea8fe);outline-offset:2px}
+textarea#hex{box-sizing:border-box;width:100%;min-height:112px;max-width:760px;padding:10px 12px;border-radius:8px;
+  border:1px solid var(--border,#2a2f3a);background:var(--bg-elev,#171a21);color:var(--text,#e6e6e6);
+  font-family:ui-monospace,monospace;font-size:15px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere;
+  resize:vertical;outline:none}
+textarea#hex:focus-visible{outline:2px solid var(--accent,#6ea8fe);outline-offset:1px}
+textarea#hex::placeholder{color:var(--text-dim,#9aa3b2)}
+.hint{color:var(--text-dim,#9aa3b2);font-size:12.5px;margin:10px 0 0;line-height:1.45;max-width:760px}
+.actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:12px 0 0}
+.actions button{font:inherit;font-weight:600;padding:10px 22px;border-radius:8px;border:1px solid var(--accent,#6ea8fe);
+  background:var(--accent,#6ea8fe);color:#0b1017;cursor:pointer;min-height:44px}
+.actions button:hover{filter:brightness(1.08)}
+.actions button:focus-visible{outline:3px solid var(--accent,#6ea8fe);outline-offset:2px}
+.err{color:var(--bad,#f87171);font-size:13px;margin:10px 0 0;min-height:1.2em}
+.out{background:var(--bg-elev,#171a21);border:1px solid var(--border,#2a2f3a);border-radius:10px;padding:16px;margin:16px 0 0}
+.out .label{text-align:center;font-size:11px;letter-spacing:.09em;text-transform:uppercase;color:var(--text-dim,#9aa3b2)}
+.out .big{font-size:clamp(1.1rem,5.2vw,1.7rem);font-weight:800;font-family:ui-monospace,monospace;text-align:center;
+  padding:2px 0 4px;overflow-wrap:anywhere;line-height:1.35}
+.out .sub{text-align:center;color:var(--text-dim,#9aa3b2);font-size:13px;margin:6px 0 0;line-height:1.45;overflow-wrap:anywhere}
+.out .notes{margin:12px 0 0;padding:0;list-style:none;display:grid;gap:6px}
+.out .notes li{font-size:12.5px;line-height:1.45;color:var(--text-dim,#9aa3b2);padding-left:14px;position:relative;overflow-wrap:anywhere}
+.out .notes li::before{content:"!";position:absolute;left:0;color:var(--warn,#fbbf24);font-weight:700}
+.wrap{overflow-x:auto;margin:18px 0 0}
+table.ref{display:table;width:100%;border-collapse:collapse;font-size:13.5px}
+table.ref caption{caption-side:top;text-align:left;color:var(--text-dim,#9aa3b2);font-size:12.5px;padding:0 0 6px}
+table.ref th,table.ref td{border-bottom:1px solid var(--border,#2a2f3a);padding:7px 8px;text-align:left;vertical-align:top}
+table.ref thead th{color:var(--text-dim,#9aa3b2);font-weight:600;font-size:12px;letter-spacing:.03em}
+table.ref tbody th{font-weight:500;width:34%}
+table.ref td{font-family:ui-monospace,monospace;overflow-wrap:anywhere}
+table.ref td.num{font-variant-numeric:tabular-nums;white-space:nowrap}
+#options-table td:nth-child(1){font-family:ui-monospace,monospace;min-width:20ch}
+#options-table td.name{padding-left:calc(8px + var(--indent,0px))}
+.note{color:var(--text-dim,#9aa3b2);font-size:12.5px;line-height:1.55;margin:18px 0 0;max-width:840px}
+@media (max-width:560px){
+  .actions button{flex:1 1 auto}
+  table.ref th,table.ref td{padding:6px 5px;font-size:12.5px}
+  table.ref tbody th{width:40%}
+  .wrap{overflow-x:visible}
+  #options-table thead{display:none}
+  #options-table,#options-table tbody,#options-table tr,#options-table td{display:block;width:100%}
+  #options-table caption{display:block;width:100%;text-align:left;white-space:normal}
+  #options-table tr{display:grid;grid-template-columns:auto 1fr;gap:2px 8px;padding:9px 0;
+    border-bottom:1px solid var(--border,#2a2f3a)}
+  #options-table td{padding:0;border:0;min-width:0}
+  #options-table td:nth-child(1){grid-row:1;grid-column:1 / span 2}
+  #options-table td:nth-child(2){grid-row:2;grid-column:1 / span 2;color:var(--text-dim,#9aa3b2);font-size:11px}
+  #options-table td:nth-child(2)::before{content:"len "}
+  #options-table td:nth-child(3){grid-row:3;grid-column:1 / span 2;font-size:12px}
+  #addresses-table thead{display:none}
+  #addresses-table,#addresses-table tbody,#addresses-table tr,#addresses-table td{display:block;width:100%}
+  #addresses-table tr{display:grid;grid-template-columns:1fr 1fr;gap:2px 8px;padding:9px 0;
+    border-bottom:1px solid var(--border,#2a2f3a)}
+  #addresses-table td{padding:0;border:0;min-width:0}
+  #addresses-table td:nth-child(1){grid-row:1;grid-column:1 / span 2;font-weight:600}
+  #addresses-table td:nth-child(2){grid-row:2;grid-column:1 / span 2;font-size:12px;color:var(--text-dim,#9aa3b2)}
+  #addresses-table td:nth-child(3){grid-row:3;grid-column:1 / span 2;font-size:12px}
+}
+</style>
+</head>
+<body>
+<div id="site-header"></div>
+<main>
+<div class="tool-header">
+<h1>DHCPv6 Message Decoder</h1>
+<p>Paste the hex bytes of a DHCPv6 message and read its type and transaction id, every option with its IANA name and decoded value, the leases inside IA_NA and IA_PD, and the relay chain that carried it.</p>
+</div>
+<div class="panel">
+<form id="dhcpv6-form" novalidate>
+<div class="field">
+<label for="example">Example message</label>
+<select id="example">
+<option value="solicit">SOLICIT with a client DUID</option>
+<option value="advertise">ADVERTISE with a lease</option>
+<option value="relay">RELAY-FORW relay chain</option>
+</select>
+</div>
+<div class="field" style="margin-top:12px">
+<label for="hex">Message bytes (hex)</label>
+<textarea id="hex" rows="6" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="01 0a 1b 2c 00 01 00 0e 00 01 00 01"></textarea>
+</div>
+<p class="hint">Paste the UDP payload only: the message starts with its one-octet type, so a packet capture excerpt that begins with the IPv6 or UDP header will not decode. Spaces, colons, commas, 0x prefixes and dump offset labels are ignored.</p>
+<div class="err" id="err" role="alert" aria-live="polite"></div>
+<div class="actions">
+<button type="submit">Decode</button>
+</div>
+</form>
+<div class="out" id="out" aria-live="polite" aria-atomic="true"></div>
+<div class="wrap">
+<table class="ref" id="summary-table">
+<caption>Message summary</caption>
+<tbody>
+<tr><th scope="row">Message type</th><td id="message-type"></td></tr>
+<tr><th scope="row">Transaction id</th><td id="transaction"></td></tr>
+<tr><th scope="row">Relay chain</th><td id="chain"></td></tr>
+<tr><th scope="row">Options</th><td id="option-count"></td></tr>
+<tr><th scope="row">Bytes decoded</th><td id="byte-length"></td></tr>
+</tbody>
+</table>
+</div>
+<div class="wrap">
+<table class="ref" id="options-table">
+<caption>Options in wire order, with container options nested under the option that carries them</caption>
+<thead><tr><th scope="col">Code and name</th><th scope="col">Length</th><th scope="col">Decoded value</th></tr></thead>
+<tbody id="options"></tbody>
+</table>
+</div>
+<div class="wrap" id="addresses-wrap" hidden>
+<table class="ref" id="addresses-table">
+<caption>Addresses and prefixes carried by the lease options</caption>
+<thead><tr><th scope="col">Address or prefix</th><th scope="col">Lease</th><th scope="col">Lifetimes</th></tr></thead>
+<tbody id="addresses"></tbody>
+</table>
+</div>
+<p class="note" id="method">A client/server message is a one-octet message type, a three-octet transaction id and then options, each a two-octet code, a two-octet length and that many octets of data. A relay message replaces the transaction id with a one-octet hop count, a 16-octet link-address and a 16-octet peer-address, and carries the message it relays inside a Relay Message option, so a relay chain is decoded as nested messages. Option names come from the IANA DHCPv6 Parameters registry and status codes from its Status Codes registry, which is why a code the registry marks obsolete is labelled rather than hidden. The IA_NA and IA_PD options are decoded as leases: a four-octet IAID, the T1 and T2 renewal timers, then IA Address or IA Prefix options with their preferred and valid lifetimes, where 0xffffffff means infinity. A preferred lifetime above the valid lifetime is flagged because the client must discard that lease, and an IA whose T1 is above its T2 is flagged for the same reason. A Relay-forward message at the hop count limit of 8 is flagged, an Option Request that names a code the specification forbids is flagged, and a domain name encoded with a compression pointer is refused because DHCPv6 forbids compression. Message signatures, the Authentication option's contents and the meaning of vendor sub-options are not verified or interpreted here. Nothing is captured or sent; every byte is decoded in your browser.</p>
+</div>
+</main>
+<script src="/assets/app.js"></script>
+<script>
+/* dhcpv6-core:start */
+var DHCPv6Core = (function(){
+  "use strict";
+  var HOP_COUNT_LIMIT = 8;
+  var MAX_OPTIONS = 240;
+  var MAX_NESTING = 8;
+  var INFINITY = 4294967295;
+  var ORO_FORBIDDEN = [1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 12, 13, 14, 15, 16, 18, 19, 20, 25, 26];
+  var OBSOLETE_OPTIONS = {4: "IA_TA", 12: "UNICAST"};
+  var RELAY_TYPES = {12: true, 13: true};
+  var RECONF_TYPES = {5: "RENEW", 6: "REBIND", 11: "INFORMATION-REQUEST"};
+
+  // MSG-TYPES-START
+  var MSG_TYPES = {
+      1: "SOLICIT", 2: "ADVERTISE", 3: "REQUEST", 4: "CONFIRM", 5: "RENEW", 6: "REBIND", 7: "REPLY", 8: "RELEASE", 9: "DECLINE", 10: "RECONFIGURE", 11: "INFORMATION-REQUEST",
+      12: "RELAY-FORW", 13: "RELAY-REPL", 14: "LEASEQUERY", 15: "LEASEQUERY-REPLY", 16: "LEASEQUERY-DONE", 17: "LEASEQUERY-DATA",
+      18: "RECONFIGURE-REQUEST", 19: "RECONFIGURE-REPLY", 20: "DHCPV4-QUERY", 21: "DHCPV4-RESPONSE", 22: "ACTIVELEASEQUERY", 23: "STARTTLS",
+      24: "BNDUPD", 25: "BNDREPLY", 26: "POOLREQ", 27: "POOLRESP", 28: "UPDREQ", 29: "UPDREQALL",
+      30: "UPDDONE", 31: "CONNECT", 32: "CONNECTREPLY", 33: "DISCONNECT", 34: "STATE", 35: "CONTACT",
+      36: "ADDR-REG-INFORM", 37: "ADDR-REG-REPLY"
+    };
+  // MSG-TYPES-END
+  // OPTION-NAMES-START
+  var OPTION_NAMES = {
+      1: "OPTION_CLIENTID", 2: "OPTION_SERVERID", 3: "OPTION_IA_NA", 4: "OPTION_IA_TA",
+      5: "OPTION_IAADDR", 6: "OPTION_ORO", 7: "OPTION_PREFERENCE", 8: "OPTION_ELAPSED_TIME",
+      9: "OPTION_RELAY_MSG", 11: "OPTION_AUTH", 12: "OPTION_UNICAST", 13: "OPTION_STATUS_CODE",
+      14: "OPTION_RAPID_COMMIT", 15: "OPTION_USER_CLASS", 16: "OPTION_VENDOR_CLASS", 17: "OPTION_VENDOR_OPTS",
+      18: "OPTION_INTERFACE_ID", 19: "OPTION_RECONF_MSG", 20: "OPTION_RECONF_ACCEPT", 21: "OPTION_SIP_SERVER_D",
+      22: "OPTION_SIP_SERVER_A", 23: "OPTION_DNS_SERVERS", 24: "OPTION_DOMAIN_LIST", 25: "OPTION_IA_PD",
+      26: "OPTION_IAPREFIX", 27: "OPTION_NIS_SERVERS", 28: "OPTION_NISP_SERVERS", 29: "OPTION_NIS_DOMAIN_NAME",
+      30: "OPTION_NISP_DOMAIN_NAME", 31: "OPTION_SNTP_SERVERS", 32: "OPTION_INFORMATION_REFRESH_TIME", 33: "OPTION_BCMCS_SERVER_D",
+      34: "OPTION_BCMCS_SERVER_A", 36: "OPTION_GEOCONF_CIVIC", 37: "OPTION_REMOTE_ID", 38: "OPTION_SUBSCRIBER_ID",
+      39: "OPTION_CLIENT_FQDN", 40: "OPTION_PANA_AGENT", 41: "OPTION_NEW_POSIX_TIMEZONE", 42: "OPTION_NEW_TZDB_TIMEZONE",
+      43: "OPTION_ERO", 44: "OPTION_LQ_QUERY", 45: "OPTION_CLIENT_DATA", 46: "OPTION_CLT_TIME",
+      47: "OPTION_LQ_RELAY_DATA", 48: "OPTION_LQ_CLIENT_LINK", 49: "OPTION_MIP6_HNIDF", 50: "OPTION_MIP6_VDINF",
+      51: "OPTION_V6_LOST", 52: "OPTION_CAPWAP_AC_V6", 53: "OPTION_RELAY_ID", 54: "OPTION-IPv6_Address-MoS",
+      55: "OPTION-IPv6_FQDN-MoS", 56: "OPTION_NTP_SERVER", 57: "OPTION_V6_ACCESS_DOMAIN", 58: "OPTION_SIP_UA_CS_LIST",
+      59: "OPT_BOOTFILE_URL", 60: "OPT_BOOTFILE_PARAM", 61: "OPTION_CLIENT_ARCH_TYPE", 62: "OPTION_NII",
+      63: "OPTION_GEOLOCATION", 64: "OPTION_AFTR_NAME", 65: "OPTION_ERP_LOCAL_DOMAIN_NAME", 66: "OPTION_RSOO",
+      67: "OPTION_PD_EXCLUDE", 68: "OPTION_VSS", 69: "OPTION_MIP6_IDINF", 70: "OPTION_MIP6_UDINF",
+      71: "OPTION_MIP6_HNP", 72: "OPTION_MIP6_HAA", 73: "OPTION_MIP6_HAF", 74: "OPTION_RDNSS_SELECTION",
+      75: "OPTION_KRB_PRINCIPAL_NAME", 76: "OPTION_KRB_REALM_NAME", 77: "OPTION_KRB_DEFAULT_REALM_NAME", 78: "OPTION_KRB_KDC",
+      79: "OPTION_CLIENT_LINKLAYER_ADDR", 80: "OPTION_LINK_ADDRESS", 81: "OPTION_RADIUS", 82: "OPTION_SOL_MAX_RT",
+      83: "OPTION_INF_MAX_RT", 84: "OPTION_ADDRSEL", 85: "OPTION_ADDRSEL_TABLE", 86: "OPTION_V6_PCP_SERVER",
+      87: "OPTION_DHCPV4_MSG", 88: "OPTION_DHCP4_O_DHCP6_SERVER", 89: "OPTION_S46_RULE", 90: "OPTION_S46_BR",
+      91: "OPTION_S46_DMR", 92: "OPTION_S46_V4V6BIND", 93: "OPTION_S46_PORTPARAMS", 94: "OPTION_S46_CONT_MAPE",
+      95: "OPTION_S46_CONT_MAPT", 96: "OPTION_S46_CONT_LW", 97: "OPTION_4RD", 98: "OPTION_4RD_MAP_RULE",
+      99: "OPTION_4RD_NON_MAP_RULE", 100: "OPTION_LQ_BASE_TIME", 101: "OPTION_LQ_START_TIME", 102: "OPTION_LQ_END_TIME",
+      103: "DHCP Captive-Portal", 104: "OPTION_MPL_PARAMETERS", 105: "OPTION_ANI_ATT", 106: "OPTION_ANI_NETWORK_NAME",
+      107: "OPTION_ANI_AP_NAME", 108: "OPTION_ANI_AP_BSSID", 109: "OPTION_ANI_OPERATOR_ID", 110: "OPTION_ANI_OPERATOR_REALM",
+      111: "OPTION_S46_PRIORITY", 112: "OPTION_MUD_URL_V6", 113: "OPTION_V6_PREFIX64", 114: "OPTION_F_BINDING_STATUS",
+      115: "OPTION_F_CONNECT_FLAGS", 116: "OPTION_F_DNS_REMOVAL_INFO", 117: "OPTION_F_DNS_HOST_NAME", 118: "OPTION_F_DNS_ZONE_NAME",
+      119: "OPTION_F_DNS_FLAGS", 120: "OPTION_F_EXPIRATION_TIME", 121: "OPTION_F_MAX_UNACKED_BNDUPD", 122: "OPTION_F_MCLT",
+      123: "OPTION_F_PARTNER_LIFETIME", 124: "OPTION_F_PARTNER_LIFETIME_SENT", 125: "OPTION_F_PARTNER_DOWN_TIME", 126: "OPTION_F_PARTNER_RAW_CLT_TIME",
+      127: "OPTION_F_PROTOCOL_VERSION", 128: "OPTION_F_KEEPALIVE_TIME", 129: "OPTION_F_RECONFIGURE_DATA", 130: "OPTION_F_RELATIONSHIP_NAME",
+      131: "OPTION_F_SERVER_FLAGS", 132: "OPTION_F_SERVER_STATE", 133: "OPTION_F_START_TIME_OF_STATE", 134: "OPTION_F_STATE_EXPIRATION_TIME",
+      135: "OPTION_RELAY_PORT", 136: "OPTION_V6_SZTP_REDIRECT", 137: "OPTION_S46_BIND_IPV6_PREFIX", 138: "OPTION_IA_LL",
+      139: "OPTION_LLADDR", 140: "OPTION_SLAP_QUAD", 141: "OPTION_V6_DOTS_RI", 142: "OPTION_V6_DOTS_ADDRESS",
+      143: "OPTION-IPv6_Address-ANDSF", 144: "OPTION_V6_DNR", 145: "OPTION_REGISTERED_DOMAIN", 146: "OPTION_FORWARD_DIST_MANAGER",
+      147: "OPTION_REVERSE_DIST_MANAGER", 148: "OPTION_ADDR_REG_ENABLE", 149: "OPTION_IA_SRV6_LOCATOR", 150: "OPTION_IALOCATOR"
+    };
+  // OPTION-NAMES-END
+  // STATUS-NAMES-START
+  var STATUS_NAMES = {
+      0: "Success", 1: "UnspecFail", 2: "NoAddrsAvail", 3: "NoBinding", 4: "NotOnLink",
+      5: "UseMulticast", 6: "NoPrefixAvail", 7: "UnknownQueryType", 8: "MalformedQuery", 9: "NotConfigured",
+      10: "NotAllowed", 11: "QueryTerminated", 12: "DataMissing", 13: "CatchUpComplete", 14: "NotSupported",
+      15: "TLSConnectionRefused", 16: "AddressInUse", 17: "ConfigurationConflict", 18: "MissingBindingInformation", 19: "OutdatedBindingInformation",
+      20: "ServerShuttingDown", 21: "DNSUpdateNotSupported", 22: "ExcessiveTimeSkew", 23: "NoSRv6LocatorAvail"
+    };
+  // STATUS-NAMES-END
+  // DUID-TYPES-START
+  var DUID_TYPES = {
+      1: "DUID-LLT", 2: "DUID-EN", 3: "DUID-LL", 4: "DUID-UUID"
+    };
+  // DUID-TYPES-END
+  // HARDWARE-TYPES-START
+  var HARDWARE_TYPES = {
+      1: "Ethernet", 6: "IEEE 802 Networks", 7: "ARCNET", 15: "Frame Relay",
+      16: "ATM", 17: "HDLC", 18: "Fibre Channel", 19: "ATM",
+      20: "Serial Line", 23: "PPP", 24: "Loopback", 27: "EUI-64",
+      32: "InfiniBand", 71: "IEEE 802.11"
+    };
+  // HARDWARE-TYPES-END
+
+  var EXAMPLES = {
+    solicit: "01 0a 1b 2c 00 01 00 0e 00 01 00 01 27 94 e9 00 aa bb cc 00 11 22 00 08 00 02 00 00 00 06 00 06 00 17 00 18 00 27 00 03 00 28 00 00 00 01 00 00 00 00 00 00 00 00 00 05 00 18 20 01 0d b8 00 01 00 00 00 00 00 00 00 00 01 00 00 00 00 00 00 00 00 00 00 27 00 13 01 04 68 6f 73 74 07 65 78 61 6d 70 6c 65 03 63 6f 6d 00",
+    advertise: "02 0a 1b 2c 00 01 00 0e 00 01 00 01 27 94 e9 00 aa bb cc 00 11 22 00 02 00 0a 00 03 00 01 00 1a 2b 3c 4d 5e 00 07 00 01 ff 00 03 00 28 00 00 00 01 00 00 07 08 00 00 0b 40 00 05 00 18 20 01 0d b8 00 01 00 00 00 00 00 00 00 00 01 00 00 00 0e 10 00 00 1c 20 00 19 00 29 00 00 00 02 00 00 07 08 00 00 0b 40 00 1a 00 19 00 00 0e 10 00 00 1c 20 38 20 01 0d b8 12 00 00 00 00 00 00 00 00 00 00 00 00 17 00 20 20 01 0d b8 00 01 00 00 00 00 00 00 00 00 00 53 20 01 0d b8 00 02 00 00 00 00 00 00 00 00 00 53 00 18 00 1f 07 65 78 61 6d 70 6c 65 03 63 6f 6d 00 04 63 6f 72 70 07 65 78 61 6d 70 6c 65 03 6e 65 74 00 00 20 00 04 00 01 51 80 00 38 00 14 00 01 00 08 20 01 0d b8 00 01 00 00 00 00 00 00 00 00 00 0a",
+    relay: "0c 00 20 01 0d b8 00 01 00 00 00 00 00 00 00 00 00 01 fe 80 00 00 00 00 00 00 02 00 00 ff fe 00 00 01 00 12 00 0c 67 65 2d 30 2f 30 2f 31 2e 31 30 30 00 09 00 8f 0c 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 20 01 0d b8 00 01 00 00 00 00 00 00 00 00 00 01 00 09 00 69 01 0a 1b 2c 00 01 00 0e 00 01 00 01 27 94 e9 00 aa bb cc 00 11 22 00 08 00 02 00 00 00 06 00 06 00 17 00 18 00 27 00 03 00 28 00 00 00 01 00 00 00 00 00 00 00 00 00 05 00 18 20 01 0d b8 00 01 00 00 00 00 00 00 00 00 01 00 00 00 00 00 00 00 00 00 00 27 00 13 01 04 68 6f 73 74 07 65 78 61 6d 70 6c 65 03 63 6f 6d 00",
+  };
+
+  function fail(message){ throw new Error(message); }
+  function isHex(text){ return /^[0-9a-f]+$/i.test(text); }
+  function plural(count, one, many){ return count + " " + (count === 1 ? one : many); }
+  function byteHex(value){
+    var text = (value & 0xff).toString(16);
+    return text.length < 2 ? "0" + text : text;
+  }
+  function hexBytes(bytes, limit){
+    var parts = [], upto = Math.min(bytes.length, limit || bytes.length);
+    for (var at = 0; at < upto; at += 1) parts.push(byteHex(bytes[at]));
+    return parts.join(" ") + (bytes.length > upto ? " ..." : "");
+  }
+  function bigEndian(bytes, at, width){
+    var value = 0;
+    for (var index = 0; index < width; index += 1) value = value * 256 + bytes[at + index];
+    return value;
+  }
+  function groupHex(bytes, from, count){
+    var parts = [];
+    for (var index = 0; index < count; index += 1) parts.push(byteHex(bytes[from + index]));
+    return parts.join(":");
+  }
+
+  function parseBytes(input){
+    var value = input;
+    if (value && typeof value === "object" && !Array.isArray(value)) value = value.hex;
+    var raw = String(value == null ? "" : value);
+    var empty = "Paste the hex bytes of a DHCPv6 message, such as 01 0a 1b 2c 00 01 00 0e.";
+    if (!raw.trim()) fail(empty);
+    var tokens = raw.trim().split(/[\s,;|]+/);
+    var bytes = [];
+    for (var index = 0; index < tokens.length; index += 1){
+      var token = tokens[index];
+      if (!token) continue;
+      if (token.charAt(token.length - 1) === ":"){
+        var label = token.slice(0, -1).replace(/^0x/i, "");
+        if (!isHex(label)) fail("The offset label \"" + token + "\" is not hex.");
+        continue;
+      }
+      var groups = token.split(":");
+      for (var part = 0; part < groups.length; part += 1){
+        var body = groups[part].replace(/^0x/i, "");
+        if (!body || !isHex(body)) fail("\"" + groups[part] + "\" is not a hex byte.");
+        if (body.length % 2) fail("\"" + groups[part] + "\" has an odd number of hex digits.");
+        for (var at = 0; at < body.length; at += 2) bytes.push(parseInt(body.slice(at, at + 2), 16));
+      }
+      if (bytes.length > 4096) fail("Paste at most 4,096 bytes.");
+    }
+    if (!bytes.length) fail(empty);
+    return bytes;
+  }
+
+  function formatIPv6(bytes, from){
+    var groups = [], index;
+    for (index = 0; index < 8; index += 1) groups.push(bigEndian(bytes, from + index * 2, 2));
+    var bestAt = -1, bestLength = 0;
+    for (index = 0; index < 8;){
+      if (groups[index] !== 0){ index += 1; continue; }
+      var end = index;
+      while (end < 8 && groups[end] === 0) end += 1;
+      if (end - index > bestLength){ bestLength = end - index; bestAt = index; }
+      index = end;
+    }
+    function text(group){ return group.toString(16); }
+    if (bestLength > 1){
+      var head = groups.slice(0, bestAt).map(text).join(":");
+      var tail = groups.slice(bestAt + bestLength).map(text).join(":");
+      return head + "::" + tail;
+    }
+    return groups.map(text).join(":");
+  }
+
+  function formatDuration(seconds){
+    if (seconds === INFINITY) return "infinity";
+    var parts = [];
+    var rest = seconds;
+    var days = Math.floor(rest / 86400);
+    rest -= days * 86400;
+    var hours = Math.floor(rest / 3600);
+    rest -= hours * 3600;
+    var minutes = Math.floor(rest / 60);
+    var secs = rest - minutes * 60;
+    if (days) parts.push(days + " d");
+    if (hours) parts.push(hours + " h");
+    if (minutes) parts.push(minutes + " min");
+    if (secs || !parts.length) parts.push(secs + " s");
+    return parts.join(" ");
+  }
+
+  function formatElapsed(hundredths){
+    if (hundredths === 0xffff) return "655.35 s (the field's cap)";
+    var whole = Math.floor(hundredths / 100);
+    var rest = hundredths % 100;
+    return whole + "." + (rest < 10 ? "0" + rest : String(rest)) + " s";
+  }
+
+  function duidTime(seconds){
+    var start = Date.UTC(2000, 0, 1, 0, 0, 0);
+    var when = new Date(start + seconds * 1000);
+    function pad(value){ return value < 10 ? "0" + value : String(value); }
+    return when.getUTCFullYear() + "-" + pad(when.getUTCMonth() + 1) + "-" + pad(when.getUTCDate()) + " " +
+      pad(when.getUTCHours()) + ":" + pad(when.getUTCMinutes()) + ":" + pad(when.getUTCSeconds()) + " UTC";
+  }
+
+  function decodeDuid(bytes, from, length){
+    if (length < 2) fail("A DUID starts with a two-octet type code, so it cannot be shorter than two octets; this one is " + length + ".");
+    var type = bigEndian(bytes, from, 2);
+    var rest = length - 2;
+    var result = {
+      type: type,
+      typeName: DUID_TYPES[type] || "unassigned type " + type,
+      hex: hexBytes(bytes.slice(from, from + length), 16),
+      bodyLength: rest
+    };
+    if (type === 1){
+      if (rest < 7) fail("A DUID-LLT carries a two-octet hardware type, a four-octet time and at least a one-octet link-layer address, so it needs seven octets after the type code; this one has " + rest + ".");
+      result.hardwareType = bigEndian(bytes, from + 2, 2);
+      result.hardwareName = HARDWARE_TYPES[result.hardwareType] || "hardware type " + result.hardwareType;
+      result.time = bigEndian(bytes, from + 4, 4);
+      result.timeText = duidTime(result.time);
+      result.linkLayerAddress = groupHex(bytes, from + 8, rest - 6);
+      result.summary = "DUID-LLT, hardware type " + result.hardwareType + " (" + result.hardwareName + "), created " +
+        result.timeText + ", link-layer address " + result.linkLayerAddress.toUpperCase();
+    } else if (type === 2){
+      if (rest < 5) fail("A DUID-EN carries a four-octet enterprise number and an identifier of at least one octet, so it needs five octets after the type code; this one has " + rest + ".");
+      result.enterprise = bigEndian(bytes, from + 2, 4);
+      result.identifier = hexBytes(bytes.slice(from + 6, from + length), 24);
+      result.summary = "DUID-EN, enterprise number " + result.enterprise + ", identifier " + result.identifier.toUpperCase();
+    } else if (type === 3){
+      if (rest < 3) fail("A DUID-LL carries a two-octet hardware type and a link-layer address, so it needs at least three octets after the type code; this one has " + rest + ".");
+      result.hardwareType = bigEndian(bytes, from + 2, 2);
+      result.hardwareName = HARDWARE_TYPES[result.hardwareType] || "hardware type " + result.hardwareType;
+      result.linkLayerAddress = rest > 2 ? groupHex(bytes, from + 4, rest - 2) : "";
+      result.summary = "DUID-LL, hardware type " + result.hardwareType + " (" + result.hardwareName + "), link-layer address " +
+        result.linkLayerAddress.toUpperCase();
+    } else if (type === 4){
+      if (rest !== 16) fail("A DUID-UUID is a two-octet type code and sixteen octets of UUID, so it is exactly 18 octets; this one is " + length + ".");
+      var uuid = "";
+      for (var index = 0; index < 16; index += 1){
+        if (index === 4 || index === 6 || index === 8 || index === 10) uuid += "-";
+        uuid += byteHex(bytes[from + 2 + index]);
+      }
+      result.uuid = uuid;
+      result.summary = "DUID-UUID " + uuid;
+    } else {
+      result.summary = "DUID of unassigned type " + type + ", " + plural(rest, "octet", "octets") + " of identifier " +
+        hexBytes(bytes.slice(from + 2, from + length), 16).toUpperCase();
+    }
+    return result;
+  }
+
+  function domainName(bytes, from, length){
+    var labels = [], at = from, stop = from + length;
+    if (!length) return {name: "", consumed: 0};
+    while (at < stop){
+      var size = bytes[at];
+      if (size === 0){
+        at += 1;
+        return {name: labels.join("."), consumed: at - from};
+      }
+      if ((size & 0xc0) === 0xc0) fail("The domain name at byte " + from + " of the message uses a compression pointer, which RFC 9915 forbids in DHCPv6 domain names.");
+      if (size > 63) fail("A domain name label is at most 63 octets; this one declares " + size + ".");
+      if (at + 1 + size > stop) fail("The domain name label at byte " + (at - from) + " runs past the end of the option.");
+      var text = "";
+      for (var index = 1; index <= size; index += 1){
+        var code = bytes[at + index];
+        text += code >= 32 && code < 127 ? String.fromCharCode(code) : "\\" + byteHex(code);
+      }
+      labels.push(text);
+      at += 1 + size;
+    }
+    return {name: labels.join("."), consumed: at - from};
+  }
+
+  function optionName(code){
+    return OPTION_NAMES[code] || (code <= 151 ? "Unassigned" : "Unassigned (152-65535)");
+  }
+
+  function readOptions(bytes, from, limit, container, rows, notes, addresses, stats, path){
+    var at = from, options = [];
+    while (at < limit){
+      if (stats.options >= MAX_OPTIONS) fail("Paste a message with at most " + MAX_OPTIONS + " options, including the ones inside IA_NA, IA_PD and Relay Message options.");
+      stats.options += 1;
+      if (limit - at < 4){
+        fail("The option header at byte " + (at - from) + " of " + container + " needs four octets and only " + (limit - at) + " remain.");
+      }
+      var code = bigEndian(bytes, at, 2);
+      var length = bigEndian(bytes, at + 2, 2);
+      if (at + 4 + length > limit){
+        fail("Option " + code + " at byte " + (at - from) + " of " + container + " declares " + length +
+          " octets of data and " + (limit - at - 4) + " remain.");
+      }
+      var option = readOption(bytes, at, code, length, container, rows, notes, addresses, stats, path);
+      options.push(option);
+      at += 4 + length;
+    }
+    return options;
+  }
+
+  function readOption(bytes, at, code, length, container, rows, notes, addresses, stats, path){
+    var start = at + 4;
+    var data = bytes.slice(start, start + length);
+    var name = optionName(code);
+    var option = {code: code, name: name, length: length, offset: at, container: container, children: []};
+    var summary = "";
+    var row = {depth: path, code: code, name: name, length: length, summary: ""};
+    rows.push(row);
+
+    if (OBSOLETE_OPTIONS[code] && (code === 4 || code === 12)){
+      notes.push("Option " + code + " (" + OBSOLETE_OPTIONS[code] + ") is obsoleted by RFC 9915; a peer should ignore it rather than act on it.");
+    }
+
+    function need(minimum, what){
+      if (length < minimum) fail("Option " + code + " (" + name + ") is " + what + ", so it needs at least " + minimum +
+        " octets; this one is " + length + ".");
+    }
+
+    if (code === 1 || code === 2){
+      option.duid = decodeDuid(bytes, start, length);
+      summary = option.duid.summary;
+    } else if (code === 3 || code === 4 || code === 25){
+      if (code === 4){
+        need(4, "a four-octet IAID");
+        option.iaid = bigEndian(bytes, start, 4);
+        option.children = readOptions(bytes, start + 4, start + length, name + " " + option.iaid, rows, notes, addresses, stats, path + 1);
+        summary = "IAID " + option.iaid + ", obsolete temporary-address association, " +
+          plural(option.children.length, "nested option", "nested options");
+      } else {
+        need(12, "an identity association with an IAID and two timers");
+        option.iaid = bigEndian(bytes, start, 4);
+        option.t1 = bigEndian(bytes, start + 4, 4);
+        option.t2 = bigEndian(bytes, start + 8, 4);
+        var kids = readOptions(bytes, start + 12, start + length, name + " " + option.iaid, rows, notes, addresses, stats, path + 1);
+        option.children = kids;
+        summary = "IAID " + option.iaid + ", T1 " + formatDuration(option.t1) + ", T2 " + formatDuration(option.t2) +
+          ", " + plural(kids.length, "nested option", "nested options");
+        if (option.t1 > option.t2 && option.t1 > 0 && option.t2 > 0){
+          notes.push("The " + name + " for IAID " + option.iaid + " has T1 " + formatDuration(option.t1) + " above T2 " +
+            formatDuration(option.t2) + "; a client discards that identity association.");
+        }
+      }
+    } else if (code === 5){
+      need(24, "an address, a preferred lifetime and a valid lifetime");
+      option.address = formatIPv6(bytes, start);
+      option.preferred = bigEndian(bytes, start + 16, 4);
+      option.valid = bigEndian(bytes, start + 20, 4);
+      option.children = readOptions(bytes, start + 24, start + length, "IAADDR " + option.address, rows, notes, addresses, stats, path + 1);
+      summary = option.address + "/128, preferred " + formatDuration(option.preferred) + ", valid " + formatDuration(option.valid);
+      addresses.push({kind: "address", value: option.address + "/128", iaid: null, container: container,
+        preferred: option.preferred, valid: option.valid});
+      if (option.preferred > option.valid){
+        notes.push("The address " + option.address + " has a preferred lifetime above its valid lifetime; a client discards it.");
+      }
+      if (option.address === "::") notes.push("The IA Address option carries the unspecified address ::, which a client should not request.");
+    } else if (code === 26){
+      need(25, "two lifetimes, a prefix length and a sixteen-octet prefix");
+      option.preferred = bigEndian(bytes, start, 4);
+      option.valid = bigEndian(bytes, start + 4, 4);
+      option.prefixLength = bytes[start + 8];
+      if (option.prefixLength > 128) fail("The IA Prefix option declares a prefix length of " + option.prefixLength + "; a prefix is at most 128 bits.");
+      option.prefix = formatIPv6(bytes, start + 9);
+      option.children = readOptions(bytes, start + 25, start + length, "IAPREFIX " + option.prefix + "/" + option.prefixLength, rows, notes, addresses, stats, path + 1);
+      summary = option.prefix + "/" + option.prefixLength + ", preferred " + formatDuration(option.preferred) +
+        ", valid " + formatDuration(option.valid);
+      addresses.push({kind: "prefix", value: option.prefix + "/" + option.prefixLength, iaid: null, container: container,
+        preferred: option.preferred, valid: option.valid});
+      if (option.preferred > option.valid){
+        notes.push("The prefix " + option.prefix + "/" + option.prefixLength + " has a preferred lifetime above its valid lifetime; a client discards it.");
+      }
+    } else if (code === 6){
+      if (length % 2 !== 0) fail("The Option Request option lists two-octet codes, so its length must be even; this one is " + length + ".");
+      var requested = [];
+      for (var position = 0; position < length; position += 2) requested.push(bigEndian(bytes, start + position, 2));
+      option.requested = requested;
+      summary = requested.map(function(item){ return item + " " + optionName(item); }).join(", ");
+      if (!requested.length) summary = "no options requested";
+      requested.forEach(function(item){
+        if (ORO_FORBIDDEN.indexOf(item) > -1){
+          notes.push("The Option Request option asks for option " + item + " (" + optionName(item) +
+            "), which the specification forbids in an ORO.");
+        }
+      });
+    } else if (code === 7){
+      need(1, "a one-octet preference value");
+      if (length !== 1) fail("The Preference option carries exactly one octet; this one is " + length + ".");
+      option.preference = bytes[start];
+      summary = option.preference + (option.preference === 255 ? " (most preferred)" : option.preference === 0 ? " (least preferred)" : "");
+    } else if (code === 8){
+      need(2, "a two-octet elapsed time");
+      if (length !== 2) fail("The Elapsed Time option carries exactly two octets; this one is " + length + ".");
+      option.elapsed = bigEndian(bytes, start, 2);
+      summary = formatElapsed(option.elapsed);
+    } else if (code === 9){
+      if (path >= MAX_NESTING) fail("The relay messages nest more than " + MAX_NESTING + " levels deep.");
+      option.message = readMessage(bytes.slice(start, start + length), path + 1, rows, notes, addresses, stats);
+      option.children = option.message.options;
+      summary = "carries " + option.message.typeName + " with " + plural(option.message.options.length, "option", "options");
+    } else if (code === 11){
+      need(3, "a protocol, an algorithm and a replay detection method");
+      option.authProtocol = bytes[start];
+      option.authAlgorithm = bytes[start + 1];
+      option.authRdm = bytes[start + 2];
+      summary = "protocol " + option.authProtocol + ", algorithm " + option.authAlgorithm + ", RDM " + option.authRdm +
+        ", " + hexBytes(data.slice(3), 12).toUpperCase() + " (not verified here)";
+    } else if (code === 12){
+      need(16, "a sixteen-octet server address");
+      option.address = formatIPv6(bytes, start);
+      summary = option.address + " (obsolete unicast server)";
+    } else if (code === 13){
+      need(2, "a two-octet status code");
+      option.status = bigEndian(bytes, start, 2);
+      option.statusName = STATUS_NAMES[option.status] || "unassigned status " + option.status;
+      option.statusMessage = "";
+      for (var letter = start + 2; letter < start + length; letter += 1){
+        var point = bytes[letter];
+        option.statusMessage += point >= 32 && point < 127 ? String.fromCharCode(point) : "\\" + byteHex(point);
+      }
+      summary = option.status + " " + option.statusName + (option.statusMessage ? ": \"" + option.statusMessage + "\"" : "");
+    } else if (code === 14){
+      if (length !== 0) fail("The Rapid Commit option carries no data, so its length is 0; this one is " + length + ".");
+      summary = "present";
+    } else if (code === 15 || code === 16){
+      var cursor = 0, entries = [];
+      if (code === 16){
+        need(4, "a four-octet enterprise number");
+        option.enterprise = bigEndian(bytes, start, 4);
+        cursor = 4;
+      }
+      while (cursor < length){
+        if (cursor + 2 > length) fail("The " + name + " option's last entry is missing its two-octet length.");
+        var entryLength = bigEndian(bytes, start + cursor, 2);
+        if (cursor + 2 + entryLength > length) fail("A " + name + " entry declares " + entryLength + " octets and runs past the end of the option.");
+        entries.push(bytes.slice(start + cursor + 2, start + cursor + 2 + entryLength));
+        cursor += 2 + entryLength;
+      }
+      option.entries = entries.map(function(entry){ return hexBytes(entry, 16).toUpperCase(); });
+      summary = (option.enterprise != null ? "enterprise " + option.enterprise + ", " : "") +
+        plural(entries.length, "data entry", "data entries") +
+        (entries.length ? ": " + option.entries.join(" | ") : "");
+    } else if (code === 17){
+      need(4, "a four-octet enterprise number");
+      option.enterprise = bigEndian(bytes, start, 4);
+      summary = "enterprise " + option.enterprise + ", " + plural(length - 4, "octet", "octets") + " of sub-options " +
+        hexBytes(data.slice(4), 16).toUpperCase();
+    } else if (code === 18 || code === 37 || code === 38){
+      var printable = true;
+      for (var letter2 = 0; letter2 < data.length; letter2 += 1){
+        if (data[letter2] < 32 || data[letter2] > 126) printable = false;
+      }
+      if (code === 37){
+        need(4, "a four-octet enterprise number");
+        option.enterprise = bigEndian(bytes, start, 4);
+      }
+      option.text = printable && data.length ? String.fromCharCode.apply(null, data) : "";
+      summary = (option.enterprise != null ? "enterprise " + option.enterprise + ", " : "") +
+        (option.text ? "\"" + option.text + "\"" : hexBytes(data, 24).toUpperCase());
+    } else if (code === 19){
+      need(1, "a one-octet message type");
+      if (length !== 1) fail("The Reconfigure Message option carries exactly one octet; this one is " + length + ".");
+      option.reconfType = bytes[start];
+      option.reconfName = RECONF_TYPES[option.reconfType] || "not a reconfigure message type";
+      summary = option.reconfType + " " + option.reconfName;
+      if (!RECONF_TYPES[option.reconfType]){
+        notes.push("The Reconfigure Message option names message type " + option.reconfType +
+          "; only RENEW, REBIND and INFORMATION-REQUEST are allowed there.");
+      }
+    } else if (code === 20){
+      if (length !== 0) fail("The Reconfigure Accept option carries no data, so its length is 0; this one is " + length + ".");
+      summary = "present";
+    } else if (code === 23 || code === 27 || code === 28 || code === 31 || code === 21 || code === 22){
+      if (length % 16 !== 0) fail("The " + name + " option lists sixteen-octet addresses, so its length must be a multiple of 16; this one is " + length + ".");
+      var list = [];
+      for (var slot = 0; slot < length; slot += 16) list.push(formatIPv6(bytes, start + slot));
+      option.addresses = list;
+      summary = list.length ? list.join(", ") : "empty list";
+    } else if (code === 24){
+      var names = [], used = 0;
+      while (used < length){
+        var decoded = domainName(bytes, start + used, length - used);
+        names.push(decoded.name);
+        used += decoded.consumed;
+      }
+      option.domains = names;
+      summary = names.join(", ");
+    } else if (code === 32 || code === 82 || code === 83){
+      if (length !== 4) fail("The " + name + " option carries a four-octet time value; this one is " + length + ".");
+      option.seconds = bigEndian(bytes, start, 4);
+      summary = formatDuration(option.seconds) + " (" + option.seconds + " s)";
+    } else if (code === 39){
+      need(1, "a one-octet flags field and an optional domain name");
+      var flags = bytes[start];
+      option.fqdnFlags = {n: (flags & 4) !== 0, o: (flags & 2) !== 0, s: (flags & 1) !== 0};
+      var flagText = [];
+      if (option.fqdnFlags.n) flagText.push("N");
+      if (option.fqdnFlags.o) flagText.push("O");
+      if (option.fqdnFlags.s) flagText.push("S");
+      option.fqdn = length > 1 ? domainName(bytes, start + 1, length - 1).name : "";
+      summary = (flagText.length ? "flags " + flagText.join(" ") + ", " : "no flags, ") + (option.fqdn ? "name " + option.fqdn : "no name");
+    } else if (code === 59 || code === 60){
+      var text = "";
+      for (var letter3 = 0; letter3 < data.length; letter3 += 1){
+        var point2 = data[letter3];
+        text += point2 >= 32 && point2 < 127 ? String.fromCharCode(point2) : "\\" + byteHex(point2);
+      }
+      option.text = text;
+      summary = "\"" + text + "\"";
+    } else {
+      summary = length ? hexBytes(data, 24).toUpperCase() : "no data";
+    }
+
+    option.summary = summary;
+    row.summary = summary;
+    return option;
+  }
+
+  function readMessage(bytes, depth, rows, notes, addresses, stats){
+    if (!bytes || !bytes.length) fail("The message is empty.");
+    var type = bytes[0];
+    if (type === 0) fail("Message type 0 is reserved, so the first octet of a DHCPv6 message is never 0.");
+    if (type >= 24) fail("Message type " + type + " is a server-to-server message (failover or bulk leasequery), which does not use the client/server or relay layout, so this page does not decode it.");
+    var isRelay = RELAY_TYPES[type] === true;
+    var message = {type: type, typeName: MSG_TYPES[type] || "unassigned type " + type, kind: isRelay ? "relay" : "client"};
+
+    if (isRelay){
+      if (bytes.length < 34){
+        fail("A relay message header is 34 octets: the type, the hop count, the link-address and the peer-address; " +
+          bytes.length + " were pasted.");
+      }
+      message.hopCount = bytes[1];
+      message.linkAddress = formatIPv6(bytes, 2);
+      message.peerAddress = formatIPv6(bytes, 18);
+      message.options = readOptions(bytes, 34, bytes.length, message.typeName, rows, notes, addresses, stats, depth);
+      var relayOptions = message.options.filter(function(option){ return option.code === 9; });
+      if (!relayOptions.length){
+        notes.push("The " + message.typeName + " message carries no Relay Message option, which it must to relay anything.");
+      }
+      if (relayOptions.length > 1){
+        notes.push("The " + message.typeName + " message carries " + relayOptions.length +
+          " Relay Message options; a relay message carries one.");
+      }
+      if (message.hopCount >= HOP_COUNT_LIMIT){
+        notes.push("The hop count is " + message.hopCount + ", at the limit of " + HOP_COUNT_LIMIT +
+          "; a relay agent discards a Relay-forward message at that count.");
+      }
+    } else {
+      if (bytes.length < 4){
+        fail("A client/server message header is four octets: the type and the three-octet transaction id; " +
+          bytes.length + " were pasted.");
+      }
+      message.transactionId = hexBytes(bytes.slice(1, 4)).replace(/ /g, "");
+      message.options = readOptions(bytes, 4, bytes.length, message.typeName, rows, notes, addresses, stats, depth);
+    }
+    message.byteLength = bytes.length;
+    message.optionCount = countOptions(message.options);
+    message.rows = rows;
+    return message;
+  }
+
+  function countOptions(options){
+    var total = 0;
+    options.forEach(function(option){
+      total += 1;
+      if (option.children && option.children.length) total += countOptions(option.children);
+    });
+    return total;
+  }
+
+  function chainOf(message){
+    var chain = [message.typeName];
+    var relay = (message.options || []).filter(function(option){ return option.code === 9 && option.message; })[0];
+    while (relay){
+      chain.push(relay.message.typeName);
+      relay = (relay.message.options || []).filter(function(option){ return option.code === 9 && option.message; })[0];
+    }
+    return chain;
+  }
+
+  function decode(input){
+    var raw = (input && typeof input === "object" && !Array.isArray(input)) ? input.hex : input;
+    var bytes = parseBytes(raw);
+    var notes = [], addresses = [], stats = {options: 0, depth: 1};
+    var message = readMessage(bytes, 1, [], notes, addresses, stats);
+    var chain = chainOf(message);
+    var headline = message.typeName;
+    var subline;
+    if (message.kind === "relay"){
+      subline = "hop count " + message.hopCount + ", link-address " + message.linkAddress + ", peer-address " +
+        message.peerAddress + "; " + plural(message.optionCount, "option", "options") + ", " +
+        plural(message.byteLength, "byte", "bytes");
+    } else {
+      subline = "transaction id " + message.transactionId + "; " + plural(message.optionCount, "option", "options") +
+        ", " + plural(message.byteLength, "byte", "bytes");
+    }
+    if (addresses.length){
+      subline += "; " + plural(addresses.length, "lease", "leases");
+    }
+    return {
+      type: message.type,
+      typeName: message.typeName,
+      kind: message.kind,
+      transactionId: message.transactionId || "",
+      hopCount: message.hopCount,
+      linkAddress: message.linkAddress || "",
+      peerAddress: message.peerAddress || "",
+      byteLength: message.byteLength,
+      optionCount: message.optionCount,
+      chain: chain,
+      rows: message.rows,
+      trail: message.rows.map(function(row){
+        return (row.depth > 1 ? Array(row.depth).join(">") + " " : "") + row.code + " " + row.name + " (" + row.length + ")";
+      }),
+      addresses: addresses,
+      addressValues: addresses.map(function(entry){ return entry.value; }),
+      notes: notes,
+      headline: headline,
+      subline: subline
+    };
+  }
+
+  return {
+    HOP_COUNT_LIMIT: HOP_COUNT_LIMIT,
+    MAX_OPTIONS: MAX_OPTIONS,
+    MAX_NESTING: MAX_NESTING,
+    INFINITY: INFINITY,
+    MSG_TYPES: MSG_TYPES,
+    OPTION_NAMES: OPTION_NAMES,
+    STATUS_NAMES: STATUS_NAMES,
+    DUID_TYPES: DUID_TYPES,
+    ORO_FORBIDDEN: ORO_FORBIDDEN,
+    EXAMPLES: EXAMPLES,
+    parseBytes: parseBytes,
+    formatIPv6: formatIPv6,
+    formatDuration: formatDuration,
+    formatElapsed: formatElapsed,
+    decodeDuid: decodeDuid,
+    optionName: optionName,
+    decode: decode
+  };
+})();
+/* dhcpv6-core:end */
+(function(){
+  "use strict";
+  var C = DHCPv6Core;
+  var els = {
+    form: document.getElementById("dhcpv6-form"),
+    example: document.getElementById("example"),
+    hex: document.getElementById("hex"),
+    err: document.getElementById("err"),
+    out: document.getElementById("out"),
+    messageType: document.getElementById("message-type"),
+    transaction: document.getElementById("transaction"),
+    chain: document.getElementById("chain"),
+    optionCount: document.getElementById("option-count"),
+    byteLength: document.getElementById("byte-length"),
+    options: document.getElementById("options"),
+    addressesWrap: document.getElementById("addresses-wrap"),
+    addresses: document.getElementById("addresses")
+  };
+
+  function line(text, className){
+    var node = document.createElement("div");
+    node.className = className || "sub";
+    node.textContent = text;
+    return node;
+  }
+
+  function placeholder(message){
+    els.out.textContent = "";
+    var node = line(message);
+    node.style.padding = "18px 0 6px";
+    els.out.appendChild(node);
+  }
+
+  function render(result){
+    els.out.textContent = "";
+    els.out.appendChild(line("Decoded message", "label"));
+    els.out.appendChild(line(result.headline, "big"));
+    els.out.appendChild(line(result.subline));
+    if (result.notes.length){
+      var list = document.createElement("ul");
+      list.className = "notes";
+      result.notes.forEach(function(note){
+        var item = document.createElement("li");
+        item.textContent = note;
+        list.appendChild(item);
+      });
+      els.out.appendChild(list);
+    }
+    els.messageType.textContent = result.type + " " + result.typeName;
+    els.transaction.textContent = result.kind === "relay"
+      ? "none; a relay message carries a hop count instead"
+      : result.transactionId;
+    els.chain.textContent = result.chain.join(" > ") + (result.chain.length > 1 ? "" : " (no relay in this message)");
+    els.optionCount.textContent = String(result.optionCount);
+    els.byteLength.textContent = String(result.byteLength);
+
+    els.options.textContent = "";
+    result.rows.forEach(function(row){
+      var tr = document.createElement("tr");
+      var name = document.createElement("td");
+      name.className = "name";
+      name.style.setProperty("--indent", (row.depth - 1) * 12 + "px");
+      name.textContent = row.code + " " + row.name;
+      var length = document.createElement("td");
+      length.className = "num";
+      length.textContent = String(row.length);
+      var summary = document.createElement("td");
+      summary.textContent = row.summary;
+      tr.appendChild(name);
+      tr.appendChild(length);
+      tr.appendChild(summary);
+      els.options.appendChild(tr);
+    });
+
+    els.addresses.textContent = "";
+    els.addressesWrap.hidden = result.addresses.length === 0;
+    result.addresses.forEach(function(entry){
+      var tr = document.createElement("tr");
+      var value = document.createElement("td");
+      value.textContent = entry.value;
+      var lease = document.createElement("td");
+      lease.textContent = entry.container;
+      var lifetimes = document.createElement("td");
+      lifetimes.textContent = "preferred " + C.formatDuration(entry.preferred) + ", valid " + C.formatDuration(entry.valid);
+      tr.appendChild(value);
+      tr.appendChild(lease);
+      tr.appendChild(lifetimes);
+      els.addresses.appendChild(tr);
+    });
+  }
+
+  function decode(announce){
+    var raw = els.hex.value;
+    if (!String(raw).trim()){
+      els.err.textContent = announce ? "Paste the hex bytes of a DHCPv6 message, such as 01 0a 1b 2c 00 01 00 0e." : "";
+      els.options.textContent = "";
+      els.addressesWrap.hidden = true;
+      placeholder("Paste the bytes of a DHCPv6 message to decode it.");
+      return;
+    }
+    var result;
+    try {
+      result = C.decode(raw);
+    } catch (error){
+      els.err.textContent = error.message;
+      els.options.textContent = "";
+      els.addressesWrap.hidden = true;
+      placeholder("Paste the bytes of a DHCPv6 message to decode it.");
+      return;
+    }
+    els.err.textContent = "";
+    render(result);
+  }
+
+  function fit(){
+    els.hex.style.height = "auto";
+    els.hex.style.height = Math.min(360, Math.max(112, els.hex.scrollHeight + 2)) + "px";
+  }
+
+  els.form.addEventListener("submit", function(event){
+    event.preventDefault();
+    fit();
+    decode(true);
+  });
+  els.hex.addEventListener("input", function(){ fit(); decode(false); });
+  els.example.addEventListener("change", function(){
+    els.hex.value = C.EXAMPLES[els.example.value] || els.hex.value;
+    fit();
+    decode(false);
+  });
+  window.addEventListener("resize", fit);
+
+  els.hex.value = C.EXAMPLES.solicit;
+  fit();
+  decode(false);
+})();
+</script>
+</body>
+</html>
