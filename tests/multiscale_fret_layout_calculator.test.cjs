@@ -175,8 +175,8 @@ assert.ok(record.sources.some((source) => source.url.includes('fretfind2d')), 'F
 assert.ok(record.sources.some((source) => source.url.includes('Multi-scale_fingerboard')), 'the multi-scale definition is cited');
 assert.ok(!/\bbearer\b/i.test(JSON.stringify(record)), 'no feedback identifiers');
 
-assert.equal(catalog.tools.length, 3085, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2823, 'public tools');
+assert.equal(catalog.tools.length, 3086, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2824, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Music').length, 79, 'Music count');
 
 // ---- Every catalog case replays through the same core the page uses.
