@@ -201,8 +201,8 @@ assert.equal(new Set(record.aliases).size, record.aliases.length, 'aliases are i
 for (const alias of ['Container Number Validator', 'IMO Number Checker', 'ISO 6346 Check Digit Calculator']) {
   assert.ok(record.aliases.includes(alias), 'alias present: ' + alias);
 }
-assert.equal(catalog.tools.length, 3071, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2809, 'public tools');
+assert.equal(catalog.tools.length, 3072, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2810, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Oil, Gas & Marine Engineering').length, 79, 'marine count');
 
 // ---- Slug, name and aliases are unique across every record.
