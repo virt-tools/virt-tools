@@ -273,8 +273,8 @@ assert.ok(/<option value="c" selected>/.test(html), 'Celsius is the default unit
 
 // The generated set carries the page and the record.
 assert.ok(fs.existsSync(path.join(root, 'frontend/assets/tool-meta', slug + '.json')), 'generated meta exists');
-assert.equal(catalog.tools.length, 3087, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2825, 'public tools');
+assert.equal(catalog.tools.length, 3088, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2826, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Food').length, 79, 'Food count');
 
 console.log('hydrometer-temperature-correction: ' + record.testCases.length + ' catalog cases, ' + swept +
