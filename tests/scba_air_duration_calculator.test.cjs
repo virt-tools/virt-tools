@@ -41,8 +41,8 @@ assert.equal(record.sources.length, 1, 'one duration source');
 assert.match(record.sources[0].url, /^https:\/\/breatheair\.com\//, 'source URL');
 assert.ok(/water capacity/.test(record.sources[0].title), 'source title names the method');
 
-assert.equal(catalog.tools.length, 3083, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2821, 'public tools');
+assert.equal(catalog.tools.length, 3084, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2822, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Safety & Emergency').length, 62, 'Safety count');
 assert.equal(catalog.tools.filter((tool) => tool.slug === slug).length, 1, 'the slug appears once');
 

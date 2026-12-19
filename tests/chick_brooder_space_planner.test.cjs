@@ -43,9 +43,9 @@ assert.match(record.sources[0].title, /95 F/, 'the first source names the heat r
 assert.match(record.sources[1].url, /^https:\/\/extension\.psu\.edu\/brooding-of-domestic-fowl$/, 'the second table source');
 assert.match(record.sources[1].title, /quarter square foot/, 'the second source names the allowance it disagrees on');
 
-assert.equal(catalog.tools.length, 3083, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2821, 'public tools');
-assert.equal(catalog.tools.filter((tool) => tool.category === 'Home & Garden').length, 79, 'Home & Garden count');
+assert.equal(catalog.tools.length, 3084, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2822, 'public tools');
+assert.equal(catalog.tools.filter((tool) => tool.category === 'Home & Garden').length, 80, 'Home & Garden count');
 assert.equal(catalog.tools.filter((tool) => tool.slug === slug).length, 1, 'the slug appears once');
 
 for (const tool of catalog.tools) {
