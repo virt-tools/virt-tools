@@ -429,8 +429,8 @@ assert.ok(/<label[^>]*for="file-input"/.test(html), 'the file input is labelled'
 assert.ok(html.includes('aria-live="polite"'), 'results are announced');
 
 // Growth pins for this cycle.
-assert.equal(catalog.tools.length, 3086, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2824, 'public tools');
+assert.equal(catalog.tools.length, 3087, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2825, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Encoding').length, 81, 'Encoding count');
 
 console.log(`${slug}: ${record.testCases.length} catalog cases, ${variants.length} header variants, ${sweep} generated frames, refusals and page contract ok`);
