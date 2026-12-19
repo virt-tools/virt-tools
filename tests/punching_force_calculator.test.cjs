@@ -258,8 +258,8 @@ assert.equal(new Set(record.tags).size, record.tags.length, 'tags are internally
 for (const tag of ['mechanical-&-structural-engineering', 'sheet-metal', 'punching', 'press-tonnage']) {
   assert.ok(record.tags.includes(tag), 'new tag present: ' + tag);
 }
-assert.equal(catalog.tools.length, 3077, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2815, 'public tools');
+assert.equal(catalog.tools.length, 3078, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2816, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Mechanical & Structural Engineering').length, 79,
   'Mechanical & Structural Engineering records');
 assert.ok(!catalog.tools.some((tool) => /punch(ing)?[- ]?(force|tonnage)|press[- ]tonnage|blanking[- ]force/i.test(tool.slug)

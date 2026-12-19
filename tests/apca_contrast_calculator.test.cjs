@@ -188,8 +188,8 @@ assert.equal(new Set(record.aliases).size, record.aliases.length, 'aliases are i
 for (const alias of ['APCA Calculator', 'Perceptual Contrast Calculator']) {
   assert.ok(record.aliases.includes(alias), 'alias present: ' + alias);
 }
-assert.equal(catalog.tools.length, 3077, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2815, 'public tools');
+assert.equal(catalog.tools.length, 3078, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2816, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Design').length, 80, 'Design count');
 
 // ---- Slug, name and aliases are unique across every record.

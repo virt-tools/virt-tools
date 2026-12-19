@@ -285,8 +285,8 @@ record.testCases.forEach((testCase) => {
 });
 
 // ---- The catalog-wide pins and uniqueness.
-assert.equal(catalog.tools.length, 3077, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2815, 'public tools');
+assert.equal(catalog.tools.length, 3078, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2816, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Converters').length, 79, 'Converters count');
 const others = catalog.tools.filter((tool) => tool.slug !== slug);
 for (const tool of others) {

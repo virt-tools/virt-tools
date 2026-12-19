@@ -173,8 +173,8 @@ for (const key of ['nightshade', 'brassica', 'legume', 'allium', 'cucurbit', 'ro
 }
 
 const publicCount = catalog.tools.filter((tool) => tool.listed).length;
-assert.equal(catalog.tools.length, 3077, 'catalog records');
-assert.equal(publicCount, 2815, 'public total');
+assert.equal(catalog.tools.length, 3078, 'catalog records');
+assert.equal(publicCount, 2816, 'public total');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Home & Garden').length, 79, 'Home & Garden count');
 
 console.log('crop-rotation: ' + fixture.cases.length + ' catalog cases, the independent fixture, every legal plan invariant and page contracts passed');
