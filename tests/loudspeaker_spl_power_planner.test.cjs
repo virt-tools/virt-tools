@@ -207,8 +207,8 @@ for (const key of [record.slug, record.name].concat(record.aliases)) {
   assert.deepEqual(Array.from(keyOwners.get(String(key).toLowerCase())), [slug], 'catalog key is unique: ' + key);
 }
 assert.ok(!tagOwners.has('speaker-spl'), 'no competing speaker-spl tag');
-assert.equal(catalog.tools.length, 3089, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2827, 'public total');
+assert.equal(catalog.tools.length, 3090, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2828, 'public total');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Audio').length, 80, 'Audio count');
 
 // ---- Replay every catalogue case.

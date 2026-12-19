@@ -25,8 +25,8 @@ vm.runInContext(core + '\nmodule.exports = MultipartCore;', sandbox);
 const C = sandbox.module.exports;
 
 const catalog = JSON.parse(fs.readFileSync(path.join(root, 'frontend/assets/tool-catalog.json'), 'utf8'));
-assert.equal(catalog.tools.length, 3089, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2827, 'public tools');
+assert.equal(catalog.tools.length, 3090, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2828, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Developer').length, 80, 'Developer count');
 const record = catalog.tools.find((tool) => tool.slug === slug);
 assert.ok(record, 'catalog record exists');

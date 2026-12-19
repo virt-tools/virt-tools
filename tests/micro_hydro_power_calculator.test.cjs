@@ -162,9 +162,9 @@ assert.equal(new Set(record.aliases).size, record.aliases.length, 'aliases are i
 for (const alias of ['Micro Hydro Power Calculator', 'Penstock Diameter Calculator']) {
   assert.ok(record.aliases.includes(alias), 'alias present: ' + alias);
 }
-assert.equal(catalog.tools.length, 3089, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2827, 'public tools');
-assert.equal(catalog.tools.filter((tool) => tool.category === 'Environment').length, 80, 'Environment count');
+assert.equal(catalog.tools.length, 3090, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2828, 'public tools');
+assert.equal(catalog.tools.filter((tool) => tool.category === 'Environment').length, 81, 'Environment count');
 
 // ---- Slug, name and aliases are unique across every record.
 const owners = new Map();
