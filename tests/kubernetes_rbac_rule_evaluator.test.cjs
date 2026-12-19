@@ -42,8 +42,8 @@ assert.equal(record.sources.length, 1, 'one Kubernetes documentation source');
 assert.match(record.sources[0].url, /^https:\/\/kubernetes\.io\/docs\/reference\/access-authn-authz\/rbac\/$/);
 assert.ok(record.sources[0].title.includes('resourceNames'), 'the source title names the part used');
 
-assert.equal(catalog.tools.length, 3079, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2817, 'public tools');
+assert.equal(catalog.tools.length, 3080, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2818, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Security').length, 79, 'Security count');
 assert.equal(catalog.tools.filter((tool) => tool.slug === slug).length, 1, 'the slug appears once');
 

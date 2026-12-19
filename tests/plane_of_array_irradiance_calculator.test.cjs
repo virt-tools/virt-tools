@@ -206,8 +206,8 @@ assert.ok(record.sources.some((source) => source.url.includes('pvpmc.sandia.gov'
 assert.ok(record.sources.some((source) => source.url.includes('gml.noaa.gov')), 'the solar position model is cited');
 assert.ok(!/\bbearer\b/i.test(JSON.stringify(record)), 'no feedback identifiers');
 
-assert.equal(catalog.tools.length, 3079, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2817, 'public tools');
+assert.equal(catalog.tools.length, 3080, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2818, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Environment').length, 80, 'Environment count');
 assert.equal(catalog.tools.filter((tool) => tool.slug === slug).length, 1, 'the slug appears once');
 
