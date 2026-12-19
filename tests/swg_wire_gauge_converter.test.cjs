@@ -150,8 +150,8 @@ assert.match(record.sources[0].url, /^https:\/\/en\.wikipedia\.org\/wiki\/Standa
 assert.match(record.sources[1].url, /^https:\/\/en\.wikipedia\.org\/wiki\/American_wire_gauge$/, 'AWG relation cited');
 assert.equal(record.testCases.length, 25, 'catalog cases');
 
-assert.equal(catalog.tools.length, 3090, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2828, 'public tools');
+assert.equal(catalog.tools.length, 3091, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2829, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Converters').length, 80, 'Converters count');
 assert.equal(catalog.tools.filter((tool) => tool.slug === slug).length, 1, 'the slug appears once');
 

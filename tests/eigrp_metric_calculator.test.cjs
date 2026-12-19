@@ -203,9 +203,9 @@ for (const testCase of record.testCases) {
 assert.deepEqual(counts, { golden: 6, boundary: 7, validation: 7 }, 'case mix');
 
 // ---- Counts the release ships.
-assert.equal(catalog.tools.length, 3090, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2828, 'public tools');
-assert.equal(catalog.tools.filter((tool) => tool.category === 'IT & Networking').length, 80,
+assert.equal(catalog.tools.length, 3091, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2829, 'public tools');
+assert.equal(catalog.tools.filter((tool) => tool.category === 'IT & Networking').length, 81,
   'IT & Networking count');
 
 // ---- Uniqueness: no other record shares the slug, name, alias or tag set.

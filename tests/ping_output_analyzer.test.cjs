@@ -19,8 +19,8 @@ vm.runInContext(core + '\nmodule.exports = PingOutputCore;', sandbox);
 const C = sandbox.module.exports;
 
 const catalog = JSON.parse(fs.readFileSync(path.join(root, 'frontend/assets/tool-catalog.json'), 'utf8'));
-assert.equal(catalog.tools.length, 3090, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2828, 'public tools');
+assert.equal(catalog.tools.length, 3091, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2829, 'public tools');
 const matches = catalog.tools.filter((tool) => tool.slug === slug);
 assert.equal(matches.length, 1, 'catalog slug must exist exactly once');
 const entry = matches[0];

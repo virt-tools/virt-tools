@@ -164,8 +164,8 @@ for (const tool of catalog.tools) {
   }
   assert.notEqual(tool.name.toLowerCase(), record.name.toLowerCase(), 'the name is not taken');
 }
-assert.equal(catalog.tools.filter((tool) => tool.category === 'IT & Networking').length, 80, 'IT & Networking count');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2828, 'public tools');
+assert.equal(catalog.tools.filter((tool) => tool.category === 'IT & Networking').length, 81, 'IT & Networking count');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2829, 'public tools');
 
 // ---- Replay every case stored in the record.
 for (const item of record.testCases) {
