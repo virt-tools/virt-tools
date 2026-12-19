@@ -316,8 +316,8 @@ assert.ok(!html.includes('http://') && !html.includes('https://'), 'no absolute 
 assert.ok(!/unsafe-eval/.test(html), 'no eval permission requested');
 assert.match(html, /min-height:44px/, 'touch targets keep a 44 px floor');
 
-assert.equal(catalog.tools.length, 3070, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2808, 'public tools');
+assert.equal(catalog.tools.length, 3071, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2809, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Music').length, 78, 'Music count');
 
 console.log('guitar string spacing: ' + entry.testCases.length + ' catalog cases, ' + checked + ' seeded layouts (' + refused + ' refused), refusals and page contract pass');
