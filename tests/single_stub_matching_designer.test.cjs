@@ -253,8 +253,8 @@ for (const alias of ['Shunt Stub Matching Calculator', 'Single Stub Tuner Design
 for (const tag of ['stub', 'transmission-line', 'impedance-matching', 'smith-chart']) {
   assert.ok(record.tags.includes(tag), 'tag present: ' + tag);
 }
-assert.equal(catalog.tools.length, 3073, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2811, 'public tools');
+assert.equal(catalog.tools.length, 3074, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2812, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Communications Engineering').length, 80,
   'Communications Engineering count');
 

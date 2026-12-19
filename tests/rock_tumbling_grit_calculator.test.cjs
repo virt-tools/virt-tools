@@ -128,8 +128,8 @@ for (const weight of weights) {
 const catalog = JSON.parse(fs.readFileSync(path.join(root, 'frontend/assets/tool-catalog.json'), 'utf8'));
 const entry = catalog.tools.find((tool) => tool.slug === slug);
 assert.ok(entry, 'catalog record missing');
-assert.equal(catalog.tools.length, 3073, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2811, 'public tools');
+assert.equal(catalog.tools.length, 3074, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2812, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Crafts & Hobbies').length, 79,
   'Crafts & Hobbies count');
 assert.equal(entry.category, 'Crafts & Hobbies');
