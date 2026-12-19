@@ -135,8 +135,8 @@ assert.equal(failure({ thickness: 'deep' }), 'Enter the layer thickness as a num
 assert.equal(failure({ target: 'half' }), 'Enter the target degree as a percentage.');
 
 // ---- Catalog record: counts, cases and metadata.
-assert.equal(catalog.tools.length, 3078, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2816, 'public tools');
+assert.equal(catalog.tools.length, 3079, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2817, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Civil & Geotechnical Engineering').length, 79,
   'Civil & Geotechnical Engineering count');
 assert.equal(record.category, 'Civil & Geotechnical Engineering');

@@ -192,8 +192,8 @@ assert.deepEqual(counts, { golden: 6, boundary: 7, validation: 7 }, 'case mix');
 assert.ok(checked >= 60, 'the cases replay many fields: ' + checked);
 
 // ---- Counts the release ships.
-assert.equal(catalog.tools.length, 3078, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2816, 'public tools');
+assert.equal(catalog.tools.length, 3079, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2817, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Mechanical & Structural Engineering').length, 79,
   'Mechanical & Structural Engineering count');
 

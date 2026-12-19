@@ -119,8 +119,8 @@ assert.ok(run({ target: 800, check: 38 }).warnings.some((w) => /more than 60 °C
 assert.equal(run().warnings.length, 0, 'the default fit is plausible');
 
 // ---- Catalog record: counts, cases and metadata.
-assert.equal(catalog.tools.length, 3078, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2816, 'public tools');
+assert.equal(catalog.tools.length, 3079, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2817, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Oil, Gas & Marine Engineering').length, 79,
   'Oil, Gas & Marine Engineering count');
 assert.equal(record.category, 'Oil, Gas & Marine Engineering');
