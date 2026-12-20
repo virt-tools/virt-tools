@@ -205,9 +205,9 @@ assert.equal(new Set(record.aliases).size, record.aliases.length, 'aliases are i
 for (const alias of ['Sudoers Rule Explainer', 'sudoers rule explainer', 'sudoers checker']) {
   assert.ok(record.aliases.includes(alias), 'alias present: ' + alias);
 }
-assert.equal(catalog.tools.length, 3110, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2848, 'public tools');
-assert.equal(catalog.tools.filter((tool) => tool.category === 'System').length, 82, 'System count');
+assert.equal(catalog.tools.length, 3111, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2849, 'public tools');
+assert.equal(catalog.tools.filter((tool) => tool.category === 'System').length, 83, 'System count');
 
 const owners = new Map();
 for (const tool of catalog.tools) {

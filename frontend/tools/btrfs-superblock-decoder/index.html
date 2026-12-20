@@ -1,0 +1,1425 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<script src="/assets/theme-init.js"></script>
+<title>btrfs Superblock Decoder &mdash; Virtual Tools</title>
+<meta name="description" content="Decode a btrfs superblock from its hex bytes or a local image prefix: FSID, label, device item, sizes, tree roots, feature flags, the system chunk array, the backup root records and the superblock checksum (crc32c, xxhash64, sha256 or blake2b). Nothing is uploaded.">
+<link rel="stylesheet" href="/assets/style.css">
+<style>
+[hidden]{display:none!important}
+.tool .panel{max-width:100%}
+.field{display:flex;flex-direction:column;gap:6px;margin:0;min-width:0}
+.field label,.load label{font-size:13px;color:var(--text-dim,#9aa3b2)}
+.panel textarea{box-sizing:border-box;width:100%;max-width:100%;min-height:150px;padding:10px 12px;border-radius:8px;
+  border:1px solid var(--border,#2a2f3a);background:var(--bg-elev,#171a21);color:var(--text,#e6e6e6);
+  font-family:ui-monospace,monospace;font-size:14px;line-height:1.45;white-space:pre-wrap;overflow-wrap:anywhere;
+  resize:vertical;outline:none}
+.panel textarea:focus-visible{outline:2px solid var(--accent,#6ea8fe);outline-offset:1px}
+.panel textarea::placeholder{color:var(--text-dim,#9aa3b2)}
+.load{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:0 0 12px}
+.load input[type=file]{font:inherit;font-size:13px;color:var(--text,#e6e6e6);max-width:100%;min-height:44px}
+.hint{font-size:12.5px;color:var(--text-dim,#9aa3b2);margin:10px 0 0;line-height:1.5;overflow-wrap:anywhere}
+.hint code{font-family:ui-monospace,monospace;font-size:12px}
+.actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:12px 0 0}
+.actions button{font:inherit;font-weight:600;padding:10px 22px;border-radius:8px;border:1px solid var(--border,#2a2f3a);
+  background:var(--bg-elev,#171a21);color:var(--text,#e6e6e6);cursor:pointer;min-height:44px}
+.actions button.primary{background:var(--accent,#6ea8fe);border-color:var(--accent,#6ea8fe);color:var(--on-accent,#fff)}
+.actions button.ghost{background:transparent;color:var(--accent,#6ea8fe)}
+.actions button:hover{filter:brightness(1.08)}
+.actions button:focus-visible{outline:3px solid var(--accent,#6ea8fe);outline-offset:2px}
+.err{color:var(--bad,#f87171);font-size:13px;margin:10px 0 0;min-height:1.2em;line-height:1.45;overflow-wrap:anywhere}
+.out{background:var(--bg-elev,#171a21);border:1px solid var(--border,#2a2f3a);border-radius:10px;padding:16px;margin:16px 0 0;overflow-wrap:anywhere}
+.empty{color:var(--text-dim,#9aa3b2);font-size:13px;line-height:1.5;margin:0}
+.out .label{text-align:center;font-size:11px;letter-spacing:.09em;text-transform:uppercase;color:var(--text-dim,#9aa3b2)}
+.out .big{font-size:clamp(1.15rem,4.8vw,1.55rem);font-weight:800;text-align:center;padding:2px 0 4px;overflow-wrap:anywhere;line-height:1.35}
+.out .big.bad{color:var(--bad,#f87171)}
+.out .sub{text-align:center;color:var(--text-dim,#9aa3b2);font-size:13px;margin:4px 0 0;line-height:1.45}
+.summary{display:grid;grid-template-columns:minmax(120px,36%) minmax(0,1fr);gap:0;margin:16px 0 0;font-size:13.5px}
+.summary dt{color:var(--text-dim,#9aa3b2);padding:7px 10px 7px 0;border-bottom:1px solid var(--border,#2a2f3a)}
+.summary dd{margin:0;padding:7px 0;border-bottom:1px solid var(--border,#2a2f3a);font-family:ui-monospace,monospace;overflow-wrap:anywhere}
+h2.h2{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--text-dim,#9aa3b2);margin:18px 0 6px;font-weight:700}
+.plain,.problems{list-style:none;margin:0;padding:0}
+.plain li{border-top:1px solid var(--border,#2a2f3a);padding:7px 0;font-size:13px;line-height:1.5;overflow-wrap:anywhere}
+.plain li:first-child{border-top:0;padding-top:0}
+.plain .k{font-family:ui-monospace,monospace;font-weight:700}
+.plain .v{color:var(--text-dim,#9aa3b2)}
+.problems li{font-size:12.5px;line-height:1.5;padding:7px 0 7px 10px;margin:6px 0;border-left:3px solid var(--border,#2a2f3a);overflow-wrap:anywhere}
+.problems li.error{border-left-color:var(--bad,#f87171);color:var(--bad,#f87171)}
+.problems li.warn{border-left-color:var(--warn,#fbbf24)}
+.problems li.info{border-left-color:var(--accent,#6ea8fe);color:var(--text-dim,#9aa3b2)}
+.tablewrap{overflow-x:auto;margin:8px 0 0}
+.chunks table{display:table;width:100%;border-collapse:collapse;table-layout:fixed;font-size:13px}
+.chunks th,.chunks td{text-align:left;padding:6px 6px;border-bottom:1px solid var(--border,#2a2f3a);vertical-align:top;overflow-wrap:anywhere}
+.chunks th{font-weight:600;color:var(--text-dim,#9aa3b2);font-size:12px}
+.chunks tbody tr:last-child td{border-bottom:none}
+.chunks td.mono,.chunks td .mono{font-family:ui-monospace,monospace}
+.chunks col.c-start{width:18%}
+.chunks col.c-len{width:16%}
+.chunks col.c-type{width:26%}
+.chunks col.c-stripe{width:40%}
+.stripe{font-family:ui-monospace,monospace;font-size:12px;line-height:1.45;overflow-wrap:anywhere}
+.stripe .uuid{color:var(--text-dim,#9aa3b2)}
+.note{color:var(--text-dim,#9aa3b2);font-size:.85rem;line-height:1.6;margin:16px 0 0}
+.note code{font-family:ui-monospace,monospace;font-size:.8rem}
+.tool-sources li,.tool-sources a{overflow-wrap:anywhere}
+@media (max-width:560px){
+  .actions button{flex:1 1 auto}
+  .summary{grid-template-columns:minmax(0,1fr);font-size:12.5px}
+  .summary dt{padding:8px 0 0;border-bottom:0}
+  .summary dd{padding:2px 0 8px;border-bottom:1px solid var(--border,#2a2f3a)}
+  .chunks table,.chunks tbody,.chunks tr,.chunks td{display:block;width:auto}
+  .chunks colgroup,.chunks thead{display:none}
+  .chunks tr{border-bottom:1px solid var(--border,#2a2f3a);padding:7px 0}
+  .chunks tbody tr:last-child{border-bottom:none}
+  .chunks td{border-bottom:0;padding:2px 0}
+  .chunks td[data-label]::before{content:attr(data-label) ": ";color:var(--text-dim,#9aa3b2)}
+}
+@media (max-width:380px){
+  .chunks th,.chunks td{font-size:12px}
+}
+</style>
+</head>
+<body>
+<div id="site-header"></div>
+<main>
+<div class="tool">
+<div class="tool-header">
+<h1>btrfs Superblock Decoder</h1>
+<p>Read a btrfs superblock from its hex bytes or a local image prefix: FSID, label, device item, sizes, tree roots, feature flags, the system chunk array, the backup root records and the checksum.</p>
+</div>
+<div class="panel">
+<form id="btrfs-sb-form" novalidate>
+<div class="load">
+<label for="file">Load a filesystem image (read locally, first 68 KiB):</label>
+<input id="file" type="file" accept=".img,.raw,.btrfs,.dd,.bin,.fs,application/octet-stream">
+</div>
+<div class="field">
+<label for="hex">Superblock bytes (hex)</label>
+<textarea id="hex" name="hex" rows="5" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="ea 64 0a 69 00 00 00 00 a1 b2 c3 d4 00 00 40 00 80 00 01 02 03 04 05 06 ..."></textarea>
+</div>
+<p class="hint">Paste the 4,096-byte superblock or the first 69,632 bytes of an image: the superblock starts at byte 65,536, so the magic <code>_BHRfS_M</code> (bytes <code>5f 42 48 52 66 53 5f 4d</code>) sits at offset <code>0x40</code> of a superblock or <code>0x10040</code> of an image. Spaces, colons, commas and line breaks separate the bytes, so a hex dump pastes straight in. Nothing is uploaded or written. Ctrl+Enter reads it.</p>
+<div class="err" id="err" role="alert" aria-live="polite"></div>
+<div class="actions">
+<button type="submit" class="primary" id="submit">Inspect</button>
+<button type="button" class="ghost" id="example">Load example</button>
+<button type="button" class="ghost" id="clear">Clear</button>
+</div>
+</form>
+<div class="out" id="out" aria-live="polite" aria-atomic="true"></div>
+<p class="note" id="method">A btrfs filesystem keeps three copies of its 4,096-byte superblock: the primary at byte 65,536 (64 KiB) and mirrors at 67,108,864 (64 MiB) and 274,877,906,944 (256 GiB), so a paste is read as a bare superblock or as an image prefix that reaches the primary copy. Everything is little-endian. The first 32 bytes hold the checksum of bytes <code>0x20</code> to <code>0x1000</code> using the filesystem's checksum type: crc32c (4 bytes, stored little-endian), xxhash64 (8 bytes), sha256 or blake2b (32 bytes each). The 8-byte magic <code>_BHRfS_M</code> (<code>0x4D5F53665248425F</code>) sits at <code>0x40</code>, followed by the generation, the logical addresses of the root, chunk and log trees, the total and used bytes, the root directory objectid, the device count, the sector, node, leaf and stripe sizes, the system chunk array size, the chunk root generation, the compatible, read-only-compatible and incompatible feature masks, the checksum type, the three tree levels and the 98-byte device item at <code>0xC9</code>. The 256-byte label sits at <code>0x12B</code>, then the cache and uuid-tree generations, <code>metadata_uuid</code>, the global root count and the remap tree root. The 2,048-byte system chunk array at <code>0x32B</code> holds (key, chunk item) pairs that map logical addresses to physical stripes for the SYSTEM chunks, and four 168-byte backup root records sit at <code>0xB2B</code>. Deprecated fields (<code>leafsize</code>, <code>log_root_transid</code>) are read as written. Only the superblock is decoded: tree nodes, the chunk tree, other devices and the mirror copies are not read, and nothing is mounted, uploaded, stored or executed.</p>
+</div>
+</div>
+</main>
+<script src="/assets/app.js"></script>
+<script>
+/* btrfs-superblock-core:start */
+var BtrfsSuperblockCore = (function(){
+  "use strict";
+  var SUPERBLOCK_SIZE = 4096;
+  var SUPERBLOCK_OFFSET = 65536;
+  var IMAGE_END = SUPERBLOCK_OFFSET + SUPERBLOCK_SIZE;
+  var MAX_BYTES = IMAGE_END;
+  var FILE_LIMIT = IMAGE_END;
+  var MAGIC_BYTES = [0x5f, 0x42, 0x48, 0x52, 0x66, 0x53, 0x5f, 0x4d];
+  var MAGIC_TEXT = "_BHRfS_M";
+  var MAGIC_VALUE_TEXT = "0x4d5f53665248425f";
+  var MAX_SAFE = 9007199254740991;
+  var HIGH = 4294967296;
+  var M64 = 0xffffffffffffffffn;
+
+  var CSUM_TYPE_NAMES = ["crc32c", "xxhash64", "sha256", "blake2b"];
+  var CSUM_SIZES = [4, 8, 32, 32];
+
+  var COMPAT_RO_FLAGS = [
+    [0, "free_space_tree"],
+    [1, "free_space_tree_valid"],
+    [2, "verity"],
+    [3, "block_group_tree"]
+  ];
+  var INCOMPAT_FLAGS = [
+    [0, "mixed_backref"],
+    [1, "default_subvol"],
+    [2, "mixed_groups"],
+    [3, "compress_lzo"],
+    [4, "compress_zstd"],
+    [5, "big_metadata"],
+    [6, "extended_iref"],
+    [7, "raid56"],
+    [8, "skinny_metadata"],
+    [9, "no_holes"],
+    [10, "metadata_uuid"],
+    [11, "raid1c34"],
+    [12, "zoned"],
+    [13, "extent_tree_v2"],
+    [14, "raid_stripe_tree"],
+    [15, "encrypt"],
+    [16, "simple_quota"],
+    [17, "remap_tree"]
+  ];
+  var SUPER_FLAGS = [
+    [2, "error"],
+    [32, "seeding"],
+    [33, "metadump"],
+    [34, "metadump_v2"],
+    [35, "changing_fsid"],
+    [36, "changing_fsid_v2"],
+    [38, "changing_bg_tree"],
+    [39, "changing_data_csum"],
+    [40, "changing_meta_csum"]
+  ];
+  var CHUNK_FLAGS = [
+    [0, "data"],
+    [1, "system"],
+    [2, "metadata"],
+    [3, "raid0"],
+    [4, "raid1"],
+    [5, "dup"],
+    [6, "raid10"],
+    [7, "raid5"],
+    [8, "raid6"],
+    [9, "raid1c3"],
+    [10, "raid1c4"],
+    [11, "remapped"],
+    [12, "metadata_remap"]
+  ];
+
+  var CRC_TABLE = null;
+  var SHA256_K = [
+    0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+    0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+    0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+    0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+    0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+    0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+    0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+    0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2
+  ];
+  var BLAKE2B_IV = [
+    0x6a09e667f3bcc908n, 0xbb67ae8584caa73bn, 0x3c6ef372fe94f82bn, 0xa54ff53a5f1d36f1n,
+    0x510e527fade682d1n, 0x9b05688c2b3e6c1fn, 0x1f83d9abfb41bd6bn, 0x5be0cd19137e2179n
+  ];
+  var BLAKE2B_SIGMA = [
+    [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15],
+    [14, 10, 4, 8, 9, 15, 13, 6, 1, 12, 0, 2, 11, 7, 5, 3],
+    [11, 8, 12, 0, 5, 2, 15, 13, 10, 14, 3, 6, 7, 1, 9, 4],
+    [7, 9, 3, 1, 13, 12, 11, 14, 2, 6, 5, 10, 4, 0, 15, 8],
+    [9, 0, 5, 7, 2, 4, 10, 15, 14, 1, 11, 12, 6, 8, 3, 13],
+    [2, 12, 6, 10, 0, 11, 8, 3, 4, 13, 7, 5, 15, 14, 1, 9],
+    [12, 5, 1, 15, 14, 13, 4, 10, 0, 7, 6, 3, 9, 2, 8, 11],
+    [13, 11, 7, 14, 12, 1, 3, 9, 5, 0, 15, 4, 8, 6, 2, 10],
+    [6, 15, 14, 9, 11, 3, 0, 8, 12, 2, 13, 7, 1, 4, 10, 5],
+    [10, 2, 8, 4, 7, 6, 1, 5, 15, 11, 9, 14, 3, 12, 13, 0],
+    [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15],
+    [14, 10, 4, 8, 9, 15, 13, 6, 1, 12, 0, 2, 11, 7, 5, 3]
+  ];
+
+  function pad(value, width){
+    var text = (value >>> 0).toString(16);
+    while (text.length < width) text = "0" + text;
+    return text;
+  }
+
+  function hexByte(value){
+    return (value < 16 ? "0" : "") + value.toString(16);
+  }
+
+  function hexValue(lo, hi){
+    if (hi > 0) return "0x" + (hi >>> 0).toString(16) + pad(lo, 8);
+    return "0x" + (lo >>> 0).toString(16);
+  }
+
+  function hexMask(lo, hi){
+    if (hi > 0) return "0x" + pad(hi, 8) + pad(lo, 8);
+    return "0x" + pad(lo, 8);
+  }
+
+  function commas(value){
+    var text = String(value);
+    var out = "";
+    for (var i = 0; i < text.length; i += 1){
+      if (i > 0 && (text.length - i) % 3 === 0) out += ",";
+      out += text.charAt(i);
+    }
+    return out;
+  }
+
+  function humanSize(bytes){
+    if (bytes === null || bytes === undefined) return "unreadable";
+    var units = ["B", "KiB", "MiB", "GiB", "TiB", "PiB", "EiB"];
+    var value = bytes;
+    var index = 0;
+    while (value >= 1024 && index < units.length - 1){
+      value = value / 1024;
+      index += 1;
+    }
+    var text;
+    if (index === 0 || value >= 1e15) text = String(Math.round(value));
+    else if (value === Math.floor(value)) text = String(value);
+    else text = value.toFixed(1).replace(/\.0$/, "");
+    return text + " " + units[index];
+  }
+
+  function pctText(part, whole){
+    if (!whole) return "0%";
+    var pct = part / whole * 100;
+    if (pct === 100) return "100%";
+    if (pct > 99.99) return "> 99.99%";
+    if (pct >= 99.9) return pct.toFixed(2) + "%";
+    return pct.toFixed(1) + "%";
+  }
+
+  function decodeUtf8(bytes, start, end){
+    var out = "";
+    var i = start;
+    while (i < end){
+      var b = bytes[i];
+      if (b < 0x80){
+        out += String.fromCharCode(b);
+        i += 1;
+        continue;
+      }
+      var need = 0;
+      var cp = 0;
+      if ((b & 0xe0) === 0xc0){ need = 1; cp = b & 0x1f; }
+      else if ((b & 0xf0) === 0xe0){ need = 2; cp = b & 0x0f; }
+      else if ((b & 0xf8) === 0xf0){ need = 3; cp = b & 0x07; }
+      else { out += "\ufffd"; i += 1; continue; }
+      if (i + need >= end){ out += "\ufffd"; i += 1; continue; }
+      var ok = true;
+      for (var k = 1; k <= need; k += 1){
+        var c = bytes[i + k];
+        if ((c & 0xc0) !== 0x80){ ok = false; break; }
+        cp = (cp << 6) | (c & 0x3f);
+      }
+      if (!ok || cp > 0x10ffff || (cp >= 0xd800 && cp <= 0xdfff)){
+        out += "\ufffd";
+        i += 1;
+        continue;
+      }
+      if (cp > 0xffff){
+        cp -= 0x10000;
+        out += String.fromCharCode(0xd800 + (cp >> 10), 0xdc00 + (cp & 0x3ff));
+      } else {
+        out += String.fromCharCode(cp);
+      }
+      i += need + 1;
+    }
+    return out;
+  }
+
+  function cleanText(text){
+    var out = "";
+    for (var i = 0; i < text.length; i += 1){
+      var c = text.charCodeAt(i);
+      out += (c < 0x20 || c === 0x7f) ? "\ufffd" : text.charAt(i);
+    }
+    return out;
+  }
+
+  function cString(bytes, start, width){
+    var stop = start;
+    while (stop < start + width && bytes[stop] !== 0) stop += 1;
+    var text = cleanText(decodeUtf8(bytes, start, stop));
+    return text === "" ? null : text;
+  }
+
+  function formatUuid(bytes, start){
+    var raw = "";
+    for (var i = 0; i < 16; i += 1) raw += hexByte(bytes[start + i]);
+    return raw.slice(0, 8) + "-" + raw.slice(8, 12) + "-" + raw.slice(12, 16)
+      + "-" + raw.slice(16, 20) + "-" + raw.slice(20, 32);
+  }
+
+  function zeroUuid(text){
+    return text === "00000000-0000-0000-0000-000000000000";
+  }
+
+  function u8(bytes, off){
+    return bytes[off] & 0xff;
+  }
+
+  function u16(bytes, off){
+    return (bytes[off] | (bytes[off + 1] << 8)) & 0xffff;
+  }
+
+  function u32(bytes, off){
+    return (bytes[off] | (bytes[off + 1] << 8) | (bytes[off + 2] << 16) | (bytes[off + 3] << 24)) >>> 0;
+  }
+
+  function u64(bytes, off){
+    return u32(bytes, off + 4) * HIGH + u32(bytes, off);
+  }
+
+  function u64Pair(bytes, off){
+    return { lo: u32(bytes, off), hi: u32(bytes, off + 4) };
+  }
+
+  function magicAt(bytes, off){
+    if (off < 0 || off + 8 > bytes.length) return false;
+    for (var i = 0; i < 8; i += 1){
+      if (bytes[off + i] !== MAGIC_BYTES[i]) return false;
+    }
+    return true;
+  }
+
+  function crc32c(bytes, start, end){
+    if (CRC_TABLE === null){
+      var table = [];
+      for (var i = 0; i < 256; i += 1){
+        var value = i;
+        for (var k = 0; k < 8; k += 1){
+          value = (value & 1) ? ((value >>> 1) ^ 0x82f63b78) : (value >>> 1);
+        }
+        table.push(value >>> 0);
+      }
+      CRC_TABLE = table;
+    }
+    var crc = 0xffffffff;
+    for (var j = start; j < end; j += 1){
+      crc = ((crc >>> 8) ^ CRC_TABLE[(crc ^ bytes[j]) & 0xff]) >>> 0;
+    }
+    return (crc ^ 0xffffffff) >>> 0;
+  }
+
+  function rotl64(value, shift){
+    var s = BigInt(shift);
+    return ((value << s) | (value >> (64n - s))) & M64;
+  }
+
+  function rotr64(value, shift){
+    var s = BigInt(shift);
+    return ((value >> s) | (value << (64n - s))) & M64;
+  }
+
+  function beHex64(value){
+    var text = value.toString(16);
+    while (text.length < 16) text = "0" + text;
+    return text;
+  }
+
+  function readU64BE(bytes, off){
+    var value = 0n;
+    for (var i = 7; i >= 0; i -= 1) value = (value << 8n) | BigInt(bytes[off + i]);
+    return value;
+  }
+
+  var XXH_P1 = 11400714785074694791n;
+  var XXH_P2 = 14029467366897019727n;
+  var XXH_P3 = 1609587929392839161n;
+  var XXH_P4 = 9650029242287828579n;
+  var XXH_P5 = 2870177450012600261n;
+
+  function xxhRound(acc, lane){
+    var v = (acc + lane * XXH_P2) & M64;
+    v = rotl64(v, 31);
+    return (v * XXH_P1) & M64;
+  }
+
+  function xxhMerge(acc, value){
+    var v = xxhRound(0n, value);
+    var out = (acc ^ v) & M64;
+    return (out * XXH_P1 + XXH_P4) & M64;
+  }
+
+  function xxh64(bytes, start, end, seed){
+    var s = seed === undefined ? 0n : BigInt(seed);
+    var n = end - start;
+    var i = start;
+    var h;
+    if (n >= 32){
+      var v1 = (s + XXH_P1 + XXH_P2) & M64;
+      var v2 = (s + XXH_P2) & M64;
+      var v3 = s & M64;
+      var v4 = (s - XXH_P1) & M64;
+      while (i + 32 <= end){
+        v1 = xxhRound(v1, readU64BE(bytes, i)); i += 8;
+        v2 = xxhRound(v2, readU64BE(bytes, i)); i += 8;
+        v3 = xxhRound(v3, readU64BE(bytes, i)); i += 8;
+        v4 = xxhRound(v4, readU64BE(bytes, i)); i += 8;
+      }
+      h = (rotl64(v1, 1) + rotl64(v2, 7) + rotl64(v3, 12) + rotl64(v4, 18)) & M64;
+      h = xxhMerge(h, v1);
+      h = xxhMerge(h, v2);
+      h = xxhMerge(h, v3);
+      h = xxhMerge(h, v4);
+    } else {
+      h = (s + XXH_P5) & M64;
+    }
+    h = (h + BigInt(n)) & M64;
+    while (i + 8 <= end){
+      var k1 = readU64BE(bytes, i);
+      var lane = xxhRound(0n, k1);
+      h = (h ^ lane) & M64;
+      h = (rotl64(h, 27) * XXH_P1 + XXH_P4) & M64;
+      i += 8;
+    }
+    if (i + 4 <= end){
+      h = (h ^ ((BigInt(u32(bytes, i)) * XXH_P1) & M64)) & M64;
+      h = (rotl64(h, 23) * XXH_P2 + XXH_P3) & M64;
+      i += 4;
+    }
+    while (i < end){
+      h = (h ^ ((BigInt(bytes[i]) * XXH_P5) & M64)) & M64;
+      h = (rotl64(h, 11) * XXH_P1) & M64;
+      i += 1;
+    }
+    h = (h ^ (h >> 33n)) & M64;
+    h = (h * XXH_P2) & M64;
+    h = (h ^ (h >> 29n)) & M64;
+    h = (h * XXH_P3) & M64;
+    h = (h ^ (h >> 32n)) & M64;
+    return h;
+  }
+
+  function rotr32(value, bits){
+    return ((value >>> bits) | (value << (32 - bits))) >>> 0;
+  }
+
+  function sha256Hex(bytes, start, end){
+    var len = end - start;
+    var bitLen = len * 8;
+    var total = Math.ceil((len + 9) / 64) * 64;
+    var msg = new Uint8Array(total);
+    var i;
+    for (i = 0; i < len; i += 1) msg[i] = bytes[start + i];
+    msg[len] = 0x80;
+    var hi = Math.floor(bitLen / HIGH);
+    var lo = bitLen >>> 0;
+    msg[total - 8] = (hi >>> 24) & 0xff;
+    msg[total - 7] = (hi >>> 16) & 0xff;
+    msg[total - 6] = (hi >>> 8) & 0xff;
+    msg[total - 5] = hi & 0xff;
+    msg[total - 4] = (lo >>> 24) & 0xff;
+    msg[total - 3] = (lo >>> 16) & 0xff;
+    msg[total - 2] = (lo >>> 8) & 0xff;
+    msg[total - 1] = lo & 0xff;
+    var h0 = 0x6a09e667, h1 = 0xbb67ae85, h2 = 0x3c6ef372, h3 = 0xa54ff53a;
+    var h4 = 0x510e527f, h5 = 0x9b05688c, h6 = 0x1f83d9ab, h7 = 0x5be0cd19;
+    var w = new Uint32Array(64);
+    for (var off = 0; off < total; off += 64){
+      for (i = 0; i < 16; i += 1){
+        w[i] = ((msg[off + i * 4] << 24) | (msg[off + i * 4 + 1] << 16)
+          | (msg[off + i * 4 + 2] << 8) | msg[off + i * 4 + 3]) >>> 0;
+      }
+      for (i = 16; i < 64; i += 1){
+        var s0 = (rotr32(w[i - 15], 7) ^ rotr32(w[i - 15], 18) ^ (w[i - 15] >>> 3)) >>> 0;
+        var s1 = (rotr32(w[i - 2], 17) ^ rotr32(w[i - 2], 19) ^ (w[i - 2] >>> 10)) >>> 0;
+        w[i] = (w[i - 16] + s0 + w[i - 7] + s1) >>> 0;
+      }
+      var a = h0, b = h1, c = h2, d = h3, e = h4, f = h5, g = h6, hh = h7;
+      for (i = 0; i < 64; i += 1){
+        var S1 = (rotr32(e, 6) ^ rotr32(e, 11) ^ rotr32(e, 25)) >>> 0;
+        var ch = ((e & f) ^ (~e & g)) >>> 0;
+        var temp1 = (hh + S1 + ch + SHA256_K[i] + w[i]) >>> 0;
+        var S0 = (rotr32(a, 2) ^ rotr32(a, 13) ^ rotr32(a, 22)) >>> 0;
+        var maj = ((a & b) ^ (a & c) ^ (b & c)) >>> 0;
+        var temp2 = (S0 + maj) >>> 0;
+        hh = g; g = f; f = e; e = (d + temp1) >>> 0; d = c; c = b; b = a; a = (temp1 + temp2) >>> 0;
+      }
+      h0 = (h0 + a) >>> 0; h1 = (h1 + b) >>> 0; h2 = (h2 + c) >>> 0; h3 = (h3 + d) >>> 0;
+      h4 = (h4 + e) >>> 0; h5 = (h5 + f) >>> 0; h6 = (h6 + g) >>> 0; h7 = (h7 + hh) >>> 0;
+    }
+    var words = [h0, h1, h2, h3, h4, h5, h6, h7];
+    var hex = "";
+    for (i = 0; i < 8; i += 1) hex += pad(words[i], 8);
+    return hex;
+  }
+
+  function blake2bG(v, a, b, c, d, x, y){
+    v[a] = (v[a] + v[b] + x) & M64;
+    v[d] = rotr64((v[d] ^ v[a]) & M64, 32);
+    v[c] = (v[c] + v[d]) & M64;
+    v[b] = rotr64((v[b] ^ v[c]) & M64, 24);
+    v[a] = (v[a] + v[b] + y) & M64;
+    v[d] = rotr64((v[d] ^ v[a]) & M64, 16);
+    v[c] = (v[c] + v[d]) & M64;
+    v[b] = rotr64((v[b] ^ v[c]) & M64, 63);
+  }
+
+  function blake2bCompress(h, block, lowCounter, highCounter, last){
+    var m = [];
+    var i;
+    for (i = 0; i < 16; i += 1){
+      var word = 0n;
+      for (var j = 7; j >= 0; j -= 1) word = (word << 8n) | BigInt(block[i * 8 + j]);
+      m.push(word);
+    }
+    var v = h.concat(BLAKE2B_IV);
+    v[12] = (v[12] ^ lowCounter) & M64;
+    v[13] = (v[13] ^ highCounter) & M64;
+    if (last) v[14] = v[14] ^ M64;
+    for (var r = 0; r < 12; r += 1){
+      var s = BLAKE2B_SIGMA[r];
+      blake2bG(v, 0, 4, 8, 12, m[s[0]], m[s[1]]);
+      blake2bG(v, 1, 5, 9, 13, m[s[2]], m[s[3]]);
+      blake2bG(v, 2, 6, 10, 14, m[s[4]], m[s[5]]);
+      blake2bG(v, 3, 7, 11, 15, m[s[6]], m[s[7]]);
+      blake2bG(v, 0, 5, 10, 15, m[s[8]], m[s[9]]);
+      blake2bG(v, 1, 6, 11, 12, m[s[10]], m[s[11]]);
+      blake2bG(v, 2, 7, 8, 13, m[s[12]], m[s[13]]);
+      blake2bG(v, 3, 4, 9, 14, m[s[14]], m[s[15]]);
+    }
+    for (i = 0; i < 8; i += 1) h[i] = h[i] ^ v[i] ^ v[i + 8];
+  }
+
+  function blake2bHex(bytes, start, end, outLength){
+    var outLen = outLength || 32;
+    var h = BLAKE2B_IV.slice();
+    h[0] = h[0] ^ 0x01010000n ^ BigInt(outLen);
+    var total = end - start;
+    var pos = start;
+    var remaining = total;
+    var low = 0n;
+    var high = 0n;
+    var buffer = new Uint8Array(128);
+    var i;
+    while (remaining > 128){
+      for (i = 0; i < 128; i += 1) buffer[i] = bytes[pos + i];
+      low = (low + 128n) & M64;
+      if (low === 0n) high = (high + 1n) & M64;
+      blake2bCompress(h, buffer, low, high, false);
+      pos += 128;
+      remaining -= 128;
+    }
+    for (i = 0; i < 128; i += 1) buffer[i] = i < remaining ? bytes[pos + i] : 0;
+    low = (low + BigInt(remaining)) & M64;
+    if (low < BigInt(remaining)) high = (high + 1n) & M64;
+    blake2bCompress(h, buffer, low, high, true);
+    var hex = "";
+    for (i = 0; i < 8; i += 1){
+      var word = h[i];
+      for (var k = 0; k < 8; k += 1){
+        hex += hexByte(Number((word >> BigInt(8 * k)) & 0xffn));
+      }
+    }
+    return hex.slice(0, outLen * 2);
+  }
+
+  function reversePairs(hex){
+    var out = "";
+    for (var i = hex.length - 2; i >= 0; i -= 2) out += hex.slice(i, i + 2);
+    return out;
+  }
+
+  function parseHex(text){
+    var source = String(text == null ? "" : text);
+    var cleaned = source.replace(/0x/gi, " ").replace(/[\s:;,|]+/g, " ").replace(/^\s+|\s+$/g, "");
+    if (!cleaned){
+      throw new Error("Paste a btrfs superblock as hexadecimal: 4096 bytes (8192 hex digits), or the first 69632 bytes of a filesystem image.");
+    }
+    var tokens = cleaned.split(" ");
+    var bytes = [];
+    for (var t = 0; t < tokens.length; t += 1){
+      var token = tokens[t];
+      if (!/^[0-9a-fA-F]+$/.test(token)){
+        throw new Error('"' + token + '" is not hexadecimal; paste the hex bytes only.');
+      }
+      if (token.length % 2 !== 0){
+        throw new Error("The hex digits must come in pairs; \"" + token + "\" has an odd count.");
+      }
+      for (var i = 0; i < token.length; i += 2){
+        bytes.push(parseInt(token.substr(i, 2), 16));
+      }
+      if (bytes.length > MAX_BYTES){
+        throw new Error("Superblocks are read from up to " + MAX_BYTES + " bytes; more were pasted. Load the file instead.");
+      }
+    }
+    return bytes;
+  }
+
+  function locate(bytes){
+    var len = bytes.length;
+    if (len >= IMAGE_END && magicAt(bytes, SUPERBLOCK_OFFSET + 0x40)) return SUPERBLOCK_OFFSET;
+    if (len >= SUPERBLOCK_SIZE && magicAt(bytes, 0x40)) return 0;
+    if (len >= SUPERBLOCK_OFFSET + 0x48 && len < IMAGE_END && magicAt(bytes, SUPERBLOCK_OFFSET + 0x40)){
+      throw new Error("The superblock at byte " + SUPERBLOCK_OFFSET + " needs " + SUPERBLOCK_SIZE
+        + " bytes; the input ends at byte " + len + ".");
+    }
+    if (len < SUPERBLOCK_SIZE){
+      throw new Error("A btrfs superblock is " + SUPERBLOCK_SIZE + " bytes; " + len + " bytes were given.");
+    }
+    throw new Error("No btrfs superblock found: the 8-byte magic _BHRfS_M (bytes 5f 42 48 52 66 53 5f 4d) must sit at offset 0x40 of a 4096-byte superblock, or at byte 0x10040 of an image prefix that includes the first 64 KiB.");
+  }
+
+  function decodeFlags(lo, hi, defs){
+    var names = [];
+    var knownLo = 0;
+    var knownHi = 0;
+    for (var i = 0; i < defs.length; i += 1){
+      var bit = defs[i][0];
+      var name = defs[i][1];
+      if (bit < 32){
+        var mask = (1 << bit) >>> 0;
+        if (lo & mask){ names.push(name); knownLo = (knownLo | mask) >>> 0; }
+      } else {
+        var hibit = (1 << (bit - 32)) >>> 0;
+        if (hi & hibit){ names.push(name); knownHi = (knownHi | hibit) >>> 0; }
+      }
+    }
+    var unknownLo = (lo & (~knownLo)) >>> 0;
+    var unknownHi = (hi & (~knownHi)) >>> 0;
+    var hasUnknown = unknownLo !== 0 || unknownHi !== 0;
+    return {
+      names: names,
+      unknownLo: unknownLo,
+      unknownHi: unknownHi,
+      unknown: hasUnknown,
+      unknownText: hasUnknown ? hexMask(unknownLo, unknownHi) : null
+    };
+  }
+
+  function chunkTypeText(names){
+    return names.length ? names.join(" | ") : "none";
+  }
+
+  function inspectBytes(bytes){
+    var len = bytes.length;
+    var base = locate(bytes);
+    var problems = [];
+
+    function problem(level, text){
+      problems.push({ level: level, text: text });
+    }
+    function at(off){ return base + off; }
+    function b8(off){ return u8(bytes, at(off)); }
+    function b16(off){ return u16(bytes, at(off)); }
+    function b32(off){ return u32(bytes, at(off)); }
+    function b64(off){ return u64(bytes, at(off)); }
+
+    var fsid = formatUuid(bytes, at(0x20));
+    var bytenr = b64(0x30);
+    var superFlags = u64Pair(bytes, at(0x38));
+    var generation = b64(0x48);
+    var root = b64(0x50);
+    var chunkRoot = b64(0x58);
+    var logRoot = b64(0x60);
+    var logRootTransid = b64(0x68);
+    var totalBytes = b64(0x70);
+    var bytesUsed = b64(0x78);
+    var rootDirObjectid = b64(0x80);
+    var numDevices = b64(0x88);
+    var sectorsize = b32(0x90);
+    var nodesize = b32(0x94);
+    var leafsize = b32(0x98);
+    var stripesize = b32(0x9c);
+    var sysChunkArraySize = b32(0xa0);
+    var chunkRootGeneration = b64(0xa4);
+    var compatLo = b32(0xac);
+    var compatHi = b32(0xb0);
+    var compatRoLo = b32(0xb4);
+    var compatRoHi = b32(0xb8);
+    var incompatLo = b32(0xbc);
+    var incompatHi = b32(0xc0);
+    var csumType = b16(0xc4);
+    var rootLevel = b8(0xc6);
+    var chunkRootLevel = b8(0xc7);
+    var logRootLevel = b8(0xc8);
+
+    var devItem = {
+      devid: b64(0xc9),
+      totalBytes: b64(0xd1),
+      bytesUsed: b64(0xd9),
+      ioAlign: b32(0xe1),
+      ioWidth: b32(0xe5),
+      sectorSize: b32(0xe9),
+      type: b64(0xed),
+      generation: b64(0xf5),
+      startOffset: b64(0xfd),
+      devGroup: b32(0x105),
+      seekSpeed: b8(0x109),
+      bandwidth: b8(0x10a),
+      uuid: formatUuid(bytes, at(0x10b)),
+      fsid: formatUuid(bytes, at(0x11b))
+    };
+    devItem.fsidMatch = devItem.fsid === fsid;
+    devItem.fsidExpected = fsid;
+
+    var label = cString(bytes, at(0x12b), 256);
+    var cacheGeneration = b64(0x22b);
+    var uuidTreeGeneration = b64(0x233);
+    var metadataUuid = formatUuid(bytes, at(0x23b));
+    var nrGlobalRoots = b64(0x24b);
+    var remapRoot = b64(0x253);
+    var remapRootGeneration = b64(0x25b);
+    var remapRootLevel = b8(0x263);
+
+    var csumTypeKnown = csumType >= 0 && csumType < 4;
+    var csumTypeText = csumTypeKnown ? CSUM_TYPE_NAMES[csumType] : "unknown (" + csumType + ")";
+    var csumSize = csumTypeKnown ? CSUM_SIZES[csumType] : 32;
+    var checksumStored = "0x";
+    for (var ci = 0; ci < csumSize; ci += 1) checksumStored += hexByte(bytes[at(0) + ci]);
+
+    var bodyStart = at(0x20);
+    var bodyEnd = at(0x1000);
+    var checksumComputed = null;
+    if (csumType === 0){
+      var crc = crc32c(bytes, bodyStart, bodyEnd);
+      checksumComputed = "0x" + hexByte(crc & 0xff) + hexByte((crc >>> 8) & 0xff)
+        + hexByte((crc >>> 16) & 0xff) + hexByte((crc >>> 24) & 0xff);
+    } else if (csumType === 1){
+      var xxh = xxh64(bytes, bodyStart, bodyEnd, 0n);
+      checksumComputed = "0x" + reversePairs(beHex64(xxh));
+    } else if (csumType === 2){
+      checksumComputed = "0x" + sha256Hex(bytes, bodyStart, bodyEnd);
+    } else if (csumType === 3){
+      checksumComputed = "0x" + blake2bHex(bytes, bodyStart, bodyEnd, 32);
+    }
+
+    var checksumStatus;
+    var checksumText;
+    if (!csumTypeKnown){
+      checksumStatus = "not-verified";
+      checksumText = checksumStored + " (unknown checksum type " + csumType + ", not verified)";
+      problem("warn", "The checksum type " + csumType + " is not one of crc32c, xxhash64, sha256 or blake2b; the superblock checksum was not verified.");
+    } else if (checksumComputed === checksumStored){
+      checksumStatus = "valid";
+      checksumText = checksumStored + " (" + csumTypeText + ", valid)";
+    } else {
+      checksumStatus = "mismatch";
+      checksumText = checksumStored + " (" + csumTypeText + ", mismatch, computed " + checksumComputed + ")";
+      problem("error", "The superblock checksum " + checksumStored + " does not match the computed "
+        + csumTypeText + " " + checksumComputed + "; the superblock is corrupt or was edited.");
+    }
+
+    var superFlagInfo = decodeFlags(superFlags.lo, superFlags.hi, SUPER_FLAGS);
+    var compatInfo = decodeFlags(compatLo, compatHi, []);
+    var compatRoInfo = decodeFlags(compatRoLo, compatRoHi, COMPAT_RO_FLAGS);
+    var incompatInfo = decodeFlags(incompatLo, incompatHi, INCOMPAT_FLAGS);
+    var hasMetadataUuid = incompatInfo.names.indexOf("metadata_uuid") >= 0;
+    var hasRemapTree = incompatInfo.names.indexOf("remap_tree") >= 0;
+    var devFsidExpected = (hasMetadataUuid && !zeroUuid(metadataUuid)) ? metadataUuid : fsid;
+    devItem.fsidExpected = devFsidExpected;
+    devItem.fsidMatch = devItem.fsid === devFsidExpected;
+    var devFsidLabel = (hasMetadataUuid && !zeroUuid(metadataUuid)) ? "metadata UUID" : "FSID";
+
+    function isPow2(value){ return value > 0 && (value & (value - 1)) === 0; }
+
+    if (totalBytes === 0) problem("error", "The superblock reports a zero total size.");
+    if (bytesUsed > totalBytes) problem("error", "Bytes used (" + commas(bytesUsed) + ") exceed the total size (" + commas(totalBytes) + ").");
+    if (totalBytes > MAX_SAFE || bytesUsed > MAX_SAFE){
+      problem("warn", "The total or used size exceeds 9,007,199,254,740,991 bytes and is shown approximately.");
+    }
+    if (numDevices === 0) problem("error", "The superblock reports zero devices.");
+    if (devItem.devid === 0) problem("error", "The device item's device id is zero; btrfs numbers devices from 1.");
+    if (!devItem.fsidMatch) problem("error", "The device item's filesystem UUID " + devItem.fsid + " does not match the superblock " + devFsidLabel + " " + devFsidExpected + ".");
+    if (zeroUuid(fsid)) problem("warn", "The FSID is all zeros.");
+    if (label && (label.indexOf("/") >= 0 || label.indexOf("\\") >= 0)){
+      problem("warn", "The label contains a '/' or '\\' character, which btrfs does not allow.");
+    }
+    if (sectorsize === 0) problem("error", "The sector size is zero.");
+    else if (!isPow2(sectorsize)) problem("error", "The sector size " + sectorsize + " is not a power of two.");
+    else if (sectorsize > 65536) problem("error", "The sector size " + sectorsize + " exceeds the 65,536-byte maximum.");
+    if (nodesize === 0) problem("error", "The node size is zero.");
+    else if (!isPow2(nodesize)) problem("error", "The node size " + nodesize + " is not a power of two.");
+    else if (nodesize > 65536) problem("error", "The node size " + nodesize + " exceeds the 65,536-byte maximum.");
+    else if (sectorsize > 0 && nodesize < sectorsize) problem("error", "The node size " + nodesize + " is smaller than the sector size " + sectorsize + ".");
+    if (stripesize === 0) problem("warn", "The stripe size is zero.");
+    if (leafsize !== nodesize) problem("warn", "The deprecated leafsize field (" + leafsize + ") differs from the node size (" + nodesize + ").");
+    if (generation === 0) problem("warn", "The superblock generation is zero.");
+    if (chunkRootGeneration > generation){
+      problem("warn", "The chunk root generation (" + commas(chunkRootGeneration) + ") is newer than the superblock generation (" + commas(generation) + ").");
+    }
+    if (root === 0) problem("error", "The root tree logical address is zero.");
+    if (chunkRoot === 0) problem("error", "The chunk tree logical address is zero.");
+    if (rootLevel > 7) problem("error", "The root tree level " + rootLevel + " is outside 0-7.");
+    if (chunkRootLevel > 7) problem("error", "The chunk tree level " + chunkRootLevel + " is outside 0-7.");
+    if (logRoot !== 0 && logRootLevel > 7) problem("error", "The log tree level " + logRootLevel + " is outside 0-7.");
+    if (logRoot === 0 && logRootLevel !== 0) problem("warn", "log_root is zero but log_root_level is " + logRootLevel + ".");
+    if (logRoot !== 0) problem("warn", "The superblock records a log tree at " + hexValue(logRoot % HIGH, Math.floor(logRoot / HIGH)) + "; the filesystem was not cleanly unmounted.");
+
+    if (hasMetadataUuid && zeroUuid(metadataUuid)){
+      problem("warn", "The metadata_uuid feature is set but the metadata UUID is all zeros.");
+    }
+    if (!hasMetadataUuid && !zeroUuid(metadataUuid)){
+      problem("warn", "The metadata_uuid feature is not set but metadata_uuid is " + metadataUuid + "; the field is ignored.");
+    }
+    if (hasRemapTree && remapRoot === 0){
+      problem("warn", "The remap_tree feature is set but the remap tree root is zero.");
+    }
+    if (superFlagInfo.names.indexOf("error") >= 0){
+      problem("warn", "The superblock flags mark errors detected on this filesystem.");
+    }
+    if (superFlagInfo.names.indexOf("seeding") >= 0){
+      problem("info", "The superblock is marked as a seeding device (seeding flag).");
+    }
+    if (superFlagInfo.names.indexOf("changing_fsid") >= 0 || superFlagInfo.names.indexOf("changing_fsid_v2") >= 0){
+      problem("warn", "The superblock carries an in-progress fsid change flag; btrfs-progs rejects a filesystem left in that state.");
+    }
+    if (superFlagInfo.unknown){
+      problem("info", "Superblock flag bits " + superFlagInfo.unknownText + " are not described by this decoder.");
+    }
+    if (compatInfo.unknown){
+      problem("info", "Compatible feature bitmask " + compatInfo.unknownText + " is not described by this decoder; it can safely be ignored.");
+    }
+    if (compatRoInfo.unknown){
+      problem("warn", "Read-only compatible feature bitmask " + compatRoInfo.unknownText
+        + " is not described by this decoder; the filesystem can still be mounted read-only.");
+    }
+    if (incompatInfo.unknown){
+      problem("warn", "Incompatible feature bitmask " + incompatInfo.unknownText
+        + " is not described by this decoder; a kernel that does not know it refuses to mount the filesystem.");
+    }
+
+    var standardCopy = bytenr === SUPERBLOCK_OFFSET || bytenr === 67108864 || bytenr === 274877906944;
+    if (!standardCopy){
+      problem("warn", "The superblock records its own address as " + commas(bytenr)
+        + ", which is not one of the three standard copies (64 KiB, 64 MiB or 256 GiB).");
+    }
+    if (base === SUPERBLOCK_OFFSET && bytenr !== SUPERBLOCK_OFFSET){
+      problem("warn", "The superblock was found at byte " + SUPERBLOCK_OFFSET
+        + " but records its address as " + commas(bytenr) + ".");
+    }
+
+    var copyText;
+    if (bytenr === SUPERBLOCK_OFFSET) copyText = "primary at byte 65,536 (64 KiB)";
+    else if (bytenr === 67108864) copyText = "mirror 1 at byte 67,108,864 (64 MiB)";
+    else if (bytenr === 274877906944) copyText = "mirror 2 at byte 274,877,906,944 (256 GiB)";
+    else copyText = "unexpected address " + commas(bytenr) + " (" + hexValue(bytenr % HIGH, Math.floor(bytenr / HIGH)) + ")";
+
+    // System chunk array: (key, chunk item) pairs.
+    var chunks = [];
+    var sysStart = at(0x32b);
+    if (sysChunkArraySize === 0){
+      problem("error", "The system chunk array is empty; without a SYSTEM chunk mapping the chunk tree cannot be read.");
+    } else if (sysChunkArraySize > 2048){
+      problem("error", "The system chunk array size " + commas(sysChunkArraySize) + " exceeds the 2,048-byte field.");
+    } else {
+      var pos = 0;
+      var guard = 0;
+      var stopped = false;
+      while (pos < sysChunkArraySize){
+        guard += 1;
+        if (guard > 64){
+          problem("error", "The system chunk array holds more than 64 items; parsing stopped.");
+          stopped = true;
+          break;
+        }
+        var index = chunks.length;
+        if (pos + 17 > sysChunkArraySize){
+          problem("error", "The system chunk array ends in the middle of the key for item " + index + " at byte " + pos + ".");
+          stopped = true;
+          break;
+        }
+        var keyObjectid = u64(bytes, sysStart + pos);
+        var keyType = u8(bytes, sysStart + pos + 8);
+        var keyOffset = u64(bytes, sysStart + pos + 9);
+        pos += 17;
+        if (keyObjectid !== 256){
+          problem("warn", "System chunk item " + index + " has key object id " + commas(keyObjectid)
+            + "; the system chunk array uses 256 (FIRST_CHUNK_TREE_OBJECTID).");
+        }
+        if (keyType !== 228){
+          problem("error", "System chunk item " + index + " has key type " + keyType + "; a CHUNK_ITEM key has type 228.");
+        }
+        if (pos + 48 > sysChunkArraySize){
+          problem("error", "The system chunk array ends in the middle of the chunk header for item " + index + " at byte " + pos + ".");
+          stopped = true;
+          break;
+        }
+        var lengthLo = u32(bytes, sysStart + pos);
+        var lengthHi = u32(bytes, sysStart + pos + 4);
+        var owner = u64(bytes, sysStart + pos + 8);
+        var stripeLength = u64(bytes, sysStart + pos + 16);
+        var typeLo = u32(bytes, sysStart + pos + 24);
+        var typeHi = u32(bytes, sysStart + pos + 28);
+        var ioAlign = u32(bytes, sysStart + pos + 32);
+        var ioWidth = u32(bytes, sysStart + pos + 36);
+        var chunkSector = u32(bytes, sysStart + pos + 40);
+        var numStripes = u16(bytes, sysStart + pos + 44);
+        var subStripes = u16(bytes, sysStart + pos + 46);
+        pos += 48;
+        var length = lengthHi * HIGH + lengthLo;
+        var typeInfo = decodeFlags(typeLo, typeHi, CHUNK_FLAGS);
+        var needed = numStripes * 32;
+        if (numStripes === 0){
+          problem("error", "System chunk item " + index + " has zero stripes.");
+          stopped = true;
+          break;
+        }
+        if (pos + needed > sysChunkArraySize){
+          problem("error", "System chunk item " + index + " needs " + commas(needed) + " bytes for " + numStripes
+            + (numStripes === 1 ? " stripe" : " stripes") + " but the array ends at byte " + sysChunkArraySize + ".");
+          stopped = true;
+          break;
+        }
+        var stripes = [];
+        for (var s = 0; s < numStripes; s += 1){
+          var stripeOff = sysStart + pos;
+          stripes.push({
+            devid: u64(bytes, stripeOff),
+            offset: u64(bytes, stripeOff + 8),
+            devUuid: formatUuid(bytes, stripeOff + 16)
+          });
+          pos += 32;
+        }
+        var typeNames = typeInfo.names.slice();
+        var hasTypeBit = typeNames.indexOf("data") >= 0 || typeNames.indexOf("system") >= 0 || typeNames.indexOf("metadata") >= 0;
+        var hasProfile = typeNames.indexOf("raid0") >= 0 || typeNames.indexOf("raid1") >= 0 || typeNames.indexOf("dup") >= 0
+          || typeNames.indexOf("raid10") >= 0 || typeNames.indexOf("raid5") >= 0 || typeNames.indexOf("raid6") >= 0
+          || typeNames.indexOf("raid1c3") >= 0 || typeNames.indexOf("raid1c4") >= 0;
+        if (hasTypeBit && !hasProfile) typeNames.push("single");
+        if (!hasTypeBit) problem("warn", "System chunk item " + index + " has no block group type (data, system or metadata).");
+        if (hasTypeBit && typeInfo.names.indexOf("system") < 0){
+          problem("warn", "System chunk item " + index + " is not marked SYSTEM, although the system chunk array maps SYSTEM chunks.");
+        }
+        if (typeInfo.unknown){
+          problem("warn", "System chunk item " + index + " carries unknown type bits " + typeInfo.unknownText + ".");
+        }
+        if (length === 0) problem("error", "System chunk item " + index + " has zero length.");
+        if (isPow2(sectorsize) && sectorsize <= 65536 && keyOffset % sectorsize !== 0){
+          problem("warn", "System chunk item " + index + " starts at logical " + commas(keyOffset)
+            + ", which is not aligned to the sector size " + sectorsize + ".");
+        }
+        var stripeText = [];
+        for (var st = 0; st < stripes.length; st += 1){
+          stripeText.push("device " + stripes[st].devid + " at 0x" + stripes[st].offset.toString(16));
+        }
+        var stripeSummary = stripeText.join(", ");
+        chunks.push({
+          index: index,
+          keyObjectid: keyObjectid,
+          keyType: keyType,
+          logical: keyOffset,
+          logicalHex: hexValue(keyOffset % HIGH, Math.floor(keyOffset / HIGH)),
+          length: length,
+          lengthText: humanSize(length),
+          owner: owner,
+          stripeLength: stripeLength,
+          typeLo: typeLo,
+          typeHi: typeHi,
+          typeNames: typeInfo.names,
+          typeText: chunkTypeText(typeNames),
+          ioAlign: ioAlign,
+          ioWidth: ioWidth,
+          sectorSize: chunkSector,
+          numStripes: numStripes,
+          subStripes: subStripes,
+          stripes: stripes,
+          stripeSummary: stripeSummary,
+          summary: hexValue(keyOffset % HIGH, Math.floor(keyOffset / HIGH)) + " \u00b7 " + humanSize(length)
+            + " \u00b7 " + chunkTypeText(typeNames) + " \u00b7 " + (stripeText.length ? stripeSummary : "no stripes"),
+          byteSize: 17 + 48 + needed
+        });
+      }
+    }
+
+    // Backup root records: four 168-byte records at 0xb2b.
+    var backupRoots = [];
+    for (var bi = 0; bi < 4; bi += 1){
+      var bo = 0xb2b + bi * 168;
+      var bTree = b64(bo + 0);
+      var bTreeGen = b64(bo + 8);
+      var bChunk = b64(bo + 16);
+      var bChunkGen = b64(bo + 24);
+      var bExtent = b64(bo + 32);
+      var bExtentGen = b64(bo + 40);
+      var bFs = b64(bo + 48);
+      var bFsGen = b64(bo + 56);
+      var bDev = b64(bo + 64);
+      var bDevGen = b64(bo + 72);
+      var bCsum = b64(bo + 80);
+      var bCsumGen = b64(bo + 88);
+      var bTotal = b64(bo + 96);
+      var bUsed = b64(bo + 104);
+      var bDevices = b64(bo + 112);
+      var levels = [b8(bo + 152), b8(bo + 153), b8(bo + 154), b8(bo + 155), b8(bo + 156), b8(bo + 157)];
+      var empty = bTree === 0 && bChunk === 0 && bExtent === 0 && bFs === 0 && bDev === 0 && bCsum === 0
+        && bTotal === 0 && bUsed === 0 && bDevices === 0;
+      var backupText = "tree " + hexValue(bTree % HIGH, Math.floor(bTree / HIGH)) + " (gen " + bTreeGen + ", level " + levels[0] + ")"
+        + " \u00b7 chunk " + hexValue(bChunk % HIGH, Math.floor(bChunk / HIGH)) + " (gen " + bChunkGen + ", level " + levels[1] + ")"
+        + " \u00b7 extent " + hexValue(bExtent % HIGH, Math.floor(bExtent / HIGH)) + " (gen " + bExtentGen + ", level " + levels[2] + ")"
+        + " \u00b7 fs " + hexValue(bFs % HIGH, Math.floor(bFs / HIGH)) + " (gen " + bFsGen + ", level " + levels[3] + ")"
+        + " \u00b7 dev " + hexValue(bDev % HIGH, Math.floor(bDev / HIGH)) + " (gen " + bDevGen + ", level " + levels[4] + ")"
+        + " \u00b7 csum " + hexValue(bCsum % HIGH, Math.floor(bCsum / HIGH)) + " (gen " + bCsumGen + ", level " + levels[5] + ")"
+        + " \u00b7 " + commas(bUsed) + " of " + commas(bTotal) + " bytes, "
+        + commas(bDevices) + (bDevices === 1 ? " device" : " devices");
+      backupRoots.push({
+        index: bi,
+        empty: empty,
+        text: backupText,
+        treeRoot: bTree, treeRootGen: bTreeGen, treeRootLevel: levels[0],
+        chunkRoot: bChunk, chunkRootGen: bChunkGen, chunkRootLevel: levels[1],
+        extentRoot: bExtent, extentRootGen: bExtentGen, extentRootLevel: levels[2],
+        fsRoot: bFs, fsRootGen: bFsGen, fsRootLevel: levels[3],
+        devRoot: bDev, devRootGen: bDevGen, devRootLevel: levels[4],
+        csumRoot: bCsum, csumRootGen: bCsumGen, csumRootLevel: levels[5],
+        totalBytes: bTotal,
+        bytesUsed: bUsed,
+        numDevices: bDevices
+      });
+    }
+
+    var totalText = humanSize(totalBytes);
+    var sizeText = totalText;
+    var usedText = humanSize(bytesUsed);
+
+    var rows = [
+      ["Label", label || "none"],
+      ["FSID", fsid]
+    ];
+    if (hasMetadataUuid) rows.push(["Metadata UUID", metadataUuid]);
+    rows.push(["Device", "id " + commas(devItem.devid) + " \u00b7 " + devItem.uuid]);
+    rows.push(["Capacity", totalText + " (" + commas(totalBytes) + " bytes)"]);
+    rows.push(["Used", usedText + " (" + pctText(bytesUsed, totalBytes) + " used)"]);
+    rows.push(["Sector size", sectorsize + " bytes"]);
+    rows.push(["Node size", nodesize + " bytes (" + humanSize(nodesize) + ")"]);
+    if (leafsize !== nodesize) rows.push(["Leaf size (deprecated)", leafsize + " bytes"]);
+    rows.push(["Stripe size", stripesize + " bytes"]);
+    rows.push(["Generation", commas(generation)]);
+    rows.push(["Chunk root generation", commas(chunkRootGeneration)]);
+    rows.push(["Root tree", hexValue(root % HIGH, Math.floor(root / HIGH)) + " \u00b7 level " + rootLevel]);
+    rows.push(["Chunk tree", hexValue(chunkRoot % HIGH, Math.floor(chunkRoot / HIGH)) + " \u00b7 level " + chunkRootLevel]);
+    rows.push(["Log tree", logRoot === 0 ? "none" : hexValue(logRoot % HIGH, Math.floor(logRoot / HIGH)) + " \u00b7 level " + logRootLevel]);
+    rows.push(["Root directory", "objectid " + commas(rootDirObjectid)]);
+    rows.push(["Devices", commas(numDevices)]);
+    rows.push(["Global roots", commas(nrGlobalRoots)]);
+    if (remapRoot !== 0 || hasRemapTree){
+      rows.push(["Remap root", hexValue(remapRoot % HIGH, Math.floor(remapRoot / HIGH))
+        + " \u00b7 level " + remapRootLevel + " \u00b7 generation " + commas(remapRootGeneration)]);
+    }
+    rows.push(["Superblock copy", copyText]);
+    if (superFlagInfo.names.length) rows.push(["Superblock flags", superFlagInfo.names.join(" ")]);
+    rows.push(["Checksum", checksumText]);
+
+    var errors = [];
+    var warnings = [];
+    var notes = [];
+    for (var p = 0; p < problems.length; p += 1){
+      if (problems[p].level === "error") errors.push(problems[p].text);
+      else if (problems[p].level === "warn") warnings.push(problems[p].text);
+      else notes.push(problems[p].text);
+    }
+
+    var featuresText = compatInfo.names.concat(compatRoInfo.names, incompatInfo.names).join(" ");
+    if (!featuresText) featuresText = "(none)";
+
+    var headline = "btrfs filesystem";
+    var subline = (label ? label : "no label") + " \u00b7 " + fsid + " \u00b7 " + totalText
+      + " \u00b7 generation " + commas(generation);
+
+    return {
+      byteCount: len,
+      superblockOffset: base,
+      magicText: MAGIC_TEXT,
+      magicHex: MAGIC_VALUE_TEXT,
+      fsid: fsid,
+      metadataUuid: metadataUuid,
+      hasMetadataUuid: hasMetadataUuid,
+      label: label,
+      bytenr: bytenr,
+      bytenrHex: hexValue(bytenr % HIGH, Math.floor(bytenr / HIGH)),
+      superFlags: superFlags.lo + superFlags.hi * HIGH,
+      superFlagNames: superFlagInfo.names,
+      unknownSuperFlags: superFlagInfo.unknownText,
+      copyText: copyText,
+      generation: generation,
+      root: root,
+      chunkRoot: chunkRoot,
+      logRoot: logRoot,
+      logRootTransid: logRootTransid,
+      totalBytes: totalBytes,
+      bytesUsed: bytesUsed,
+      rootDirObjectid: rootDirObjectid,
+      numDevices: numDevices,
+      sectorsize: sectorsize,
+      nodesize: nodesize,
+      leafsize: leafsize,
+      stripesize: stripesize,
+      sysChunkArraySize: sysChunkArraySize,
+      chunkRootGeneration: chunkRootGeneration,
+      compatFlags: compatLo,
+      compatRoFlags: compatRoLo,
+      incompatFlags: incompatLo,
+      compatUnknown: compatInfo.unknownText,
+      compatRoUnknown: compatRoInfo.unknownText,
+      incompatUnknown: incompatInfo.unknownText,
+      featureNamesCompat: compatInfo.names,
+      featureNamesCompatRo: compatRoInfo.names,
+      featureNamesIncompat: incompatInfo.names,
+      featuresText: featuresText,
+      checksumType: csumType,
+      checksumTypeText: csumTypeText,
+      checksumTypeName: csumTypeKnown ? CSUM_TYPE_NAMES[csumType] : null,
+      checksumStored: checksumStored,
+      checksumComputed: checksumComputed,
+      checksumStatus: checksumStatus,
+      checksumText: checksumText,
+      rootLevel: rootLevel,
+      chunkRootLevel: chunkRootLevel,
+      logRootLevel: logRootLevel,
+      devItem: devItem,
+      cacheGeneration: cacheGeneration,
+      uuidTreeGeneration: uuidTreeGeneration,
+      nrGlobalRoots: nrGlobalRoots,
+      remapRoot: remapRoot,
+      remapRootGeneration: remapRootGeneration,
+      remapRootLevel: remapRootLevel,
+      chunkCount: chunks.length,
+      chunks: chunks,
+      chunkSummary: chunks.map(function(entry){ return entry.summary; }),
+      backupRoots: backupRoots,
+      backupSummary: backupRoots.filter(function(entry){
+        return !entry.empty;
+      }).map(function(entry){ return "backup " + entry.index + " \u00b7 " + entry.text; }),
+      populatedBackups: backupRoots.filter(function(entry){ return !entry.empty; }).length,
+      headline: headline,
+      subline: subline,
+      sizeBytes: totalBytes,
+      sizeText: sizeText,
+      usedText: usedText,
+      rows: rows,
+      problems: problems,
+      errors: errors,
+      warnings: warnings,
+      notes: notes,
+      errorCount: errors.length,
+      warningCount: warnings.length,
+      valid: errors.length === 0
+    };
+  }
+
+  function inspect(text){
+    return inspectBytes(parseHex(text));
+  }
+
+  return {
+    SUPERBLOCK_SIZE: SUPERBLOCK_SIZE,
+    SUPERBLOCK_OFFSET: SUPERBLOCK_OFFSET,
+    IMAGE_END: IMAGE_END,
+    MAX_BYTES: MAX_BYTES,
+    FILE_LIMIT: FILE_LIMIT,
+    MAGIC_TEXT: MAGIC_TEXT,
+    crc32c: function(bytes){ return crc32c(bytes, 0, bytes.length); },
+    xxhash64: function(bytes){ return beHex64(xxh64(bytes, 0, bytes.length, 0n)); },
+    sha256Hex: function(bytes){ return sha256Hex(bytes, 0, bytes.length); },
+    blake2bHex: function(bytes){ return blake2bHex(bytes, 0, bytes.length, 32); },
+    parseHex: parseHex,
+    inspect: inspect,
+    inspectBytes: inspectBytes
+  };
+})();
+/* btrfs-superblock-core:end */
+
+(function(){
+  "use strict";
+  var C = BtrfsSuperblockCore;
+  var els = {
+    form: document.getElementById("btrfs-sb-form"),
+    file: document.getElementById("file"),
+    hex: document.getElementById("hex"),
+    err: document.getElementById("err"),
+    out: document.getElementById("out"),
+    example: document.getElementById("example"),
+    clear: document.getElementById("clear")
+  };
+
+  function el(tag, cls, text){
+    var node = document.createElement(tag);
+    if (cls) node.className = cls;
+    if (text != null) node.textContent = text;
+    return node;
+  }
+
+  function clear(node){
+    while (node.firstChild) node.removeChild(node.firstChild);
+  }
+
+  function toHex(bytes){
+    var table = "0123456789abcdef";
+    var parts = [];
+    for (var i = 0; i < bytes.length; i += 1){
+      parts.push(table.charAt(bytes[i] >> 4) + table.charAt(bytes[i] & 15));
+    }
+    return parts.join("");
+  }
+
+  function placeholder(message){
+    clear(els.out);
+    els.out.appendChild(el("p", "empty", message));
+  }
+
+  function featureText(names){
+    return names.length ? names.join(", ") : "none";
+  }
+
+  function renderChunks(result){
+    els.out.appendChild(el("h2", "h2", "System chunk array"));
+    var wrap = el("div", "tablewrap chunks");
+    var table = el("table");
+    var colgroup = el("colgroup");
+    ["c-start", "c-len", "c-type", "c-stripe"].forEach(function(cls){
+      var col = el("col");
+      col.className = cls;
+      colgroup.appendChild(col);
+    });
+    table.appendChild(colgroup);
+    var thead = el("thead");
+    var headRow = el("tr");
+    ["Logical start", "Length", "Type", "Stripes"].forEach(function(label){
+      var th = el("th", null, label);
+      th.setAttribute("scope", "col");
+      headRow.appendChild(th);
+    });
+    thead.appendChild(headRow);
+    table.appendChild(thead);
+    var tbody = el("tbody");
+    result.chunks.forEach(function(chunk){
+      var tr = el("tr");
+      var start = el("td", "mono", chunk.logicalHex);
+      start.setAttribute("data-label", "Logical start");
+      var len = el("td", null, chunk.lengthText);
+      len.setAttribute("data-label", "Length");
+      var type = el("td", null, chunk.typeText);
+      type.setAttribute("data-label", "Type");
+      var stripes = el("td");
+      stripes.setAttribute("data-label", "Stripes");
+      chunk.stripes.forEach(function(stripe){
+        var line = el("div", "stripe");
+        line.appendChild(document.createTextNode("device " + stripe.devid + " at "
+          + "0x" + stripe.offset.toString(16) + " "));
+        line.appendChild(el("span", "uuid", stripe.devUuid));
+        stripes.appendChild(line);
+      });
+      tr.appendChild(start);
+      tr.appendChild(len);
+      tr.appendChild(type);
+      tr.appendChild(stripes);
+      tbody.appendChild(tr);
+    });
+    table.appendChild(tbody);
+    wrap.appendChild(table);
+    els.out.appendChild(wrap);
+  }
+
+  function renderBackups(result){
+    var populated = result.backupRoots.filter(function(entry){ return !entry.empty; });
+    if (!populated.length) return;
+    els.out.appendChild(el("h2", "h2", "Backup root records"));
+    var list = el("ul", "plain");
+    populated.forEach(function(backup){
+      var item = el("li");
+      item.appendChild(el("span", "k", "Backup " + backup.index));
+      item.appendChild(document.createTextNode(" \u00b7 " + backup.text));
+      list.appendChild(item);
+    });
+    els.out.appendChild(list);
+  }
+
+  function renderResult(result){
+    clear(els.out);
+    els.out.appendChild(el("div", "label", "Superblock"));
+    els.out.appendChild(el("div", "big" + (result.valid ? "" : " bad"), result.headline));
+    els.out.appendChild(el("p", "sub", result.subline));
+
+    var dl = el("dl", "summary");
+    result.rows.forEach(function(row){
+      dl.appendChild(el("dt", null, row[0]));
+      dl.appendChild(el("dd", null, row[1]));
+    });
+    els.out.appendChild(dl);
+
+    els.out.appendChild(el("h2", "h2", "Features"));
+    var list = el("ul", "plain");
+    [
+      ["Compatible", result.featureNamesCompat],
+      ["Read-only compatible", result.featureNamesCompatRo],
+      ["Incompatible", result.featureNamesIncompat]
+    ].forEach(function(pair){
+      var item = el("li");
+      item.appendChild(el("span", "k", pair[0]));
+      item.appendChild(document.createTextNode(" "));
+      item.appendChild(el("span", "v", featureText(pair[1])));
+      list.appendChild(item);
+    });
+    els.out.appendChild(list);
+
+    if (result.chunks.length) renderChunks(result);
+    renderBackups(result);
+
+    if (result.problems.length){
+      els.out.appendChild(el("h2", "h2", "Notes"));
+      var notes = el("ul", "problems");
+      result.problems.forEach(function(entry){
+        notes.appendChild(el("li", entry.level, entry.text));
+      });
+      els.out.appendChild(notes);
+    }
+  }
+
+  function run(){
+    els.err.textContent = "";
+    try {
+      renderResult(C.inspect(els.hex.value));
+    } catch (error) {
+      placeholder("Paste a superblock's hex bytes or load a filesystem image to decode it.");
+      els.err.textContent = error.message;
+    }
+  }
+
+  function loadText(text){
+    els.hex.value = text;
+    els.hex.scrollTop = 0;
+    els.hex.setSelectionRange(0, 0);
+    run();
+  }
+
+  els.file.addEventListener("change", function(){
+    var file = els.file.files && els.file.files[0];
+    if (!file) return;
+    els.err.textContent = "";
+    var reader = new FileReader();
+    reader.onload = function(){
+      var bytes = new Uint8Array(reader.result, 0, Math.min(reader.result.byteLength, C.FILE_LIMIT));
+      els.hex.value = toHex(bytes);
+      els.hex.scrollTop = 0;
+      els.hex.setSelectionRange(0, 0);
+      run();
+      if (file.size > C.FILE_LIMIT){
+        els.err.textContent = "The first " + C.FILE_LIMIT + " bytes of " + file.name
+          + " were loaded; the primary superblock is inside that range and the rest of the image is not read.";
+      }
+    };
+    reader.onerror = function(){
+      els.err.textContent = "The file could not be read in this browser.";
+    };
+    reader.readAsArrayBuffer(file.slice(0, C.FILE_LIMIT));
+  });
+
+  els.form.addEventListener("submit", function(event){
+    event.preventDefault();
+    run();
+  });
+
+  els.hex.addEventListener("keydown", function(event){
+    if ((event.ctrlKey || event.metaKey) && (event.key === "Enter" || event.keyCode === 13)){
+      event.preventDefault();
+      run();
+    }
+  });
+
+  var EXAMPLE = "0fc872250000000000000000000000000000000000000000000000000000000012345678123456789abc1234567890ab000001000000000000000000000000005f42485266535f4d2a000000000000000000100000000000000011000000000000000000000000000000000000000000000000100000000000001600000000000600000000000000010000000000000000100000004000000040000000100000610000002900000000000000000000000000000003000000000000004103000000000000000000000001000000000000000000001000000000000016000000000000100000001000000010000000000000000000002a00000000000000000000000000000000000000000000112233445566778899aabbccddeeff12345678123456789abc1234567890ab54455354564f4c000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001000000000000e400001000000000000000800000000000020000000000000000000100000000000200000000000000001000000010000000100000010000000100000000000000000010000000000000112233445566778899aabbccddeeff0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001000000000002a0000000000000000001100000000002a0000000000000000001200000000002a0000000000000000001400000000002a0000000000000000001300000000002a0000000000000000001500000000002a0000000000000000000010000000000000160000000000010000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001000000000002900000000000000000011000000000029000000000000000000120000000000290000000000000000001400000000002900000000000000000013000000000029000000000000000000150000000000290000000000000000000010000000000000160000000000010000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001000000000002800000000000000000011000000000028000000000000000000120000000000280000000000000000001400000000002800000000000000000013000000000028000000000000000000150000000000280000000000000000000010000000000000160000000000010000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000";
+
+  els.example.addEventListener("click", function(){
+    els.err.textContent = "";
+    els.file.value = "";
+    loadText(EXAMPLE);
+    els.hex.focus();
+    els.hex.setSelectionRange(0, 0);
+    els.hex.scrollTop = 0;
+  });
+
+  els.clear.addEventListener("click", function(){
+    els.hex.value = "";
+    els.err.textContent = "";
+    els.file.value = "";
+    placeholder("Paste a superblock's hex bytes or load a filesystem image to decode it.");
+    els.hex.focus();
+  });
+
+  placeholder("Paste a superblock's hex bytes or load a filesystem image to decode it.");
+})();
+</script>
+</body>
+</html>
