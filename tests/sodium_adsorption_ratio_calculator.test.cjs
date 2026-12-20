@@ -253,9 +253,9 @@ for (const testCase of entry.testCases) {
 }
 
 // ---- Catalog totals and the Environment count.
-assert.equal(catalog.tools.length, 3116, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2854, 'public tools');
-assert.equal(catalog.tools.filter((tool) => tool.category === 'Environment').length, 81,
+assert.equal(catalog.tools.length, 3117, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2855, 'public tools');
+assert.equal(catalog.tools.filter((tool) => tool.category === 'Environment').length, 82,
   'Environment count');
 
 // ---- The new name and aliases belong to no other tool.
