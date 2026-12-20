@@ -168,8 +168,8 @@ assert.ok(record.sources.some((source) => /sound-au\.com\/articles\/p-48\.htm/.t
 assert.ok(record.sources.some((source) => /schoeps\.de\//.test(source.url)), 'the per-microphone minimum is cited');
 assert.ok(!/\bbearer\b/i.test(JSON.stringify(record)), 'no feedback identifiers');
 
-assert.equal(catalog.tools.length, 3111, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2849, 'public tools');
+assert.equal(catalog.tools.length, 3112, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2850, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Audio').length, 82, 'Audio count');
 
 // ---- Every catalog case replays through the same core the page uses.
