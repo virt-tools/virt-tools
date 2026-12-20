@@ -331,9 +331,9 @@ for (const testCase of record.testCases) {
 assert.ok(counts.golden >= 5 && counts.boundary >= 12 && counts.validation >= 4, JSON.stringify(counts));
 
 // ---- Counts the release ships.
-assert.equal(catalog.tools.length, 3101, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2839, 'public tools');
-assert.equal(catalog.tools.filter((tool) => tool.category === 'Communications Engineering').length, 81,
+assert.equal(catalog.tools.length, 3102, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2840, 'public tools');
+assert.equal(catalog.tools.filter((tool) => tool.category === 'Communications Engineering').length, 82,
   'Communications Engineering count');
 
 // ---- Page contract: shared assets, labelled controls, no storage or network.

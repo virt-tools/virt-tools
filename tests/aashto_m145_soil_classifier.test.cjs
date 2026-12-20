@@ -33,8 +33,8 @@ const outcome = (fn) => {
 };
 
 // ---- Catalog totals pinned by every suite.
-assert.equal(catalog.tools.length, 3101, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2839, 'public tools');
+assert.equal(catalog.tools.length, 3102, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2840, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Civil & Geotechnical Engineering').length, 81,
   'Civil & Geotechnical Engineering count');
 
