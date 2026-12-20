@@ -56,9 +56,9 @@ const rivals = catalog.tools.filter((tool) => /pages_to_scan|sleep_millisecs|sam
 assert.deepEqual(rivals.map((tool) => tool.slug), [slug], 'only the new record names the KSM tunables');
 
 // ---- Catalog totals and the System count.
-assert.equal(catalog.tools.length, 3100, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed !== false).length, 2838, 'public tools');
-assert.equal(catalog.tools.filter((tool) => tool.category === 'System').length, 81, 'System count');
+assert.equal(catalog.tools.length, 3101, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed !== false).length, 2839, 'public tools');
+assert.equal(catalog.tools.filter((tool) => tool.category === 'System').length, 82, 'System count');
 
 const close = (actual, expected, message) => {
   assert.ok(Number.isFinite(actual), `${message}: not a finite number`);
