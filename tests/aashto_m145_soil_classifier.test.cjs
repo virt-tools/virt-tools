@@ -33,9 +33,9 @@ const outcome = (fn) => {
 };
 
 // ---- Catalog totals pinned by every suite.
-assert.equal(catalog.tools.length, 3099, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2837, 'public tools');
-assert.equal(catalog.tools.filter((tool) => tool.category === 'Civil & Geotechnical Engineering').length, 80,
+assert.equal(catalog.tools.length, 3100, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2838, 'public tools');
+assert.equal(catalog.tools.filter((tool) => tool.category === 'Civil & Geotechnical Engineering').length, 81,
   'Civil & Geotechnical Engineering count');
 
 // ---- Defaults and helpers.
