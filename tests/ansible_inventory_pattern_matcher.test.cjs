@@ -151,9 +151,9 @@ assert.equal(new Set(record.aliases).size, record.aliases.length, 'aliases are i
 for (const alias of ['Ansible Pattern Matcher', 'Ansible Host Pattern Tester', 'Ansible Inventory Selector']) {
   assert.ok(record.aliases.includes(alias), 'alias present: ' + alias);
 }
-assert.equal(catalog.tools.length, 3105, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2843, 'public tools');
-assert.equal(catalog.tools.filter((tool) => tool.category === 'Developer').length, 81, 'Developer count');
+assert.equal(catalog.tools.length, 3106, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2844, 'public tools');
+assert.equal(catalog.tools.filter((tool) => tool.category === 'Developer').length, 82, 'Developer count');
 
 const owners = new Map();
 for (const tool of catalog.tools) {
