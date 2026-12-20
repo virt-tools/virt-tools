@@ -331,8 +331,8 @@ for (const testCase of record.testCases) {
 assert.ok(counts.golden >= 5 && counts.boundary >= 12 && counts.validation >= 4, JSON.stringify(counts));
 
 // ---- Counts the release ships.
-assert.equal(catalog.tools.length, 3109, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2847, 'public tools');
+assert.equal(catalog.tools.length, 3110, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2848, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Communications Engineering').length, 82,
   'Communications Engineering count');
 

@@ -40,8 +40,8 @@ assert.ok(record.method.length > 700, 'method records the units, products, minim
 assert.equal(record.sources.length, 1, 'one tc-tbf manual source');
 assert.match(record.sources[0].url, /^https:\/\/man7\.org\/linux\/man-pages\/man8\/tc-tbf\.8\.html$/, 'source URL');
 
-assert.equal(catalog.tools.length, 3109, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2847, 'public tools');
+assert.equal(catalog.tools.length, 3110, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2848, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'IT & Networking').length, 82, 'IT & Networking count');
 assert.equal(catalog.tools.filter((tool) => tool.slug === slug).length, 1, 'the slug appears once');
 
