@@ -180,9 +180,9 @@ assert.equal(replayed, record.testCases.length);
 assert.ok(counts.golden >= 5 && counts.boundary >= 12 && counts.validation >= 4, JSON.stringify(counts));
 
 // ---- Counts the release ships.
-assert.equal(catalog.tools.length, 3097, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2835, 'public tools');
-assert.equal(catalog.tools.filter((tool) => tool.category === 'Personal Productivity').length, 80,
+assert.equal(catalog.tools.length, 3098, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2836, 'public tools');
+assert.equal(catalog.tools.filter((tool) => tool.category === 'Personal Productivity').length, 81,
   'Personal Productivity count');
 
 // ---- Page contract: controls, labels, live region, layout and offline behaviour.

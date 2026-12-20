@@ -42,8 +42,8 @@ assert.equal(record.sources.length, 1, 'one circular-mean source');
 assert.match(record.sources[0].url, /^https:\/\/en\.wikipedia\.org\/wiki\/Circular_mean$/, 'source URL');
 assert.ok(record.sources[0].title.includes('Circular mean'), 'source title names the reference');
 
-assert.equal(catalog.tools.length, 3097, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2835, 'public tools');
+assert.equal(catalog.tools.length, 3098, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2836, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Time').length, 81, 'Time count');
 assert.equal(catalog.tools.filter((tool) => tool.slug === slug).length, 1, 'the slug appears once');
 
