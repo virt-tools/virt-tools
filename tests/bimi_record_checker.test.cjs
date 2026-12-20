@@ -233,8 +233,8 @@ for (const alias of record.aliases) {
   assert.ok(!others.has(alias.toLowerCase()), 'alias does not collide: ' + alias);
 }
 assert.equal(catalog.tools.filter((tool) => tool.slug === slug).length, 1, 'the slug appears once');
-assert.equal(catalog.tools.length, 3096, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2834, 'public tools');
+assert.equal(catalog.tools.length, 3097, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2835, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Security').length, 80, 'Security count');
 
 console.log('bimi record checker: ' + record.testCases.length + ' catalog cases, the record build, the SVG profile checks and the page contracts passed');

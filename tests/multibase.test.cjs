@@ -295,7 +295,7 @@ for (const tag of ['encoding', 'multibase', 'multiformats', 'prefix', 'conversio
 }
 
 // ---- Totals move by exactly one and the category keeps growing.
-assert.equal(catalog.tools.length, 3096, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2834, 'public tools');
+assert.equal(catalog.tools.length, 3097, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2835, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Encoding').length, 81, 'Encoding count');
 assert.equal(new Set(catalog.tools.map((tool) => tool.slug)).size, catalog.tools.length, 'slugs stay unique');
