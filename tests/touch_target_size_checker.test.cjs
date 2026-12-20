@@ -292,9 +292,9 @@ assert.equal(record.risk, 'low');
 assert.equal(record.listed, true);
 assert.equal(record.sources.length, 3);
 for (const source of record.sources) assert.ok(source.url.startsWith('https://www.w3.org/'), 'sources point at W3C');
-assert.equal(catalog.tools.length, 3117, 'catalog total');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2855, 'public total');
-assert.equal(catalog.tools.filter((tool) => tool.category === 'Design').length, 81, 'Design count');
+assert.equal(catalog.tools.length, 3118, 'catalog total');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2856, 'public total');
+assert.equal(catalog.tools.filter((tool) => tool.category === 'Design').length, 82, 'Design count');
 assert.ok(record.testCases.length >= 18);
 for (const testCase of record.testCases) {
   assert.ok(['golden', 'boundary', 'validation'].includes(testCase.kind), 'known case kind: ' + testCase.kind);

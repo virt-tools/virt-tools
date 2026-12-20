@@ -585,8 +585,8 @@ assert.ok(!/form\.action|fetch\(|XMLHttpRequest/.test(html), 'the page never sen
 assert.ok(!/innerHTML|outerHTML|document\.write/.test(html), 'the page builds no HTML strings');
 
 // Growth pins for this cycle.
-assert.equal(catalog.tools.length, 3117, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2855, 'public tools');
+assert.equal(catalog.tools.length, 3118, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2856, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Encoding').length, 82, 'Encoding count');
 
 console.log(`${slug}: ${record.testCases.length} catalog cases, ${Object.keys(vectors.fixtures).length} ar fixtures, ` + 'synthetic layouts, defects and page contract ok');
