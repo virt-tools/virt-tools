@@ -441,8 +441,8 @@ assert.equal(new Set(record.aliases).size, record.aliases.length, 'aliases are i
 for (const alias of ['Count-Min Sketch Estimator', 'Heavy Hitter Estimator', 'Streaming Frequency Estimator']) {
   assert.ok(record.aliases.includes(alias), 'alias present: ' + alias);
 }
-assert.equal(catalog.tools.length, 3103, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2841, 'public tools');
+assert.equal(catalog.tools.length, 3104, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2842, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Data').length, 81, 'Data count');
 
 // ---------- The slug, name and aliases are unique across every record.

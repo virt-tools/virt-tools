@@ -218,9 +218,9 @@ assert.equal(new Set(record.aliases).size, record.aliases.length, 'aliases are i
 for (const alias of ['ARP Packet Decoder', 'ARP Decoder', 'Address Resolution Protocol Decoder']) {
   assert.ok(record.aliases.includes(alias), 'alias present: ' + alias);
 }
-assert.equal(catalog.tools.length, 3103, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2841, 'public tools');
-assert.equal(catalog.tools.filter((tool) => tool.category === 'Networking').length, 81, 'Networking count');
+assert.equal(catalog.tools.length, 3104, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2842, 'public tools');
+assert.equal(catalog.tools.filter((tool) => tool.category === 'Networking').length, 82, 'Networking count');
 
 const owners = new Map();
 for (const tool of catalog.tools) {
