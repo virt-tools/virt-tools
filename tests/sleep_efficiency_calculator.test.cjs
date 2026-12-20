@@ -197,9 +197,9 @@ for (const alias of record.aliases) {
 }
 
 const publicCount = catalog.tools.filter((tool) => tool.listed).length;
-assert.equal(catalog.tools.length, 3114, 'catalog records');
-assert.equal(publicCount, 2852, 'public total');
-assert.equal(catalog.tools.filter((tool) => tool.category === 'Health').length, 63, 'Health count');
+assert.equal(catalog.tools.length, 3115, 'catalog records');
+assert.equal(publicCount, 2853, 'public total');
+assert.equal(catalog.tools.filter((tool) => tool.category === 'Health').length, 64, 'Health count');
 assert.equal(catalog.tools.filter((tool) => tool.slug === slug).length, 1, 'the slug appears once');
 
 console.log('sleep efficiency: ' + record.testCases.length + ' catalog cases, the diary arithmetic, parser and page contracts passed');
