@@ -352,9 +352,9 @@ const pageDirs = fs.readdirSync(path.join(root, 'frontend', 'tools'), { withFile
   .filter((entry) => entry.isDirectory()).length;
 assert.equal(catalog.tools.filter((tool) => tool.listed !== false).length, pageDirs,
   'every listed tool record has a page');
-assert.equal(catalog.tools.length, 3108, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2846, 'public tools');
-assert.equal(catalog.tools.filter((tool) => tool.category === 'Encoding').length, 81, 'Encoding count');
+assert.equal(catalog.tools.length, 3109, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2847, 'public tools');
+assert.equal(catalog.tools.filter((tool) => tool.category === 'Encoding').length, 82, 'Encoding count');
 assert.ok(catalog.tools.some((tool) => tool.slug === slug), 'the new record is present');
 const entry = catalog.tools.find((tool) => tool.slug === slug);
 assert.equal(entry.name, 'Tar Header Decoder');

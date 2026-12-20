@@ -64,8 +64,8 @@ const rivals = catalog.tools.filter((tool) => /spring[\s-]*eas|spring easing|eas
 assert.deepEqual(rivals.map((tool) => tool.slug), [slug], 'only the new record generates a spring easing');
 
 // ---- Catalog totals and the Design count.
-assert.equal(catalog.tools.length, 3108, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed !== false).length, 2846, 'public tools');
+assert.equal(catalog.tools.length, 3109, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed !== false).length, 2847, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Design').length, 81, 'Design count');
 
 const SUCCESS_KEYS = ['regime', 'dampingRatio', 'naturalHz', 'settleMs', 'overshootPct', 'stopCount',
