@@ -297,8 +297,8 @@ for (const tag of ['networking', 'igmp', 'packet-analysis', 'multicast-group']) 
   assert.ok(record.tags.includes(tag), 'new tag present: ' + tag);
 }
 assert.ok(!record.tags.includes('multicast'), 'the multicast tag belongs to another suite');
-assert.equal(catalog.tools.length, 3094, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2832, 'public tools');
+assert.equal(catalog.tools.length, 3095, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2833, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Networking').length, 81, 'Networking count');
 
 // ---- Page contract: shared assets, labelled controls, no storage or network.

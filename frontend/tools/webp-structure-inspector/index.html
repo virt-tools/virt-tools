@@ -1,0 +1,1000 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <script src="/assets/theme-init.js"></script>
+  <title>WebP Structure &amp; Animation Inspector - Virtual Tools</title>
+  <link rel="stylesheet" href="/assets/style.css">
+  <style>
+    .grid { display:grid; grid-template-columns:minmax(0,400px) minmax(0,1fr); gap:24px; align-items:start; }
+    @media (max-width: 900px) { .grid { grid-template-columns:1fr; } }
+    .drop { border:2px dashed var(--border,#2a2f3a); border-radius:12px; padding:20px; text-align:center; cursor:pointer; margin:0 0 14px; min-height:44px; }
+    .drop:hover, .drop:focus-visible { border-color:var(--accent,#6ea8fe); }
+    .hint { opacity:.72; font-size:13px; }
+    textarea { width:100%; min-height:96px; font-family:ui-monospace,SFMono-Regular,Consolas,monospace; font-size:12px; line-height:1.5; }
+    .row { display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; }
+    .row button { min-height:44px; }
+    #status { font-family:ui-monospace,SFMono-Regular,Consolas,monospace; font-size:12px; margin:14px 0 0; overflow-wrap:anywhere; }
+    #status.err { color:var(--bad,#f85149); }
+    .headline { font-size:1.05rem; font-weight:620; margin:0 0 2px; overflow-wrap:anywhere; }
+    .subline { color:var(--text-dim,#8b949e); font-size:13px; margin:0 0 12px; }
+    .warnings { margin:0 0 14px; padding:10px 12px 10px 28px; border-left:3px solid #d29922; background:rgba(210,153,34,.08); border-radius:6px; font-size:13px; }
+    .warnings li { margin:2px 0; }
+    h2 { font-size:.95rem; margin:18px 0 8px; }
+    .table-wrap { overflow-x:auto; }
+    table { width:100%; border-collapse:collapse; font-size:12.5px; }
+    th, td { padding:5px 7px; text-align:left; border-bottom:1px solid var(--border,#2a2f3a); white-space:nowrap; }
+    th { color:var(--text-dim,#8b949e); font-size:11px; text-transform:uppercase; letter-spacing:.04em; }
+    td.mono, th.num { font-family:ui-monospace,SFMono-Regular,Consolas,monospace; }
+    td.num, th.num { text-align:right; }
+    #details { display:grid; grid-template-columns:minmax(0,1fr); gap:2px; font-size:13px; }
+    #details div { display:grid; grid-template-columns:minmax(0,10rem) minmax(0,1fr); gap:10px; padding:5px 0; border-bottom:1px solid var(--border,#2a2f3a); }
+    #details dt { color:var(--text-dim,#8b949e); font-size:12px; }
+    #details dd { margin:0; overflow-wrap:anywhere; }
+    @media (max-width: 480px) {
+      #details div { grid-template-columns:minmax(0,1fr); gap:0; }
+      table { font-size:11.5px; }
+      th, td { padding:4px 4px; }
+      th { font-size:10px; letter-spacing:.02em; }
+    }
+    @media (max-width: 560px) {
+      #frames-wrap table, #frames-wrap tbody, #frames-wrap tr, #frames-wrap td { display:block; }
+      #frames-wrap thead { display:none; }
+      #frames-wrap tr { padding:8px 0; border-bottom:1px solid var(--border,#2a2f3a); }
+      #frames-wrap td { border:0; padding:1px 0; white-space:normal; text-align:left; }
+      #frames-wrap td::before { content:attr(data-label) ": "; color:var(--text-dim,#8b949e); font-size:11px; }
+    }
+    button:focus-visible, .drop:focus-visible, textarea:focus-visible { outline:2px solid var(--accent,#6ea8fe); outline-offset:2px; }
+  </style>
+</head>
+<body>
+  <div id="site-header"></div>
+  <main>
+    <div class="tool-header">
+      <h1>WebP Structure &amp; Animation Inspector</h1>
+      <p>Open a WebP or paste its bytes as hex to list every RIFF chunk, read the VP8X feature flags and canvas, decode the VP8 or VP8L bitstream header, the alpha chunk, the animation loop and each ANMF frame's rectangle, duration, blending and disposal, and note any structural fault. Structure only, read in this browser; nothing is uploaded.</p>
+    </div>
+
+    <div class="panel">
+      <div class="grid">
+        <div>
+          <div class="drop" id="drop" role="button" tabindex="0">
+            <strong>Choose a WebP file</strong><br>
+            <span class="hint">or drop / paste one (Ctrl/Cmd+V). Up to 64 MiB.</span>
+            <input type="file" id="file" accept=".webp,image/webp" style="display:none" aria-label="WebP file">
+          </div>
+
+          <div class="field">
+            <label for="hex">Bytes as hex</label>
+            <textarea id="hex" rows="4" spellcheck="false" autocomplete="off" placeholder="52 49 46 46 0a 01 00 00 57 45 42 50 ..."></textarea>
+          </div>
+
+          <div class="row">
+            <button id="inspect" type="button">Inspect hex</button>
+            <button id="example" class="secondary" type="button">Load example</button>
+            <button id="clear" class="secondary" type="button">Clear</button>
+          </div>
+
+          <p id="status" role="status" aria-live="polite">No file inspected.</p>
+        </div>
+
+        <div id="results" hidden>
+          <p class="headline" id="headline"></p>
+          <p class="subline" id="subline"></p>
+          <ul id="warnings" class="warnings" hidden></ul>
+
+          <h2>Summary</h2>
+          <dl id="details"></dl>
+
+          <h2>Frames</h2>
+          <div class="table-wrap" id="frames-wrap">
+            <table>
+              <thead>
+                <tr><th scope="col" class="num">#</th><th scope="col">Position</th><th scope="col">Size</th><th scope="col" class="num">Duration</th><th scope="col">Blend / dispose</th><th scope="col">Data</th></tr>
+              </thead>
+              <tbody id="frames"></tbody>
+            </table>
+          </div>
+
+          <h2>Chunks</h2>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr><th scope="col" class="num">#</th><th scope="col">Offset</th><th scope="col">FourCC</th><th scope="col" class="num">Size</th><th scope="col">Detail</th></tr>
+              </thead>
+              <tbody id="chunks"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <p class="note">A WebP is a RIFF file: the 12-byte header 'RIFF', a little-endian file size counted from offset 8 as the 'WEBP' FourCC plus the chunks, then 'WEBP'. Each chunk is a four-character code, a little-endian 32-bit payload size and that many bytes; an odd size is followed by a single zero padding byte. A simple file holds one 'VP8 ' (lossy) or 'VP8L' (lossless) chunk. An extended file opens with 'VP8X', whose flag byte names an ICC profile, alpha, Exif, XMP and an animation, followed by the 24-bit canvas width minus one and height minus one; then an optional 'ICCP' profile, an optional 'ANIM' with a BGRA background colour and a 16-bit loop count (0 means forever), the image data, then optional 'EXIF' and 'XMP ' chunks. A still image's data is an optional 'ALPH' chunk and a 'VP8 ' or 'VP8L' chunk; an animation's data is one 'ANMF' per frame, whose 16-byte header carries a 24-bit frame X and Y (each in units of 2 pixels), a 24-bit width minus one and height minus one, a 24-bit duration in milliseconds and a flag byte with one blending bit (1 means do not blend) and one disposal bit (1 means restore the background), followed by padded subchunks: an optional 'ALPH' then one 'VP8 ' or 'VP8L'. The 'ALPH' header byte holds two reserved bits, a two-bit preprocessing method, a two-bit filter method (none, horizontal, vertical, gradient) and a two-bit compression method (0 raw, 1 lossless). A 'VP8 ' key frame header is a 24-bit frame tag (key-frame bit 0, version, show-frame bit, 19-bit first-partition size), the three-byte start code 9D 01 2A and two 16-bit words whose low 14 bits are the width and height and high 2 bits the scale; a 'VP8L' header is the signature byte 0x2F then a little-endian 32-bit word: 14 bits width minus one, 14 bits height minus one, one alpha hint bit and three version bits that must be 0. Everything is read bytewise with no network request: the page lists chunks, decodes the animation timing and flags, and reports structural faults such as a flag without its chunk, a frame past the canvas, a bad start code or signature, a non-zero reserved field, a bad padding byte and bytes after the declared RIFF size. It does not decode image data or render the picture, so it proves structure rather than pixels. Files up to 64 MiB and 4,096 chunks or frames are read, and nothing is uploaded, stored or fetched.</p>
+    </div>
+  </main>
+
+  <script src="/assets/app.js"></script>
+  <script>
+  /* webp-structure-core:start */
+  var WebpStructureCore = (function () {
+    "use strict";
+
+    var MAX_BYTES = 64 * 1024 * 1024;
+    var MAX_CHUNKS = 4096;
+    var MAX_TEXT = 400;
+
+    var KNOWN = { "VP8X": true, "ICCP": true, "ANIM": true, "ANMF": true, "ALPH": true, "VP8 ": true, "VP8L": true, "EXIF": true, "XMP ": true };
+    var EXTENDED = { "ICCP": true, "ANIM": true, "ANMF": true, "ALPH": true, "EXIF": true, "XMP ": true };
+    var COMPRESSION = ["raw", "lossless"];
+    var FILTERS = ["none", "horizontal", "vertical", "gradient"];
+    var PREPROCESSING = ["none", "level reduction"];
+
+    function hex2(value) {
+      var text = value.toString(16).toUpperCase();
+      return text.length < 2 ? "0" + text : text;
+    }
+
+    function u16(bytes, at) {
+      return bytes[at] | (bytes[at + 1] << 8);
+    }
+
+    function u24(bytes, at) {
+      return bytes[at] | (bytes[at + 1] << 8) | (bytes[at + 2] << 16);
+    }
+
+    function u32(bytes, at) {
+      return (bytes[at] | (bytes[at + 1] << 8) | (bytes[at + 2] << 16) | (bytes[at + 3] << 24)) >>> 0;
+    }
+
+    function fourcc(bytes, at) {
+      var out = "";
+      var i;
+      for (i = 0; i < 4; i += 1) {
+        var value = bytes[at + i];
+        if (value < 0x20 || value > 0x7e) return "0x" + hex2(bytes[at]) + hex2(bytes[at + 1]) + hex2(bytes[at + 2]) + hex2(bytes[at + 3]);
+        out += String.fromCharCode(value);
+      }
+      return out;
+    }
+
+    function clip(text) {
+      var value = String(text);
+      return value.length > MAX_TEXT ? value.slice(0, MAX_TEXT) + "..." : value;
+    }
+
+    function formatBytes(count) {
+      if (count < 1000) return count + (count === 1 ? " byte" : " bytes");
+      if (count < 1000000) return (count / 1000).toFixed(count < 10000 ? 2 : 1) + " KB";
+      return (count / 1000000).toFixed(2) + " MB";
+    }
+
+    function parseHex(text) {
+      var raw = String(text === null || text === undefined ? "" : text);
+      var cleaned = raw.replace(/\s+/g, "").replace(/^0x/i, "");
+      if (!cleaned) throw new Error("Paste the WebP bytes as hex first, or open a .webp file.");
+      if (!/^[0-9a-fA-F]+$/.test(cleaned)) {
+        var bad = cleaned.match(/[^0-9a-fA-F]/)[0];
+        throw new Error("The hex contains '" + bad + "', which is not a hex digit.");
+      }
+      if (cleaned.length % 2) throw new Error("The hex has " + cleaned.length + " digits, an odd number; every byte needs two.");
+      var bytes = new Uint8Array(cleaned.length / 2);
+      for (var i = 0; i < bytes.length; i += 1) bytes[i] = parseInt(cleaned.slice(i * 2, i * 2 + 2), 16);
+      return bytes;
+    }
+
+    function toHex(bytes) {
+      var out = [];
+      for (var i = 0; i < bytes.length; i += 1) out.push(hex2(bytes[i]));
+      return out.join("");
+    }
+
+    function parseVp8(bytes, start, size, warn) {
+      var out = { kind: "VP8 ", lossless: false, width: null, height: null, keyFrame: null, version: null, showFrame: null, firstPartSize: null, startCodeOk: null, scaleH: null, scaleV: null };
+      if (size < 10) {
+        warn("The 'VP8 ' chunk is " + size + " bytes; its key frame header needs 10.");
+        return out;
+      }
+      var tag = u24(bytes, start);
+      out.keyFrame = (tag & 1) === 0;
+      out.version = (tag >>> 1) & 7;
+      out.showFrame = ((tag >>> 4) & 1) === 1;
+      out.firstPartSize = tag >>> 5;
+      out.startCodeOk = bytes[start + 3] === 0x9d && bytes[start + 4] === 0x01 && bytes[start + 5] === 0x2a;
+      if (!out.startCodeOk) {
+        warn("The 'VP8 ' key frame start code is " + hex2(bytes[start + 3]) + " " + hex2(bytes[start + 4]) + " " + hex2(bytes[start + 5]) + ", not 9D 01 2A.");
+      }
+      if (!out.keyFrame) {
+        warn("The 'VP8 ' chunk does not start with a key frame.");
+        return out;
+      }
+      if (!out.startCodeOk) return out;
+      var w = u16(bytes, start + 6);
+      var h = u16(bytes, start + 8);
+      out.width = w & 0x3fff;
+      out.scaleH = (w >>> 14) & 3;
+      out.height = h & 0x3fff;
+      out.scaleV = (h >>> 14) & 3;
+      if (out.width === 0 || out.height === 0) {
+        warn("The 'VP8 ' key frame header declares " + out.width + " x " + out.height + " pixels.");
+      }
+      return out;
+    }
+
+    function parseVp8l(bytes, start, size, warn) {
+      var out = { kind: "VP8L", lossless: true, width: null, height: null, alphaHint: null, version: null, signatureOk: null };
+      if (size < 5) {
+        warn("The 'VP8L' chunk is " + size + " bytes; its header needs 5.");
+        return out;
+      }
+      out.signatureOk = bytes[start] === 0x2f;
+      if (!out.signatureOk) {
+        warn("The 'VP8L' signature byte is 0x" + hex2(bytes[start]) + ", not 0x2F.");
+        return out;
+      }
+      var v = u32(bytes, start + 1);
+      out.width = (v & 0x3fff) + 1;
+      out.height = ((v >>> 14) & 0x3fff) + 1;
+      out.alphaHint = ((v >>> 28) & 1) === 1;
+      out.version = (v >>> 29) & 7;
+      if (out.version !== 0) {
+        warn("The 'VP8L' header declares version " + out.version + "; it must be 0.");
+      }
+      return out;
+    }
+
+    function parseAlph(bytes, start, size, warn) {
+      var out = { bytes: size > 0 ? size - 1 : 0, flagsHex: null, compression: null, compressionName: null, filter: null, filterName: null, preprocessing: null, preprocessingName: null, reserved: 0 };
+      if (size < 1) {
+        warn("The 'ALPH' chunk is empty; its header needs 1 byte.");
+        return out;
+      }
+      var flags = bytes[start];
+      out.flagsHex = "0x" + hex2(flags);
+      out.reserved = (flags >>> 6) & 3;
+      out.preprocessing = (flags >>> 4) & 3;
+      out.filter = (flags >>> 2) & 3;
+      out.compression = flags & 3;
+      out.compressionName = COMPRESSION[out.compression] || ("method " + out.compression);
+      out.filterName = FILTERS[out.filter] || ("method " + out.filter);
+      out.preprocessingName = PREPROCESSING[out.preprocessing] || ("method " + out.preprocessing);
+      if (out.reserved) warn("The 'ALPH' chunk flags byte " + out.flagsHex + " has reserved bits set.");
+      if (out.compression > 1) warn("The 'ALPH' chunk declares compression method " + out.compression + "; only 0 (raw) and 1 (lossless) are defined.");
+      if (out.preprocessing > 1) warn("The 'ALPH' chunk declares preprocessing method " + out.preprocessing + "; only 0 (none) and 1 (level reduction) are defined.");
+      return out;
+    }
+
+    function parseFrameData(bytes, start, end, frame, warn) {
+      var at = start;
+      var guard = 0;
+      while (at < end) {
+        guard += 1;
+        if (guard > MAX_CHUNKS) {
+          warn("Frame " + frame.index + " has more than " + MAX_CHUNKS + " subchunks; the listing stops there.");
+          return;
+        }
+        if (at + 8 > end) {
+          warn("Frame " + frame.index + " has " + (end - at) + " bytes that do not form a subchunk header.");
+          return;
+        }
+        var tag = fourcc(bytes, at);
+        var size = u32(bytes, at + 4);
+        var dataStart = at + 8;
+        if (dataStart + size > end) {
+          warn("Frame " + frame.index + "'s '" + tag + "' subchunk declares " + size + " bytes but the frame ends first.");
+          return;
+        }
+        if (size & 1) {
+          if (dataStart + size >= end) {
+            warn("Frame " + frame.index + "'s '" + tag + "' subchunk has an odd size of " + size + " and no padding byte.");
+          } else if (bytes[dataStart + size] !== 0) {
+            warn("Frame " + frame.index + "'s '" + tag + "' subchunk padding byte is 0x" + hex2(bytes[dataStart + size]) + ", not zero.");
+          }
+        }
+        if (tag === "ALPH") {
+          if (frame.alpha) warn("Frame " + frame.index + " carries more than one 'ALPH' subchunk.");
+          frame.alpha = parseAlph(bytes, dataStart, size, warn);
+        } else if (tag === "VP8 " || tag === "VP8L") {
+          if (frame.bitstream) {
+            warn("Frame " + frame.index + " carries more than one bitstream subchunk.");
+          } else {
+            frame.bitstream = tag === "VP8 " ? parseVp8(bytes, dataStart, size, warn) : parseVp8l(bytes, dataStart, size, warn);
+          }
+        } else if (!KNOWN[tag]) {
+          frame.unknown.push(clip(tag));
+        }
+        at = dataStart + size + (size & 1);
+      }
+      if (frame.alpha && frame.bitstream && frame.bitstream.kind === "VP8L") {
+        warn("Frame " + frame.index + " carries both an 'ALPH' subchunk and a 'VP8L' bitstream; VP8L already includes alpha.");
+      }
+      if (!frame.bitstream) {
+        warn("Frame " + frame.index + " carries no 'VP8 ' or 'VP8L' bitstream subchunk.");
+      }
+    }
+
+    function inspectBytes(bytes) {
+      if (!bytes || !bytes.length) throw new Error("Paste the WebP bytes as hex first, or open a .webp file.");
+      if (bytes.length > MAX_BYTES) throw new Error("That file is larger than 64 MiB; this inspector reads WebP files up to 64 MiB.");
+      if (bytes.length < 12) {
+        throw new Error("A WebP starts with a 12-byte RIFF header, so at least 12 bytes are needed; " + bytes.length + " were given.");
+      }
+      if (fourcc(bytes, 0) !== "RIFF") {
+        throw new Error("Those bytes are not a WebP: the file does not start with the RIFF header.");
+      }
+      if (fourcc(bytes, 8) !== "WEBP") {
+        throw new Error("The RIFF form type is '" + fourcc(bytes, 8) + "', not 'WEBP'.");
+      }
+
+      var report = {
+        byteCount: bytes.length,
+        riffSize: u32(bytes, 4),
+        riffType: "WEBP",
+        trailing: 0,
+        extended: false,
+        chunks: [],
+        vp8x: null,
+        bitstream: null,
+        alph: null,
+        animation: null,
+        icc: null,
+        exif: null,
+        xmp: null,
+        unknown: [],
+        warnings: [],
+        metadata: [],
+        headline: "",
+        subline: ""
+      };
+      var warn = function (text) {
+        if (report.warnings.indexOf(text) === -1) report.warnings.push(text);
+      };
+      var tags = {};
+      var firstImageOffset = null;
+      var animOffset = null;
+      var firstFrameOffset = null;
+      var vp8xOffset = null;
+      var alphOffset = null;
+      var alphNextTag = null;
+
+      var at = 12;
+      var chunkCount = 0;
+      var chunkLimitHit = false;
+      var walkEnd = bytes.length;
+      var declaredEarly = report.riffSize + 8;
+      if (declaredEarly >= 12 && declaredEarly < bytes.length) walkEnd = declaredEarly;
+      while (at < walkEnd) {
+        if (chunkCount >= MAX_CHUNKS) {
+          chunkLimitHit = true;
+          warn("The file has more than " + MAX_CHUNKS + " chunks; the listing stops there.");
+          break;
+        }
+        if (at + 8 > walkEnd) {
+          warn((walkEnd - at) + " trailing bytes at offset " + at + " do not form a chunk header.");
+          break;
+        }
+        var offset = at;
+        var tag = fourcc(bytes, offset);
+        var size = u32(bytes, offset + 4);
+        var dataStart = offset + 8;
+        var dataEnd = dataStart + size;
+        var pad = size & 1;
+        if (dataEnd > walkEnd) {
+          warn("The '" + tag + "' chunk at offset " + offset + " declares " + size + " bytes, but only " + (walkEnd - dataStart) + " remain; the listing stops there.");
+          break;
+        }
+        if (pad) {
+          if (dataEnd >= walkEnd) {
+            warn("The '" + tag + "' chunk at offset " + offset + " has an odd size of " + size + " and no padding byte at the end of the file.");
+          } else if (bytes[dataEnd] !== 0) {
+            warn("The padding byte after the '" + tag + "' chunk at offset " + offset + " is 0x" + hex2(bytes[dataEnd]) + ", not zero.");
+          }
+        }
+
+        var detail = "";
+        if (tag === "VP8X") {
+          tags.VP8X = (tags.VP8X || 0) + 1;
+          if (tags.VP8X === 1) {
+            vp8xOffset = offset;
+            if (size < 10) {
+              warn("The 'VP8X' chunk is " + size + " bytes; it is defined as 10.");
+            }
+            if (size >= 10) {
+              var flags = bytes[dataStart];
+              var canvasWidth = u24(bytes, dataStart + 4) + 1;
+              var canvasHeight = u24(bytes, dataStart + 7) + 1;
+              report.vp8x = {
+                flagsHex: "0x" + hex2(flags),
+                icc: (flags & 0x20) !== 0,
+                alpha: (flags & 0x10) !== 0,
+                exif: (flags & 0x08) !== 0,
+                xmp: (flags & 0x04) !== 0,
+                animation: (flags & 0x02) !== 0,
+                reservedFlags: flags & 0xc1,
+                reserved24: u24(bytes, dataStart + 1),
+                canvasWidth: canvasWidth,
+                canvasHeight: canvasHeight
+              };
+              if (report.vp8x.reservedFlags) warn("The 'VP8X' flags byte " + report.vp8x.flagsHex + " has reserved bits set; bits 7, 6 and 0 must be 0.");
+              if (report.vp8x.reserved24) warn("The 'VP8X' reserved field is 0x" + hex2((report.vp8x.reserved24 >> 16) & 0xff) + hex2((report.vp8x.reserved24 >> 8) & 0xff) + hex2(report.vp8x.reserved24 & 0xff) + "; it must be 0.");
+              if (canvasWidth * canvasHeight > 4294967295) warn("The 'VP8X' canvas " + canvasWidth + " x " + canvasHeight + " exceeds 2^32 - 1 pixels.");
+              detail = canvasWidth + " x " + canvasHeight + ", flags " + report.vp8x.flagsHex;
+            }
+          } else {
+            warn("The file contains more than one 'VP8X' chunk; only the first is read.");
+            detail = "duplicate";
+          }
+        } else if (tag === "ICCP") {
+          tags.ICCP = (tags.ICCP || 0) + 1;
+          if (tags.ICCP === 1) report.icc = { bytes: size };
+          if (tags.ICCP > 1) warn("The file contains " + tags.ICCP + " 'ICCP' chunks; at most one is defined.");
+          if (firstImageOffset !== null && offset > firstImageOffset) warn("The 'ICCP' chunk appears after the image data; a colour profile must come before it.");
+          detail = formatBytes(size);
+        } else if (tag === "ANIM") {
+          tags.ANIM = (tags.ANIM || 0) + 1;
+          if (tags.ANIM === 1) {
+            animOffset = offset;
+            if (size < 6) {
+              warn("The 'ANIM' chunk is " + size + " bytes; it is defined as 6.");
+            }
+            if (size >= 6) {
+              report.animation = report.animation || { background: null, loopCount: null, frames: [], totalMs: 0 };
+              report.animation.background = { b: bytes[dataStart], g: bytes[dataStart + 1], r: bytes[dataStart + 2], a: bytes[dataStart + 3] };
+              report.animation.loopCount = u16(bytes, dataStart + 4);
+              detail = "loop " + (report.animation.loopCount === 0 ? "forever" : report.animation.loopCount);
+            } else {
+              detail = "short";
+            }
+            if (size !== 6) warn("The 'ANIM' chunk is " + size + " bytes; it is defined as 6.");
+          } else {
+            warn("The file contains more than one 'ANIM' chunk; only the first is read.");
+            detail = "duplicate";
+          }
+        } else if (tag === "ANMF") {
+          tags.ANMF = (tags.ANMF || 0) + 1;
+          report.animation = report.animation || { background: null, loopCount: null, frames: [], totalMs: 0 };
+          if (firstFrameOffset === null) firstFrameOffset = offset;
+          if (firstImageOffset === null) firstImageOffset = offset;
+          if (report.animation.frames.length >= MAX_CHUNKS) {
+            warn("The file has more than " + MAX_CHUNKS + " frames; the listing stops there.");
+          } else if (size < 16) {
+            warn("The 'ANMF' chunk at offset " + offset + " is " + size + " bytes; its frame header needs 16.");
+            detail = "short";
+          } else {
+            var index = report.animation.frames.length + 1;
+            var x = u24(bytes, dataStart) * 2;
+            var y = u24(bytes, dataStart + 3) * 2;
+            var frameWidth = u24(bytes, dataStart + 6) + 1;
+            var frameHeight = u24(bytes, dataStart + 9) + 1;
+            var duration = u24(bytes, dataStart + 12);
+            var frameFlags = bytes[dataStart + 15];
+            var frame = {
+              index: index,
+              x: x,
+              y: y,
+              width: frameWidth,
+              height: frameHeight,
+              duration: duration,
+              blending: (frameFlags & 0x02) ? "do not blend" : "alpha blend",
+              disposal: (frameFlags & 0x01) ? "background" : "none",
+              reservedFlags: frameFlags & 0xfc,
+              alpha: null,
+              bitstream: null,
+              unknown: []
+            };
+            if (frame.reservedFlags) warn("The 'ANMF' frame " + index + " flags byte 0x" + hex2(frameFlags) + " has reserved bits set.");
+            parseFrameData(bytes, dataStart + 16, dataEnd, frame, warn);
+            report.animation.frames.push(frame);
+            report.animation.totalMs += duration;
+            if (frame.bitstream && frame.bitstream.width !== null && (frame.bitstream.width !== frameWidth || frame.bitstream.height !== frameHeight)) {
+              warn("Frame " + index + " declares " + frameWidth + " x " + frameHeight + " but its bitstream is " + frame.bitstream.width + " x " + frame.bitstream.height + ".");
+            }
+            if (report.vp8x && (x + frameWidth > report.vp8x.canvasWidth || y + frameHeight > report.vp8x.canvasHeight)) {
+              warn("Frame " + index + " at (" + x + ", " + y + ") sized " + frameWidth + " x " + frameHeight + " runs past the " + report.vp8x.canvasWidth + " x " + report.vp8x.canvasHeight + " canvas.");
+            }
+            detail = frameWidth + " x " + frameHeight + ", " + duration + " ms";
+          }
+        } else if (tag === "ALPH") {
+          tags.ALPH = (tags.ALPH || 0) + 1;
+          if (tags.ALPH === 1) {
+            alphOffset = offset;
+            report.alph = parseAlph(bytes, dataStart, size, warn);
+          } else {
+            warn("The file contains more than one top-level 'ALPH' chunk; only the first is read.");
+          }
+          detail = report.alph ? report.alph.compressionName + ", " + report.alph.bytes + " bytes" : "short";
+        } else if (tag === "VP8 " || tag === "VP8L") {
+          tags[tag] = (tags[tag] || 0) + 1;
+          if (firstImageOffset === null) firstImageOffset = offset;
+          if (tags[tag] === 1 && report.bitstream === null) {
+            report.bitstream = tag === "VP8 " ? parseVp8(bytes, dataStart, size, warn) : parseVp8l(bytes, dataStart, size, warn);
+          }
+          detail = (tag === "VP8 " ? "lossy" : "lossless") + ", " + formatBytes(size) +
+            (report.bitstream && report.bitstream.width !== null && report.bitstream.kind === tag ? ", " + report.bitstream.width + " x " + report.bitstream.height : "");
+          if ((tags["VP8 "] || 0) + (tags.VP8L || 0) > 1) {
+            warn("The file contains more than one top-level bitstream chunk; a still image has one.");
+          }
+        } else if (tag === "EXIF") {
+          tags.EXIF = (tags.EXIF || 0) + 1;
+          if (tags.EXIF === 1) {
+            var tiff = "unrecognised header";
+            if (size >= 2 && bytes[dataStart] === 0x49 && bytes[dataStart + 1] === 0x49) tiff = "little-endian TIFF";
+            else if (size >= 2 && bytes[dataStart] === 0x4d && bytes[dataStart + 1] === 0x4d) tiff = "big-endian TIFF";
+            else if (size >= 6 && bytes[dataStart] === 0x45 && bytes[dataStart + 1] === 0x78 && bytes[dataStart + 2] === 0x69 && bytes[dataStart + 3] === 0x66) {
+              if (size >= 8 && bytes[dataStart + 6] === 0x49 && bytes[dataStart + 7] === 0x49) tiff = "Exif prefix then little-endian TIFF";
+              else if (size >= 8 && bytes[dataStart + 6] === 0x4d && bytes[dataStart + 7] === 0x4d) tiff = "Exif prefix then big-endian TIFF";
+              else tiff = "Exif prefix, no TIFF header";
+            }
+            report.exif = { bytes: size, tiff: tiff };
+          }
+          if (tags.EXIF > 1) warn("The file contains " + tags.EXIF + " 'EXIF' chunks; at most one is defined.");
+          detail = formatBytes(size);
+        } else if (tag === "XMP ") {
+          tags["XMP "] = (tags["XMP "] || 0) + 1;
+          if (tags["XMP "] === 1) report.xmp = { bytes: size };
+          if (tags["XMP "] > 1) warn("The file contains " + tags["XMP "] + " 'XMP ' chunks; at most one is defined.");
+          detail = formatBytes(size);
+        } else if (!KNOWN[tag]) {
+          report.unknown.push(clip(tag));
+          detail = "unknown";
+        }
+
+        report.chunks.push({ index: chunkCount + 1, offset: offset, fourcc: clip(tag), size: size, padded: size + pad, detail: detail });
+        chunkCount += 1;
+
+        // Remember the chunk that follows a top-level ALPH for the order check.
+        if (tag === "ALPH") {
+          var nextAt = dataEnd + pad;
+          alphNextTag = nextAt + 4 <= bytes.length ? fourcc(bytes, nextAt) : null;
+        }
+
+        at = dataEnd + pad;
+      }
+
+      var declared = report.riffSize + 8;
+      if (declared > bytes.length) {
+        warn("The RIFF header declares " + declared + " bytes but the file is " + bytes.length + " bytes.");
+      } else if (declared < bytes.length) {
+        report.trailing = bytes.length - declared;
+        warn(report.trailing + (report.trailing === 1 ? " byte follows" : " bytes follow") + " the end of the RIFF payload.");
+      }
+      if (!report.chunks.length && !report.warnings.length) {
+        throw new Error("The RIFF header is followed by no chunks.");
+      }
+
+      var firstTag = report.chunks.length ? report.chunks[0].fourcc : null;
+      if (firstTag && firstTag !== "VP8X" && firstTag !== "VP8 " && firstTag !== "VP8L") {
+        warn("A WebP file starts with a 'VP8X', 'VP8 ' or 'VP8L' chunk; this one starts with '" + firstTag + "'.");
+      }
+      report.extended = report.vp8x !== null;
+      var extSeen = [];
+      var e;
+      for (e = 0; e < report.chunks.length; e += 1) {
+        var t = report.chunks[e].fourcc;
+        if (EXTENDED[t] && extSeen.indexOf(t) === -1) extSeen.push(t);
+      }
+      if (!report.vp8x && extSeen.length) {
+        warn("The file carries " + extSeen.join(", ") + " but no 'VP8X' header to declare them.");
+      }
+      if (report.vp8x) {
+        if (firstTag !== "VP8X") warn("The 'VP8X' chunk must be the first chunk; the file starts with '" + firstTag + "'.");
+        var x8 = report.vp8x;
+        if (x8.icc && !report.icc) warn("The 'VP8X' chunk declares an ICC profile but no 'ICCP' chunk is present.");
+        if (!x8.icc && report.icc) warn("An 'ICCP' chunk is present but the 'VP8X' ICC flag is not set.");
+        if (x8.exif && !report.exif) warn("The 'VP8X' chunk declares Exif metadata but no 'EXIF' chunk is present.");
+        if (!x8.exif && report.exif) warn("An 'EXIF' chunk is present but the 'VP8X' Exif flag is not set.");
+        if (x8.xmp && !report.xmp) warn("The 'VP8X' chunk declares XMP metadata but no 'XMP ' chunk is present.");
+        if (!x8.xmp && report.xmp) warn("An 'XMP ' chunk is present but the 'VP8X' XMP flag is not set.");
+        var losslessAlpha = report.bitstream && report.bitstream.kind === "VP8L" && report.bitstream.alphaHint === true;
+        var frameAlpha = false;
+        if (report.animation) {
+          for (e = 0; e < report.animation.frames.length; e += 1) {
+            var f = report.animation.frames[e];
+            if (f.alpha || (f.bitstream && f.bitstream.kind === "VP8L" && f.bitstream.alphaHint)) frameAlpha = true;
+          }
+        }
+        if (x8.alpha && !report.alph && !losslessAlpha && !frameAlpha) {
+          warn("The 'VP8X' chunk declares alpha but there is no 'ALPH' chunk and no 'VP8L' alpha hint.");
+        }
+        if (!x8.alpha && report.alph) warn("An 'ALPH' chunk is present but the 'VP8X' alpha flag is not set.");
+        if (!x8.alpha && losslessAlpha) warn("The 'VP8L' header sets the alpha hint but the 'VP8X' alpha flag is not set.");
+        if (x8.animation) {
+          if (!report.animation) warn("The 'VP8X' chunk declares an animation but no 'ANIM' chunk is present.");
+          else if (!report.animation.frames.length) warn("The 'VP8X' chunk declares an animation but no 'ANMF' frames are present.");
+        } else {
+          if (report.animation && report.animation.background) warn("An 'ANIM' chunk is present but the 'VP8X' animation flag is not set.");
+          if (report.animation && report.animation.frames.length) warn("'ANMF' frames are present but the 'VP8X' animation flag is not set.");
+        }
+        if (!report.animation && report.bitstream && report.bitstream.width !== null &&
+            (report.bitstream.width !== x8.canvasWidth || report.bitstream.height !== x8.canvasHeight)) {
+          warn("The 'VP8X' canvas is " + x8.canvasWidth + " x " + x8.canvasHeight + " but the bitstream is " + report.bitstream.width + " x " + report.bitstream.height + ".");
+        }
+        if (report.animation && report.animation.background && report.bitstream) {
+          warn("The file has both a top-level bitstream chunk and an 'ANIM' chunk; an animated file keeps its frames in 'ANMF' chunks.");
+        }
+      }
+      if (animOffset !== null && firstFrameOffset !== null && animOffset > firstFrameOffset) {
+        warn("The 'ANIM' chunk appears after the first 'ANMF' frame; it must come first.");
+      }
+      if (report.alph && alphNextTag !== "VP8 ") {
+        warn("The 'ALPH' chunk is not followed directly by a 'VP8 ' bitstream chunk.");
+      }
+      if (report.alph && report.bitstream && report.bitstream.kind === "VP8L") {
+        warn("The file carries both an 'ALPH' chunk and a 'VP8L' bitstream; VP8L already includes alpha.");
+      }
+      if (report.bitstream && report.animation && report.animation.frames.length) {
+        warn("The file has both a top-level bitstream chunk and 'ANMF' frames; an animated file keeps its frames in 'ANMF' chunks.");
+      }
+      if (!report.bitstream && !(report.animation && report.animation.frames.length) && !chunkLimitHit) {
+        warn("The file contains no 'VP8 ', 'VP8L' or 'ANMF' image data.");
+      }
+
+      report.chunkCount = report.chunks.length;
+      report.frameCount = report.animation ? report.animation.frames.length : 0;
+      report.vp8 = report.bitstream && report.bitstream.kind === "VP8 " ? report.bitstream : null;
+      report.vp8l = report.bitstream && report.bitstream.kind === "VP8L" ? report.bitstream : null;
+      report.warningCount = report.warnings.length;
+      buildSummary(report);
+      return report;
+    }
+
+    function losslessText(report) {
+      if (report.frameCount > 0) {
+        var los = 0;
+        var losy = 0;
+        var i;
+        for (i = 0; i < report.animation.frames.length; i += 1) {
+          var bs = report.animation.frames[i].bitstream;
+          if (bs && bs.kind === "VP8L") los += 1;
+          else if (bs && bs.kind === "VP8 ") losy += 1;
+        }
+        if (los === report.frameCount) return "lossless";
+        if (losy === report.frameCount) return "lossy";
+        if (los + losy === 0) return "unknown";
+        return "mixed";
+      }
+      if (report.bitstream) return report.bitstream.kind === "VP8L" ? "lossless" : "lossy";
+      return "unknown";
+    }
+
+    function loopText(loopCount) {
+      if (loopCount === null || loopCount === undefined) return "no loop count";
+      if (loopCount === 0) return "loops forever";
+      if (loopCount === 1) return "loops once";
+      return "loops " + loopCount + " times";
+    }
+
+    function canvasSize(report) {
+      if (report.vp8x) return { width: report.vp8x.canvasWidth, height: report.vp8x.canvasHeight };
+      if (report.bitstream && report.bitstream.width !== null) return { width: report.bitstream.width, height: report.bitstream.height };
+      return null;
+    }
+
+    function hasAlpha(report) {
+      if (report.alph) return true;
+      if (report.bitstream && report.bitstream.kind === "VP8L" && report.bitstream.alphaHint) return true;
+      if (report.vp8x && report.vp8x.alpha) return true;
+      return false;
+    }
+
+    function bitstreamLabel(report) {
+      if (report.bitstream) {
+        var label = report.bitstream.kind === "VP8L" ? "VP8L lossless" : "VP8 lossy";
+        if (report.bitstream.width !== null) label += ", " + report.bitstream.width + " x " + report.bitstream.height;
+        return label;
+      }
+      if (report.frameCount > 0) return "none at top level, frames in 'ANMF' chunks";
+      return "none";
+    }
+
+    function formatLabel(report) {
+      if (report.vp8x) return "Extended WebP (VP8X)";
+      if (report.bitstream && report.bitstream.kind === "VP8L") return "Simple lossless (VP8L)";
+      if (report.bitstream && report.bitstream.kind === "VP8 ") return "Simple lossy (VP8 )";
+      return "WebP without a readable bitstream header";
+    }
+
+    function buildSummary(report) {
+      var rows = [];
+      var push = function (label, value) { rows.push({ label: label, value: String(value) }); };
+      var canvas = canvasSize(report);
+
+      push("Format", formatLabel(report));
+      push("Canvas", canvas ? canvas.width + " x " + canvas.height + " pixels" : "not declared");
+      push("Bitstream", bitstreamLabel(report));
+
+      var alpha;
+      var frameAlph = 0;
+      var frameHint = 0;
+      if (report.animation) {
+        for (var fa = 0; fa < report.animation.frames.length; fa += 1) {
+          var af = report.animation.frames[fa];
+          if (af.alpha) frameAlph += 1;
+          else if (af.bitstream && af.bitstream.kind === "VP8L" && af.bitstream.alphaHint) frameHint += 1;
+        }
+      }
+      if (report.alph) alpha = "ALPH chunk, " + report.alph.bytes + " bytes, " + report.alph.compressionName;
+      else if (report.bitstream && report.bitstream.kind === "VP8L" && report.bitstream.alphaHint) alpha = "VP8L alpha hint set";
+      else if (frameAlph) alpha = "ALPH subchunk in " + frameAlph + (frameAlph === 1 ? " frame" : " frames");
+      else if (frameHint) alpha = "VP8L alpha hint in " + frameHint + (frameHint === 1 ? " frame" : " frames");
+      else if (report.vp8x && report.vp8x.alpha) alpha = "declared in VP8X, no alpha chunk found";
+      else alpha = "none declared";
+      push("Alpha", alpha);
+
+      var animation;
+      if (report.frameCount > 0) {
+        animation = report.frameCount + (report.frameCount === 1 ? " frame, " : " frames, ") + report.animation.totalMs + " ms total, " + loopText(report.animation.loopCount);
+      } else if ((report.animation && report.animation.background) || (report.vp8x && report.vp8x.animation)) {
+        animation = "declared, no frames";
+      } else {
+        animation = "not animated";
+      }
+      push("Animation", animation);
+      if (report.animation && report.animation.background) {
+        var bg = report.animation.background;
+        var alphaValue = Math.round(bg.a / 255 * 1000) / 1000;
+        push("Background", "rgba(" + bg.r + ", " + bg.g + ", " + bg.b + ", " + alphaValue + "), BGRA bytes " + bg.b + " " + bg.g + " " + bg.r + " " + bg.a);
+      }
+
+      push("Colour profile", report.icc ? "ICC, " + report.icc.bytes + " bytes" : "none (sRGB assumed)");
+      if (report.exif) push("Exif", report.exif.bytes + " bytes, " + report.exif.tiff + ", not decoded here");
+      if (report.xmp) push("XMP", report.xmp.bytes + " bytes, not decoded here");
+
+      var names = [];
+      var i;
+      for (i = 0; i < report.chunks.length; i += 1) {
+        var name = report.chunks[i].fourcc;
+        if (names.indexOf(name) === -1) names.push(name);
+      }
+      push("Chunks", report.chunks.length + (report.chunks.length === 1 ? " chunk" : " chunks") + " (" + names.join(", ") + ")");
+      if (report.unknown.length) push("Unknown chunks", report.unknown.join(", "));
+
+      report.metadata = rows;
+
+      var kindWord = losslessText(report);
+      if (report.frameCount > 0) {
+        report.headline = (canvas ? canvas.width + " x " + canvas.height + " " : "") + "animated WebP, " +
+          report.frameCount + (report.frameCount === 1 ? " frame" : " frames") + ", " + kindWord;
+        report.subline = report.chunks.length + (report.chunks.length === 1 ? " chunk, " : " chunks, ") +
+          formatBytes(report.byteCount) + ", " + report.frameCount + (report.frameCount === 1 ? " frame, " : " frames, ") +
+          report.animation.totalMs + " ms, " + loopText(report.animation.loopCount);
+      } else if (canvas) {
+        var suffix = "";
+        if (kindWord === "lossy" || kindWord === "lossless") {
+          suffix += ", " + kindWord + (hasAlpha(report) ? " with alpha" : "");
+        }
+        if (report.vp8x) suffix += ", extended";
+        report.headline = canvas.width + " x " + canvas.height + " WebP" + suffix;
+        report.subline = report.chunks.length + (report.chunks.length === 1 ? " chunk, " : " chunks, ") +
+          formatBytes(report.byteCount) + ", " + (report.bitstream ? (report.bitstream.kind === "VP8 " ? "VP8" : "VP8L") + " bitstream" : "no bitstream");
+      } else {
+        report.headline = "WebP without a readable bitstream header";
+        report.subline = report.chunks.length + (report.chunks.length === 1 ? " chunk, " : " chunks, ") + formatBytes(report.byteCount);
+      }
+    }
+
+    function inspectHex(text) {
+      return inspectBytes(parseHex(text));
+    }
+
+    return {
+      MAX_BYTES: MAX_BYTES,
+      MAX_CHUNKS: MAX_CHUNKS,
+      hex2: hex2,
+      parseHex: parseHex,
+      toHex: toHex,
+      inspectHex: inspectHex,
+      inspectBytes: inspectBytes,
+      fourcc: fourcc,
+      formatBytes: formatBytes
+    };
+  })();
+  /* webp-structure-core:end */
+
+  (function () {
+    "use strict";
+
+    var EXAMPLE = "524946460a01000057454250565038580a00000012000000030000030000414e494d06000000000000000200414e4d466c000000000000000000030000030000500000025650384c530000002f03c000107f609691a4975aa06f0f68db033a41814092ccc01b1b641b6922133991c378cb173911814012ea66abc6a1aa8585852abf211b28e27b11900d0422018839c6d8e08b15ba6d6e1812d1ff3033bc0200414e4d466a000000000000000000030000030000780000025650384c520000002f03c000107f609691a4975aa06f0f68db033a41814092ccc01b1b641b6922133991c378cb173911814012ea66abc6a1aa8585852abf211b28e27b11900d042201886a8331fea8b6f921f916d1ff28e4e504";
+
+    var drop = document.getElementById("drop");
+    var fileEl = document.getElementById("file");
+    var hexEl = document.getElementById("hex");
+    var status = document.getElementById("status");
+    var results = document.getElementById("results");
+    var headline = document.getElementById("headline");
+    var subline = document.getElementById("subline");
+    var warningsEl = document.getElementById("warnings");
+    var detailsEl = document.getElementById("details");
+    var framesWrap = document.getElementById("frames-wrap");
+    var framesBody = document.getElementById("frames");
+    var chunksBody = document.getElementById("chunks");
+
+    function say(text, isError) {
+      status.textContent = text;
+      status.className = isError ? "err" : "";
+    }
+
+    function pad(value, width) {
+      var text = value.toString(16).toUpperCase();
+      while (text.length < width) text = "0" + text;
+      return "0x" + text;
+    }
+
+    function resetResults() {
+      results.hidden = true;
+      headline.textContent = "";
+      subline.textContent = "";
+      warningsEl.hidden = true;
+      warningsEl.replaceChildren();
+      detailsEl.replaceChildren();
+      framesBody.replaceChildren();
+      chunksBody.replaceChildren();
+      framesWrap.hidden = true;
+    }
+
+    function cell(text, className) {
+      var td = document.createElement("td");
+      td.textContent = text;
+      if (className) td.className = className;
+      return td;
+    }
+
+    function labelled(text, label, className) {
+      var td = cell(text, className);
+      td.setAttribute("data-label", label);
+      return td;
+    }
+
+    function showReport(report, name) {
+      headline.textContent = report.headline;
+      subline.textContent = report.subline + (name ? " - " + name : "");
+
+      warningsEl.replaceChildren();
+      if (report.warnings.length) {
+        for (var w = 0; w < report.warnings.length; w += 1) {
+          var item = document.createElement("li");
+          item.textContent = report.warnings[w];
+          warningsEl.appendChild(item);
+        }
+        warningsEl.hidden = false;
+      } else {
+        warningsEl.hidden = true;
+      }
+
+      detailsEl.replaceChildren();
+      for (var m = 0; m < report.metadata.length; m += 1) {
+        var wrap = document.createElement("div");
+        var term = document.createElement("dt");
+        term.textContent = report.metadata[m].label;
+        var value = document.createElement("dd");
+        value.textContent = report.metadata[m].value;
+        wrap.appendChild(term);
+        wrap.appendChild(value);
+        detailsEl.appendChild(wrap);
+      }
+
+      framesBody.replaceChildren();
+      var frames = report.animation ? report.animation.frames : [];
+      framesWrap.hidden = frames.length === 0;
+      for (var f = 0; f < frames.length; f += 1) {
+        var frame = frames[f];
+        var frameRow = document.createElement("tr");
+        frameRow.appendChild(labelled(String(frame.index), "Frame", "num"));
+        frameRow.appendChild(labelled(frame.x + ", " + frame.y, "Position", "mono"));
+        frameRow.appendChild(labelled(frame.width + " x " + frame.height, "Size", "mono"));
+        frameRow.appendChild(labelled(frame.duration + " ms", "Duration", "num"));
+        frameRow.appendChild(labelled(frame.blending + " / " + frame.disposal, "Blend / dispose", ""));
+        var data = frame.bitstream ? (frame.bitstream.kind === "VP8L" ? "VP8L" : "VP8") : "none";
+        if (frame.alpha) data += " + ALPH";
+        frameRow.appendChild(labelled(data, "Data", "mono"));
+        framesBody.appendChild(frameRow);
+      }
+
+      chunksBody.replaceChildren();
+      for (var s = 0; s < report.chunks.length; s += 1) {
+        var chunk = report.chunks[s];
+        var chunkRow = document.createElement("tr");
+        chunkRow.appendChild(cell(String(chunk.index), "num"));
+        chunkRow.appendChild(cell(pad(chunk.offset, 6), "mono"));
+        chunkRow.appendChild(cell(chunk.fourcc, "mono"));
+        chunkRow.appendChild(cell(String(chunk.size) + (chunk.padded !== chunk.size ? " (+1 pad)" : ""), "num"));
+        chunkRow.appendChild(cell(chunk.detail));
+        chunksBody.appendChild(chunkRow);
+      }
+
+      results.hidden = false;
+    }
+
+    function inspect(bytes, name) {
+      try {
+        var report = WebpStructureCore.inspectBytes(bytes);
+        showReport(report, name || "");
+        say("Inspected " + report.chunks.length + " chunks in " + WebpStructureCore.formatBytes(report.byteCount) + ".", false);
+      } catch (error) {
+        resetResults();
+        say(error.message, true);
+      }
+    }
+
+    function loadFile(file) {
+      if (!file) return;
+      if (!/\.webp$/i.test(file.name) && file.type !== "image/webp") {
+        say("Choose a .webp file, or paste its bytes as hex.", true);
+        return;
+      }
+      if (file.size > WebpStructureCore.MAX_BYTES) {
+        say("That file is larger than 64 MiB; this inspector reads WebP files up to 64 MiB.", true);
+        return;
+      }
+      var reader = new FileReader();
+      reader.onload = function () {
+        inspect(new Uint8Array(reader.result), file.name);
+      };
+      reader.onerror = function () {
+        say("That file could not be read.", true);
+      };
+      reader.readAsArrayBuffer(file);
+    }
+
+    fileEl.addEventListener("change", function () { loadFile(fileEl.files[0]); });
+
+    drop.addEventListener("click", function () { fileEl.click(); });
+    drop.addEventListener("keydown", function (event) {
+      if (event.key === "Enter" || event.key === " ") {
+        event.preventDefault();
+        fileEl.click();
+      }
+    });
+    drop.addEventListener("dragover", function (event) {
+      event.preventDefault();
+      drop.style.borderColor = "var(--accent,#6ea8fe)";
+    });
+    drop.addEventListener("dragleave", function () { drop.style.borderColor = ""; });
+    drop.addEventListener("drop", function (event) {
+      event.preventDefault();
+      drop.style.borderColor = "";
+      if (event.dataTransfer && event.dataTransfer.files[0]) loadFile(event.dataTransfer.files[0]);
+    });
+    document.addEventListener("paste", function (event) {
+      var items = event.clipboardData && event.clipboardData.items;
+      if (!items) return;
+      for (var i = 0; i < items.length; i += 1) {
+        if (items[i].type === "image/webp") {
+          loadFile(items[i].getAsFile());
+          break;
+        }
+      }
+    });
+
+    document.getElementById("inspect").addEventListener("click", function () {
+      try {
+        inspect(WebpStructureCore.parseHex(hexEl.value), "");
+      } catch (error) {
+        resetResults();
+        say(error.message, true);
+      }
+    });
+
+    hexEl.addEventListener("keydown", function (event) {
+      if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
+        event.preventDefault();
+        document.getElementById("inspect").click();
+      }
+    });
+
+    document.getElementById("example").addEventListener("click", function () {
+      hexEl.value = EXAMPLE;
+      inspect(WebpStructureCore.parseHex(EXAMPLE), "example.webp");
+    });
+
+    document.getElementById("clear").addEventListener("click", function () {
+      hexEl.value = "";
+      fileEl.value = "";
+      resetResults();
+      say("No file inspected.", false);
+    });
+
+    window.VT_WEBP_STRUCTURE_TEST = { WebpStructureCore: WebpStructureCore };
+  })();
+  </script>
+</body>
+</html>
