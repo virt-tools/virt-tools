@@ -32,8 +32,8 @@ assert.equal(record.risk, 'low');
 assert.equal(record.maturity, 'draft');
 assert.equal(record.category, 'Video');
 assert.equal(record.subcategory, 'Conversion');
-assert.equal(catalog.tools.length, 3115, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2853, 'public tools');
+assert.equal(catalog.tools.length, 3116, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2854, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Video').length, 79, 'Video count');
 assert.equal(record.sources.length, 2, 'the bit map is cited twice');
 for (const source of record.sources) {

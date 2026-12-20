@@ -268,8 +268,8 @@ for (const alias of ['Rational Runoff Calculator', 'Peak Discharge Calculator', 
 for (const tag of ['hydrology', 'stormwater', 'rational-method', 'peak-flow', 'kirpich']) {
   assert.ok(record.tags.includes(tag), 'tag present: ' + tag);
 }
-assert.equal(catalog.tools.length, 3115, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2853, 'public tools');
+assert.equal(catalog.tools.length, 3116, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2854, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Environment').length, 81, 'Environment count');
 assert.equal(catalog.tools.filter((tool) => tool.slug === slug).length, 1, 'the slug appears exactly once');
 

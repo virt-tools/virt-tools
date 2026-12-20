@@ -403,8 +403,8 @@ for (const alias of ['Gaussian Plume Model Calculator', 'Air Dispersion Screenin
 for (const tag of ['environment', 'estimation-calculation', 'air-dispersion', 'gaussian-plume', 'isc3']) {
   assert.ok(record.tags.includes(tag), 'tag present: ' + tag);
 }
-assert.equal(catalog.tools.length, 3115, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2853, 'public tools');
+assert.equal(catalog.tools.length, 3116, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2854, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Environment').length, 81, 'Environment count');
 
 // ---------- The slug, name and aliases are unique across every record.
