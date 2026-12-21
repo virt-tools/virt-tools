@@ -249,8 +249,8 @@ for (const key of ['root', 'target', 'length', 'rate']) {
 
 // The generated set carries the page and the record.
 assert.ok(fs.existsSync(path.join(root, 'frontend/assets/tool-meta', slug + '.json')), 'generated meta exists');
-assert.equal(catalog.tools.length, 3123, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2861, 'public tools');
+assert.equal(catalog.tools.length, 3124, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2862, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Music').length, 79, 'Music count');
 
 console.log('sampler-root-note-calculator: ' + record.testCases.length + ' catalog cases, ' + swept +

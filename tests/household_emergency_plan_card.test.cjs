@@ -123,8 +123,8 @@ const kinds = (kind) => record.testCases.filter((item) => (item.kind || 'golden'
 assert.equal(kinds('golden'), 2, 'two golden cases');
 assert.equal(kinds('edge'), 2, 'two edge cases');
 assert.equal(kinds('validation'), 6, 'six validation cases');
-assert.equal(catalog.tools.length, 3123, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2861, 'public tools');
+assert.equal(catalog.tools.length, 3124, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2862, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Safety & Emergency').length, 62, 'Safety & Emergency count');
 for (const other of catalog.tools) {
   if (other.slug === slug) continue;

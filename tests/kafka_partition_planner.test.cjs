@@ -57,9 +57,9 @@ const rivals = catalog.tools.filter((tool) => /kafka/i.test(
 assert.deepEqual(rivals.map((tool) => tool.slug), [slug], 'only the new record sizes Kafka topics');
 
 // ---- Catalog totals and the IT & Networking count.
-assert.equal(catalog.tools.length, 3123, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed !== false).length, 2861, 'public tools');
-assert.equal(catalog.tools.filter((tool) => tool.category === 'IT & Networking').length, 82, 'IT & Networking count');
+assert.equal(catalog.tools.length, 3124, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed !== false).length, 2862, 'public tools');
+assert.equal(catalog.tools.filter((tool) => tool.category === 'IT & Networking').length, 83, 'IT & Networking count');
 
 const close = (actual, expected, message) => {
   assert.ok(Number.isFinite(actual), `${message}: not a finite number`);
