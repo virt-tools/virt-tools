@@ -61,8 +61,8 @@ assert.deepEqual(rivals.map((tool) => tool.slug), [slug], 'only the new record s
 assert.equal(fs.readdirSync(path.join(root, 'frontend/tools')).filter((name) => name === slug).length, 1);
 
 // ---- Catalog totals and the Design count.
-assert.equal(catalog.tools.length, 3131, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed !== false).length, 2869, 'public tools');
+assert.equal(catalog.tools.length, 3132, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed !== false).length, 2870, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Design').length, 82, 'Design count');
 
 const close = (actual, expected, message, tolerance) => {

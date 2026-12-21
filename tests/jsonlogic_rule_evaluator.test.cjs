@@ -40,7 +40,7 @@ assert.equal(record.testCases.length, 67);
 assert.equal(record.testCases.filter((t) => t.kind === 'golden').length, 44);
 assert.equal(record.testCases.filter((t) => t.kind === 'boundary').length, 13);
 assert.equal(record.testCases.filter((t) => t.kind === 'validation').length, 10);
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2869, 'public tools');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2870, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Developer').length, 83, 'Developer count');
 
 function failure(input) {

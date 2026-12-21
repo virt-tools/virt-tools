@@ -309,9 +309,9 @@ for (const tool of catalog.tools) {
 for (const alias of record.aliases) {
   assert.ok(!others.has(alias.toLowerCase()), 'alias does not collide: ' + alias);
 }
-assert.equal(catalog.tools.length, 3131, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2869, 'public tools');
-assert.equal(catalog.tools.filter((tool) => tool.category === 'Home Systems').length, 82, 'Home Systems count');
+assert.equal(catalog.tools.length, 3132, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2870, 'public tools');
+assert.equal(catalog.tools.filter((tool) => tool.category === 'Home Systems').length, 83, 'Home Systems count');
 assert.equal(catalog.tools.filter((tool) => tool.slug === slug).length, 1, 'the slug appears once');
 
 console.log('pmv thermal comfort calculator: ' + record.testCases.length + ' catalog cases, 80 seeded trials, the bisection reference, published anchor tables and page contracts passed');
