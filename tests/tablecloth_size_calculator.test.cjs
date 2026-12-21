@@ -218,8 +218,8 @@ for (const source of record.sources) {
 assert.ok(record.sources.some((source) => source.url.includes('premiertablelinens.com')), 'the chart is cited');
 assert.ok(!/\bbearer\b/i.test(JSON.stringify(record)), 'no feedback identifiers');
 
-assert.equal(catalog.tools.length, 3126, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2864, 'public tools');
+assert.equal(catalog.tools.length, 3127, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2865, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Home & Garden').length, 80, 'Home & Garden count');
 
 // ---- Every catalog case replays through the same core the page uses.
