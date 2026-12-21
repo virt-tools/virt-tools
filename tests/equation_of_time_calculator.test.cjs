@@ -358,7 +358,7 @@ for (const tool of catalog.tools) {
   const blob = [tool.slug, tool.name].concat(tool.aliases || []).join(' | ');
   assert.ok(!/equation[- ]of[- ]time|analemma|\beot\b/i.test(blob), 'no other tool claims the equation of time: ' + tool.slug);
 }
-assert.equal(catalog.tools.filter((tool) => tool.category === 'Time').length, 81, 'Time count');
+assert.equal(catalog.tools.filter((tool) => tool.category === 'Time').length, 82, 'Time count');
 
 // ---- Page contract: shared assets, labelled controls, no storage or network.
 const markupIds = new Set([...html.matchAll(/\sid="([^"]+)"/g)].map((match) => match[1]));

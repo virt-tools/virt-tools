@@ -161,8 +161,8 @@ assert.equal(new Set(record.aliases).size, record.aliases.length, 'aliases are i
 for (const alias of ['Wrapping Paper Calculator', 'wrapping paper size calculator']) {
   assert.ok(record.aliases.includes(alias), 'alias present: ' + alias);
 }
-assert.equal(catalog.tools.length, 3119, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2857, 'public tools');
+assert.equal(catalog.tools.length, 3120, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2858, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Crafts & Hobbies').length, 80,
   'Crafts & Hobbies count');
 

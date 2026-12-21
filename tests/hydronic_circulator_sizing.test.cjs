@@ -165,8 +165,8 @@ assert.ok(record.sources.some((source) => /wikipedia\.org\/wiki\/Hazen/.test(sou
   'the psi-per-foot arrangement is cited');
 assert.ok(!/\bbearer\b/i.test(JSON.stringify(record)), 'no feedback identifiers');
 
-assert.equal(catalog.tools.length, 3119, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2857, 'public tools');
+assert.equal(catalog.tools.length, 3120, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2858, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Home Systems').length, 81, 'Home Systems count');
 
 // ---- Every catalog case replays through the same core the page uses.

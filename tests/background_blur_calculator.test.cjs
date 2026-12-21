@@ -159,8 +159,8 @@ assert.equal(new Set(record.tags).size, record.tags.length, 'tags are internally
 assert.equal(new Set(record.aliases).size, record.aliases.length, 'aliases are internally unique');
 
 const publicCount = catalog.tools.filter((tool) => tool.listed).length;
-assert.equal(catalog.tools.length, 3119, 'catalog records');
-assert.equal(publicCount, 2857, 'public total');
+assert.equal(catalog.tools.length, 3120, 'catalog records');
+assert.equal(publicCount, 2858, 'public total');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Image').length, 82, 'Image count');
 
 console.log('background blur: ' + record.testCases.length + ' catalog cases, both published forms, parser and page contracts passed');
