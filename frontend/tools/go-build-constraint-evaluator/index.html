@@ -1,0 +1,590 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<script src="/assets/theme-init.js"></script>
+<title>Go Build Constraint Evaluator &mdash; Virtual Tools</title>
+<meta name="description" content="Evaluate a Go //go:build or // +build constraint against a target GOOS, GOARCH, Go release, compiler, cgo and custom tags: see whether the file is included, why each tag matched or not, and how the expression normalizes.">
+<link rel="stylesheet" href="/assets/style.css">
+<style>
+[hidden]{display:none!important}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,170px),1fr));gap:12px;margin:10px 0}
+@media (min-width:780px){.grid2{grid-template-columns:repeat(3,minmax(0,1fr))}}
+label.f{font-size:13px;opacity:.85;display:block;margin-bottom:4px}
+.field{background:var(--bg,#14181f);border:1px solid var(--border,#2a2f3a);border-radius:8px;padding:10px;min-width:0}
+.field:focus-within{border-color:var(--accent,#6ea8fe);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent,#6ea8fe) 18%,transparent)}
+.field input,.field select,.field textarea{box-sizing:border-box;width:100%;min-width:0;background:transparent;color:var(--text,#e6e6e6);border:none;font-size:18px;font-family:ui-monospace,monospace;padding:2px 0;outline:none;min-height:28px}
+.field textarea{font-size:15px;line-height:1.45;min-height:78px;resize:vertical;display:block}
+.field select option{background:var(--bg,#14181f);color:var(--text,#e6e6e6)}
+.field .unit{font-size:11px;color:var(--text-dim,#9aa3b2);margin-top:4px;line-height:1.35}
+.wide{margin:10px 0}
+.out{background:var(--bg-elev,#171a21);border:1px solid var(--border,#2a2f3a);border-radius:10px;padding:16px;margin:14px 0}
+.out .big{font-size:clamp(1.65rem,6vw,2.35rem);font-weight:800;font-family:ui-monospace,monospace;text-align:center;padding:4px 0 6px;overflow-wrap:anywhere;color:var(--accent,#6ea8fe)}
+.out .big.hit{color:var(--ok,#15803d)}
+.out .big.miss{color:var(--bad,#b42318)}
+.out .sub{text-align:center;color:var(--text-dim,#9aa3b2);font-size:13px;margin:0 0 12px;line-height:1.45;overflow-wrap:anywhere}
+.out .row{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:6px 0;border-bottom:1px solid var(--border,#2a2f3a);font-size:14px}
+.out .row:last-child{border-bottom:none}
+.out .row .k{color:var(--text-dim,#9aa3b2)}
+.out .row .k.tag{font-family:ui-monospace,monospace;color:var(--text,#e6e6e6);font-weight:600;overflow-wrap:anywhere}
+.out .row .v{font-family:ui-monospace,monospace;font-weight:700;color:var(--accent,#6ea8fe);text-align:right;overflow-wrap:anywhere}
+.out .row .v.hit{color:var(--accent,#6ea8fe)}
+.out .row .v.miss{color:var(--text-dim,#9aa3b2)}
+.actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:14px 0 4px}
+.actions button{font:inherit;font-weight:600;padding:10px 22px;border-radius:8px;border:1px solid var(--accent,#6ea8fe);background:var(--accent,#6ea8fe);color:var(--on-accent,#fff);cursor:pointer;min-height:46px}
+.actions button.secondary{background:transparent;color:var(--accent,#6ea8fe)}
+.actions button:hover{filter:brightness(1.08)}
+.actions button:focus-visible{outline:3px solid var(--accent,#6ea8fe);outline-offset:2px}
+.warn{font-size:13px;margin:8px 0;padding:9px 11px;border-radius:8px;border:1px solid var(--border,#2a2f3a);background:var(--bg,#14181f);line-height:1.45}
+.err{color:var(--bad,#f87171);font-size:13px;margin:6px 0;min-height:1.2em}
+.note{color:var(--text-dim,#9aa3b2);font-size:.85rem;margin:10px 0 0;line-height:1.5}
+@media (max-width:360px){.out .row{display:block}.out .row .v{display:block;text-align:left;margin-top:2px}}
+</style>
+</head>
+<body>
+<div id="site-header"></div>
+<main>
+<div class="tool-header">
+<h1>Go Build Constraint Evaluator</h1>
+<p>Find out whether a Go source file is included for a target platform, Go release and tag set, and why each build tag matched or did not.</p>
+</div>
+<div class="panel">
+<form id="gbc-form" novalidate>
+<div class="field wide"><label class="f" for="in-constraint">Build constraint lines</label><textarea id="in-constraint" rows="3" spellcheck="false" autocomplete="off" aria-describedby="constraint-help">//go:build linux &amp;&amp; amd64</textarea><div class="unit" id="constraint-help">//go:build and // +build lines from the file header; read until the first non-comment line</div></div>
+<div class="grid2">
+<div class="field"><label class="f" for="in-goos">GOOS</label><select id="in-goos" aria-describedby="goos-help"><option value="aix">aix</option><option value="android">android</option><option value="darwin">darwin</option><option value="dragonfly">dragonfly</option><option value="freebsd">freebsd</option><option value="illumos">illumos</option><option value="ios">ios</option><option value="js">js</option><option value="linux" selected>linux</option><option value="netbsd">netbsd</option><option value="openbsd">openbsd</option><option value="plan9">plan9</option><option value="solaris">solaris</option><option value="wasip1">wasip1</option><option value="windows">windows</option></select><div class="unit" id="goos-help">target operating system</div></div>
+<div class="field"><label class="f" for="in-goarch">GOARCH</label><select id="in-goarch" aria-describedby="goarch-help"><option value="386">386</option><option value="amd64" selected>amd64</option><option value="arm">arm</option><option value="arm64">arm64</option><option value="loong64">loong64</option><option value="mips">mips</option><option value="mipsle">mipsle</option><option value="mips64">mips64</option><option value="mips64le">mips64le</option><option value="ppc64">ppc64</option><option value="ppc64le">ppc64le</option><option value="riscv64">riscv64</option><option value="s390x">s390x</option></select><div class="unit" id="goarch-help">target architecture for the chosen GOOS</div></div>
+<div class="field"><label class="f" for="in-version">Go version</label><select id="in-version" aria-describedby="version-help"><option value="1.17">1.17</option><option value="1.18">1.18</option><option value="1.19">1.19</option><option value="1.20">1.20</option><option value="1.21">1.21</option><option value="1.22">1.22</option><option value="1.23">1.23</option><option value="1.24">1.24</option><option value="1.25">1.25</option><option value="1.26">1.26</option><option value="1.27" selected>1.27</option></select><div class="unit" id="version-help">the toolchain doing the build; sets go1.x release tags</div></div>
+<div class="field"><label class="f" for="in-compiler">Compiler</label><select id="in-compiler" aria-describedby="compiler-help"><option value="gc" selected>gc</option><option value="gccgo">gccgo</option></select><div class="unit" id="compiler-help">the compiler tag; gc is the default toolchain</div></div>
+<div class="field"><label class="f" for="in-cgo">cgo</label><select id="in-cgo" aria-describedby="cgo-help"><option value="off" selected>off</option><option value="on">on</option></select><div class="unit" id="cgo-help">CGO_ENABLED=0 for off, 1 for on</div></div>
+<div class="field"><label class="f" for="in-tags">Custom tags</label><input type="text" id="in-tags" value="" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="tags-help"><div class="unit" id="tags-help">-tags values, comma or space separated</div></div>
+</div>
+<div class="err" id="err" role="alert" aria-live="polite"></div>
+<div class="actions">
+<button type="submit" id="run">Evaluate constraint</button>
+<button type="button" class="secondary" id="reset">Reset</button>
+</div>
+</form>
+<div class="out" id="out" aria-live="polite" aria-atomic="true"><span style="color:var(--text-dim,#9aa3b2)">Paste the constraint lines and choose the target to evaluate the build.</span></div>
+<p class="warn" id="warn" hidden></p>
+<p class="note">Follows the Go build rules in go/build and go/build/constraint as of Go 1.27. A file header is scanned line by line (line comments and blank lines, with block comments skipped) until the first non-comment line. A //go:build line uses &amp;&amp;, ||, ! and parentheses; when present it controls the build and any legacy // +build lines are only checked for agreement. Without a //go:build line every // +build line must match, where spaces separate OR options, commas separate AND terms and ! negates a term. The satisfied tags are the target GOOS, GOARCH, compiler (gc or gccgo), cgo when enabled, unix for aix, android, darwin, dragonfly, freebsd, hurd, illumos, ios, linux, netbsd, openbsd and solaris, the tags implied by a platform (android also matches linux, illumos matches solaris and ios matches darwin), the release tags go1.1 through go1.27 for the chosen version, and the custom -tags you list; boringcrypto is looked up as goexperiment.boringcrypto. File-name suffixes such as _linux.go, GOEXPERIMENT and microarchitecture tool tags, and a package clause deciding which lines count as header are not modelled. Everything runs in your browser with no storage, uploads or network access.</p>
+</div>
+</main>
+<script src="/assets/app.js"></script>
+<script>
+/* gbc-core:start */
+var GoConstraintCore = (function(){
+  "use strict";
+  var PORTS = {
+    aix: ["ppc64"],
+    android: ["386", "amd64", "arm", "arm64"],
+    darwin: ["amd64", "arm64"],
+    dragonfly: ["amd64"],
+    freebsd: ["386", "amd64", "arm"],
+    illumos: ["amd64"],
+    ios: ["arm64"],
+    js: ["wasm"],
+    linux: ["386", "amd64", "arm", "arm64", "loong64", "mips", "mipsle", "mips64", "mips64le", "ppc64", "ppc64le", "riscv64", "s390x"],
+    netbsd: ["386", "amd64", "arm"],
+    openbsd: ["386", "amd64", "arm", "arm64"],
+    plan9: ["386", "amd64", "arm"],
+    solaris: ["amd64"],
+    wasip1: ["wasm"],
+    windows: ["386", "amd64", "arm", "arm64"]
+  };
+  var UNIX_OS = ["aix", "android", "darwin", "dragonfly", "freebsd", "hurd", "illumos", "ios", "linux", "netbsd", "openbsd", "solaris"];
+  var MIN_MINOR = 17;
+  var MAX_MINOR = 27;
+  var MAX_CONSTRAINT_CHARS = 4000;
+  var MAX_CONSTRAINT_LINES = 200;
+  var MAX_CUSTOM_TAGS = 64;
+  var MAX_TAG_CHARS = 64;
+  var MAX_GO_OPERANDS = 1000;
+  var MAX_OLD_OPERANDS = 100;
+  var MAX_EQUIV_TAGS = 14;
+  var DEFAULTS = { constraint: "//go:build linux && amd64", goos: "linux", goarch: "amd64", goVersion: "1.27", compiler: "gc", cgo: "off", tags: "" };
+  var MESSAGES = {
+    constraintText: "Build constraint input must be text.",
+    constraintChars: "Build constraint input must be at most 4000 characters.",
+    constraintLines: "Build constraint input must be at most 200 lines.",
+    pair: "Choose a supported GOOS and GOARCH pair from the Go port list.",
+    version: "Go version must be 1.17 through 1.27.",
+    compiler: "Compiler must be gc or gccgo.",
+    cgo: "Choose whether cgo is enabled: off or on.",
+    tagChars: "Custom tags must be letters, digits, underscores or dots, separated by commas or spaces.",
+    tagCount: "At most 64 custom tags are allowed.",
+    tagLength: "Each custom tag must be at most 64 characters."
+  };
+  var LETTER = /^[\p{L}\p{Nd}]$/u;
+  function fail(message){ throw new Error(message); }
+  function isLetterDigit(ch){ return LETTER.test(ch); }
+  function isTagChar(ch){ return ch === "_" || ch === "." || isLetterDigit(ch); }
+  function isValidTag(word){
+    if (!word) return false;
+    for (var i = 0; i < word.length; ){
+      var ch = String.fromCodePoint(word.codePointAt(i));
+      if (!isTagChar(ch)) return false;
+      i += ch.length;
+    }
+    return true;
+  }
+  function parseGoExpr(text){
+    var s = text, pos = 0, tok = "", isTag = false, size = 0;
+    function lex(){
+      isTag = false;
+      while (pos < s.length && (s[pos] === " " || s[pos] === "\t")) pos += 1;
+      if (pos >= s.length){ tok = ""; return; }
+      var c = s[pos];
+      if (c === "(" || c === ")" || c === "!"){
+        tok = c; pos += 1; return;
+      }
+      if (c === "&" || c === "|"){
+        if (pos + 1 >= s.length || s[pos + 1] !== c) fail("invalid syntax at " + c);
+        tok = c + c; pos += 2; return;
+      }
+      var start = pos;
+      while (pos < s.length){
+        var ch = String.fromCodePoint(s.codePointAt(pos));
+        if (!isTagChar(ch)) break;
+        pos += ch.length;
+      }
+      if (pos === start) fail("invalid syntax at " + String.fromCodePoint(s.codePointAt(pos)));
+      tok = s.slice(start, pos);
+      isTag = true;
+    }
+    function atom(){
+      if (tok === "("){
+        var x;
+        try {
+          x = parseOr();
+        } catch (error){
+          if (error.message === "unexpected end of expression") fail("missing close paren");
+          throw error;
+        }
+        if (tok !== ")") fail("missing close paren");
+        lex();
+        return x;
+      }
+      if (!isTag){
+        if (tok === "") fail("unexpected end of expression");
+        fail("unexpected token " + tok);
+      }
+      var name = tok;
+      lex();
+      return { t: "tag", tag: name };
+    }
+    function parseNot(){
+      size += 1;
+      if (size > MAX_GO_OPERANDS) fail("build expression too large");
+      lex();
+      if (tok === "!"){
+        lex();
+        if (tok === "!") fail("double negation not allowed");
+        return { t: "not", x: atom() };
+      }
+      return atom();
+    }
+    function parseAnd(){
+      var x = parseNot();
+      while (tok === "&&"){
+        var y = parseNot();
+        x = { t: "and", x: x, y: y };
+      }
+      return x;
+    }
+    function parseOr(){
+      var x = parseAnd();
+      while (tok === "||"){
+        var y = parseAnd();
+        x = { t: "or", x: x, y: y };
+      }
+      return x;
+    }
+    var root = parseOr();
+    if (tok !== "") fail("unexpected token " + tok);
+    return root;
+  }
+  function parsePlusBuild(text){
+    var size = 0;
+    var trimmed = String(text).trim();
+    var clauses = trimmed === "" ? [] : trimmed.split(/\s+/u);
+    var x = null;
+    for (var ci = 0; ci < clauses.length; ci += 1){
+      var lits = clauses[ci].split(",");
+      var y = null;
+      for (var li = 0; li < lits.length; li += 1){
+        var lit = lits[li];
+        var z;
+        if (lit.indexOf("!!") === 0 || lit === "!"){
+          z = { t: "tag", tag: "ignore" };
+        } else {
+          var neg = lit.charAt(0) === "!";
+          if (neg) lit = lit.slice(1);
+          z = { t: "tag", tag: isValidTag(lit) ? lit : "ignore" };
+          if (neg) z = { t: "not", x: z };
+        }
+        if (y === null) y = z;
+        else {
+          size += 1;
+          if (size > MAX_OLD_OPERANDS) fail("expression too complex for // +build lines");
+          y = { t: "and", x: y, y: z };
+        }
+      }
+      if (x === null) x = y;
+      else {
+        size += 1;
+        if (size > MAX_OLD_OPERANDS) fail("expression too complex for // +build lines");
+        x = { t: "or", x: x, y: y };
+      }
+    }
+    if (x === null) x = { t: "tag", tag: "ignore" };
+    return x;
+  }
+  function stripDoubleNot(x){
+    while (x.t === "not" && x.x.t === "not") x = x.x.x;
+    return x;
+  }
+  function exprString(x){
+    if (x.t === "tag") return x.tag;
+    if (x.t === "not"){
+      var y = stripDoubleNot(x);
+      if (y !== x) return exprString(y);
+      var inner = exprString(x.x);
+      if (x.x.t === "and" || x.x.t === "or") inner = "(" + inner + ")";
+      return "!" + inner;
+    }
+    if (x.t === "and") return andArg(x.x) + " && " + andArg(x.y);
+    return orArg(x.x) + " || " + orArg(x.y);
+  }
+  function andArg(x){
+    var y = stripDoubleNot(x);
+    var s = exprString(y);
+    if (y.t === "or") s = "(" + s + ")";
+    return s;
+  }
+  function orArg(x){
+    var y = stripDoubleNot(x);
+    var s = exprString(y);
+    if (y.t === "and") s = "(" + s + ")";
+    return s;
+  }
+  function collectTags(x, out){
+    if (x.t === "tag"){
+      if (out.indexOf(x.tag) < 0) out.push(x.tag);
+    } else if (x.t === "not"){
+      collectTags(x.x, out);
+    } else {
+      collectTags(x.x, out);
+      collectTags(x.y, out);
+    }
+  }
+  function evalWith(x, mapping){
+    if (x.t === "tag") return !!mapping[x.tag];
+    if (x.t === "not") return !evalWith(x.x, mapping);
+    if (x.t === "and") return evalWith(x.x, mapping) && evalWith(x.y, mapping);
+    return evalWith(x.x, mapping) || evalWith(x.y, mapping);
+  }
+  function classify(name, env){
+    if (name === "cgo" && env.cgo) return { satisfied: true, reason: "cgo enabled" };
+    if (name === env.goos) return { satisfied: true, reason: "GOOS" };
+    if (name === env.goarch) return { satisfied: true, reason: "GOARCH" };
+    if (name === env.compiler) return { satisfied: true, reason: "compiler" };
+    if (env.goos === "android" && name === "linux") return { satisfied: true, reason: "implied by GOOS android" };
+    if (env.goos === "illumos" && name === "solaris") return { satisfied: true, reason: "implied by GOOS illumos" };
+    if (env.goos === "ios" && name === "darwin") return { satisfied: true, reason: "implied by GOOS ios" };
+    if (name === "unix" && UNIX_OS.indexOf(env.goos) >= 0) return { satisfied: true, reason: "unix OS" };
+    var lookup = name === "boringcrypto" ? "goexperiment.boringcrypto" : name;
+    if (env.customTags.indexOf(lookup) >= 0){
+      if (name === "boringcrypto") return { satisfied: true, reason: "GOEXPERIMENT tag (goexperiment.boringcrypto)" };
+      return { satisfied: true, reason: "custom -tags" };
+    }
+    var release = /^go1\.(\d+)$/.exec(lookup);
+    if (release){
+      var minor = Number(release[1]);
+      if (minor >= 1){
+        if (minor <= env.minor) return { satisfied: true, reason: "release tag go1." + minor };
+        return { satisfied: false, reason: "release tag newer than Go 1." + env.minor };
+      }
+    }
+    if (name === "cgo") return { satisfied: false, reason: "cgo disabled" };
+    if (name === "boringcrypto") return { satisfied: false, reason: "GOEXPERIMENT tag not set" };
+    return { satisfied: false, reason: "not set" };
+  }
+  function goBuildText(line){
+    if (line.indexOf("//go:build") !== 0) return null;
+    var rest = line.slice("//go:build".length);
+    var trim = rest.trim();
+    if (rest.length === trim.length && rest !== "") return null;
+    return trim;
+  }
+  function plusBuildText(line){
+    if (line.indexOf("//") !== 0) return null;
+    var rest = line.slice(2).trim();
+    if (rest.indexOf("+build") !== 0) return null;
+    var after = rest.slice("+build".length);
+    var trim = after.trim();
+    if (after.length === trim.length && after !== "") return null;
+    return trim;
+  }
+  function scanHeader(text){
+    var lines = text.replace(/\r\n/g, "\n").replace(/\r/g, "\n").split("\n");
+    if (lines.length > MAX_CONSTRAINT_LINES) fail(MESSAGES.constraintLines);
+    var goLine = null;
+    var plusLines = [];
+    var inBlock = false;
+    for (var li = 0; li < lines.length; li += 1){
+      var line = lines[li].trim();
+      for (;;){
+        if (inBlock){
+          var close = line.indexOf("*/");
+          if (close < 0){ line = ""; break; }
+          inBlock = false;
+          line = line.slice(close + 2).trim();
+          continue;
+        }
+        if (line === "") break;
+        if (line.indexOf("//") === 0){
+          var g = goBuildText(line);
+          if (g !== null){
+            if (goLine !== null) fail("multiple //go:build comments");
+            goLine = g;
+          } else {
+            var p = plusBuildText(line);
+            if (p !== null) plusLines.push(p);
+          }
+          break;
+        }
+        if (line.indexOf("/*") === 0){
+          inBlock = true;
+          line = line.slice(2).trim();
+          continue;
+        }
+        return { goLine: goLine, plusLines: plusLines };
+      }
+    }
+    return { goLine: goLine, plusLines: plusLines };
+  }
+  function evaluate(input){
+    var options = input || {};
+    var rawConstraint = options.constraint == null ? DEFAULTS.constraint : options.constraint;
+    if (typeof rawConstraint !== "string") fail(MESSAGES.constraintText);
+    if (rawConstraint.length > MAX_CONSTRAINT_CHARS) fail(MESSAGES.constraintChars);
+    var goos = String(options.goos == null ? DEFAULTS.goos : options.goos).trim().toLowerCase();
+    var goarch = String(options.goarch == null ? DEFAULTS.goarch : options.goarch).trim().toLowerCase();
+    if (!PORTS[goos] || PORTS[goos].indexOf(goarch) < 0) fail(MESSAGES.pair);
+    var rawVersion = options.goVersion == null ? DEFAULTS.goVersion : options.goVersion;
+    if (typeof rawVersion === "boolean" || (typeof rawVersion !== "string" && typeof rawVersion !== "number")) fail(MESSAGES.version);
+    var versionText = String(rawVersion).trim();
+    var versionMatch = /^1\.(\d+)$/.exec(versionText);
+    if (!versionMatch) fail(MESSAGES.version);
+    var minor = Number(versionMatch[1]);
+    if (minor < MIN_MINOR || minor > MAX_MINOR) fail(MESSAGES.version);
+    var compiler = String(options.compiler == null ? DEFAULTS.compiler : options.compiler).trim().toLowerCase();
+    if (compiler !== "gc" && compiler !== "gccgo") fail(MESSAGES.compiler);
+    var rawCgo = options.cgo == null ? DEFAULTS.cgo : options.cgo;
+    var cgoText = typeof rawCgo === "boolean" ? (rawCgo ? "on" : "off") : String(rawCgo).trim().toLowerCase();
+    if (cgoText !== "off" && cgoText !== "on") fail(MESSAGES.cgo);
+    var rawTags = options.tags == null ? DEFAULTS.tags : options.tags;
+    if (Object.prototype.toString.call(rawTags) === "[object Array]") rawTags = rawTags.join(" ");
+    if (typeof rawTags !== "string") fail(MESSAGES.tagChars);
+    var pieces = rawTags.replace(/,/g, " ").split(/\s+/u).filter(function(piece){ return piece !== ""; });
+    if (pieces.length > MAX_CUSTOM_TAGS) fail(MESSAGES.tagCount);
+    var customTags = [];
+    for (var pi = 0; pi < pieces.length; pi += 1){
+      var piece = pieces[pi];
+      if (!isValidTag(piece)) fail(MESSAGES.tagChars);
+      if (piece.length > MAX_TAG_CHARS) fail(MESSAGES.tagLength);
+      if (customTags.indexOf(piece) < 0) customTags.push(piece);
+    }
+    var tagList = customTags.slice().sort();
+    var env = { goos: goos, goarch: goarch, minor: minor, compiler: compiler, cgo: cgoText === "on", customTags: customTags };
+    var scanned = scanHeader(rawConstraint);
+    var goLine = scanned.goLine;
+    var plusLines = scanned.plusLines;
+    var warnings = [];
+    var active = "none";
+    var expr = null;
+    var goExpr = null;
+    var legacyExpr = null;
+    var legacyBroken = false;
+    if (goLine !== null){
+      active = "go:build";
+      try {
+        goExpr = parseGoExpr(goLine);
+      } catch (error){
+        fail("parsing //go:build line: " + error.message);
+      }
+      expr = goExpr;
+    } else if (plusLines.length){
+      active = "+build";
+      warnings.push("Only legacy // +build lines are present; Go 1.17 and later still honor them, but gofmt rewrites them as a //go:build line.");
+      for (var pli = 0; pli < plusLines.length; pli += 1){
+        var px;
+        try {
+          px = parsePlusBuild(plusLines[pli]);
+        } catch (error2){
+          warnings.push("A legacy // +build line was skipped: " + error2.message + ".");
+          legacyBroken = true;
+          continue;
+        }
+        legacyExpr = legacyExpr === null ? px : { t: "and", x: legacyExpr, y: px };
+      }
+      if (legacyExpr !== null) expr = legacyExpr;
+    }
+    if (goExpr !== null && plusLines.length && !legacyBroken){
+      var legacyAll = null;
+      for (var ai = 0; ai < plusLines.length; ai += 1){
+        var par = parsePlusBuild(plusLines[ai]);
+        legacyAll = legacyAll === null ? par : { t: "and", x: legacyAll, y: par };
+      }
+      var names = [];
+      collectTags(goExpr, names);
+      collectTags(legacyAll, names);
+      if (names.length <= MAX_EQUIV_TAGS){
+        var differs = false;
+        var total = 1 << names.length;
+        for (var mask = 0; mask < total; mask += 1){
+          var mapping = {};
+          for (var ni = 0; ni < names.length; ni += 1) mapping[names[ni]] = (mask & (1 << ni)) !== 0;
+          if (evalWith(goExpr, mapping) !== evalWith(legacyAll, mapping)){ differs = true; break; }
+        }
+        if (differs){
+          warnings.push("The //go:build and // +build lines are not equivalent; Go 1.17 and later evaluate only the //go:build line, and gofmt would rewrite the legacy lines to match.");
+        }
+      }
+    }
+    var included;
+    var normalized;
+    var resultTags = [];
+    if (expr === null){
+      included = true;
+      normalized = "";
+    } else {
+      var used = [];
+      collectTags(expr, used);
+      var valueMap = {};
+      for (var ui = 0; ui < used.length; ui += 1) valueMap[used[ui]] = classify(used[ui], env).satisfied;
+      included = evalWith(expr, valueMap);
+      normalized = exprString(expr);
+      used.sort();
+      for (var ti = 0; ti < used.length; ti += 1){
+        var verdict = classify(used[ti], env);
+        resultTags.push({ tag: used[ti], satisfied: verdict.satisfied, reason: verdict.reason });
+      }
+    }
+    return {
+      goos: goos,
+      goarch: goarch,
+      goVersion: "1." + minor,
+      compiler: compiler,
+      cgo: cgoText,
+      tags: tagList,
+      included: included,
+      active: active,
+      lines: { goBuild: goLine !== null ? 1 : 0, plusBuild: plusLines.length },
+      normalized: normalized,
+      tagResults: resultTags,
+      warnings: warnings
+    };
+  }
+  return { evaluate: evaluate, PORTS: PORTS, DEFAULTS: DEFAULTS };
+})();
+/* gbc-core:end */
+(function(){
+"use strict";
+var els = {
+  constraint: document.getElementById("in-constraint"), goos: document.getElementById("in-goos"),
+  goarch: document.getElementById("in-goarch"), version: document.getElementById("in-version"),
+  compiler: document.getElementById("in-compiler"), cgo: document.getElementById("in-cgo"),
+  tags: document.getElementById("in-tags"), err: document.getElementById("err"),
+  out: document.getElementById("out"), warn: document.getElementById("warn"),
+  form: document.getElementById("gbc-form"), reset: document.getElementById("reset")
+};
+function clear(node){ while (node.firstChild) node.removeChild(node.firstChild); }
+function fillArchs(goos, preferred){
+  var list = GoConstraintCore.PORTS[goos] || [];
+  clear(els.goarch);
+  for (var i = 0; i < list.length; i += 1){
+    var option = document.createElement("option");
+    option.value = list[i]; option.textContent = list[i];
+    if (list[i] === preferred) option.selected = true;
+    els.goarch.appendChild(option);
+  }
+  if (preferred && list.indexOf(preferred) < 0) els.goarch.value = list[0] || "";
+  if (!preferred) els.goarch.value = list[0] || "";
+}
+function addRow(parent, label, value, classes){
+  var row = document.createElement("div"); row.className = "row";
+  var key = document.createElement("span"); key.className = "k" + (classes && classes.tag ? " tag" : ""); key.textContent = label;
+  var val = document.createElement("span"); val.className = "v" + (classes && classes.value ? " " + classes.value : ""); val.textContent = value;
+  row.appendChild(key); row.appendChild(val); parent.appendChild(row);
+}
+function placeholder(message){
+  var span = document.createElement("span");
+  span.style.color = "var(--text-dim,#9aa3b2)"; span.textContent = message;
+  els.out.appendChild(span);
+}
+function render(result){
+  clear(els.out);
+  var big = document.createElement("div");
+  big.className = "big " + (result.included ? "hit" : "miss");
+  big.textContent = result.included ? "Included" : "Excluded";
+  var sub = document.createElement("div"); sub.className = "sub";
+  var target = result.goos + "/" + result.goarch + " \u00b7 " + result.compiler + " \u00b7 Go " + result.goVersion + " \u00b7 cgo " + result.cgo;
+  if (result.tags.length) target += " \u00b7 -tags " + result.tags.join(", ");
+  sub.textContent = target;
+  els.out.appendChild(big); els.out.appendChild(sub);
+  var activeText = result.active === "go:build" ? "//go:build (takes precedence)"
+    : result.active === "+build" ? "// +build (legacy)" : "none";
+  addRow(els.out, "Active constraint", activeText);
+  addRow(els.out, "Constraint lines", result.lines.goBuild === 0 && result.lines.plusBuild === 0
+    ? "none found" : result.lines.goBuild + " //go:build, " + result.lines.plusBuild + " // +build");
+  addRow(els.out, "Normalized expression", result.normalized || "(no constraint)");
+  addRow(els.out, "Tags consulted", String(result.tagResults.length));
+  for (var i = 0; i < result.tagResults.length; i += 1){
+    var item = result.tagResults[i];
+    addRow(els.out, item.tag, (item.satisfied ? "yes" : "no") + " \u2014 " + item.reason,
+      { tag: true, value: item.satisfied ? "hit" : "miss" });
+  }
+  if (result.warnings.length){
+    els.warn.hidden = false; els.warn.textContent = result.warnings.join(" ");
+  } else {
+    els.warn.hidden = true; els.warn.textContent = "";
+  }
+}
+function run(){
+  var result;
+  try {
+    result = GoConstraintCore.evaluate({
+      constraint: els.constraint.value, goos: els.goos.value, goarch: els.goarch.value,
+      goVersion: els.version.value, compiler: els.compiler.value, cgo: els.cgo.value, tags: els.tags.value
+    });
+  } catch (error){
+    els.err.textContent = error.message; els.warn.hidden = true; clear(els.out);
+    placeholder("Check the constraint lines, target port, Go version and custom tags.");
+    return;
+  }
+  els.err.textContent = ""; render(result);
+}
+function reset(){
+  var d = GoConstraintCore.DEFAULTS;
+  els.constraint.value = d.constraint; els.goos.value = d.goos;
+  fillArchs(d.goos, d.goarch);
+  els.version.value = d.goVersion; els.compiler.value = d.compiler;
+  els.cgo.value = d.cgo; els.tags.value = d.tags;
+  run(); els.constraint.focus();
+}
+els.goos.addEventListener("change", function(){
+  fillArchs(els.goos.value, els.goarch.value);
+  run();
+});
+[els.constraint, els.tags].forEach(function(input){ input.addEventListener("input", run); });
+[els.version, els.compiler, els.cgo, els.goarch].forEach(function(input){ input.addEventListener("change", run); });
+els.form.addEventListener("submit", function(event){ event.preventDefault(); run(); });
+els.reset.addEventListener("click", reset);
+run();
+})();
+</script>
+</body>
+</html>

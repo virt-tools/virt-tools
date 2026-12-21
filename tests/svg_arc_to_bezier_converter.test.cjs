@@ -116,8 +116,8 @@ const workbenches = JSON.parse(fs.readFileSync(path.join(root, 'data/formula-wor
 assert.ok(JSON.stringify(workbenches).indexOf(slug) === -1, 'not a formula workbench');
 
 // ---- Counts the release ships.
-assert.equal(catalog.tools.length, 3139, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed !== false).length, 2877, 'public tools');
+assert.equal(catalog.tools.length, 3140, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed !== false).length, 2878, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Design').length, 83, 'Design count');
 
 // ---- Path helpers: parse the generated d back into cubic segments and sample them.

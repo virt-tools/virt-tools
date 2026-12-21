@@ -40,8 +40,8 @@ assert.equal(record.testCases.length, 67);
 assert.equal(record.testCases.filter((t) => t.kind === 'golden').length, 44);
 assert.equal(record.testCases.filter((t) => t.kind === 'boundary').length, 13);
 assert.equal(record.testCases.filter((t) => t.kind === 'validation').length, 10);
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2877, 'public tools');
-assert.equal(catalog.tools.filter((tool) => tool.category === 'Developer').length, 83, 'Developer count');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2878, 'public tools');
+assert.equal(catalog.tools.filter((tool) => tool.category === 'Developer').length, 84, 'Developer count');
 
 function failure(input) {
   try { C.evaluate(input); } catch (error) { return error.message; }
