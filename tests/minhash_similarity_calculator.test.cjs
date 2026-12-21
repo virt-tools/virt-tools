@@ -388,8 +388,8 @@ assert.equal(new Set(record.aliases).size, record.aliases.length, 'aliases are i
 for (const alias of ['MinHash Signature Calculator', 'MinHash Jaccard Estimator', 'Near-Duplicate Similarity Estimator']) {
   assert.ok(record.aliases.includes(alias), 'alias present: ' + alias);
 }
-assert.equal(catalog.tools.length, 3129, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2867, 'public tools');
+assert.equal(catalog.tools.length, 3130, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2868, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Data').length, 82, 'Data count');
 
 // ---------- The slug, name and aliases are unique across every record.
