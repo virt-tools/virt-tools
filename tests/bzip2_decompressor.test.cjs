@@ -236,8 +236,8 @@ assert.ok(html.includes('aria-live="polite"'), 'results are announced');
 assert.ok(html.includes('min-height:44px'), 'controls meet the touch target');
 
 // Growth pins for this cycle.
-assert.equal(catalog.tools.length, 3137, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2875, 'public tools');
+assert.equal(catalog.tools.length, 3138, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2876, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Encoding').length, 82, 'Encoding count');
 
 console.log(`${slug}: ${record.testCases.length} catalog cases, ${fixtures.length} libbz2 fixtures, refusals and page contract ok`);

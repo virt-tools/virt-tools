@@ -569,8 +569,8 @@ assert.ok(html.includes('aria-live="polite"'), 'results are announced');
 assert.ok(/max-width:560px/.test(html), 'a narrow breakpoint is styled');
 
 // Growth pins for this cycle.
-assert.equal(catalog.tools.length, 3137, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2875, 'public tools');
+assert.equal(catalog.tools.length, 3138, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2876, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Encoding').length, 82, 'Encoding count');
 
 console.log(`${slug}: ${record.testCases.length} catalog cases, ${variants.length} builder variants, ${sweep} generated streams, refusals and page contract ok`);

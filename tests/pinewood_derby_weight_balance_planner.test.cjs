@@ -44,8 +44,8 @@ assert.match(record.sources[0].url, /^https:\/\//, 'source has an https URL');
 assert.ok(record.sources[0].title.length > 80, 'source title is specific');
 assert.match(record.sources[0].title, /five-ounce/i, 'the source names the weight limit it documents');
 
-assert.equal(catalog.tools.length, 3137, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2875, 'public tools');
+assert.equal(catalog.tools.length, 3138, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2876, 'public tools');
 assert.equal(
   catalog.tools.filter((tool) => tool.category === 'Crafts & Hobbies').length,
   80,

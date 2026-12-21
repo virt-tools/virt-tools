@@ -623,8 +623,8 @@ assert.ok(exampleHex, 'the example hex is embedded');
 assert.equal(inspect(exampleHex[1]).label, 'TESTVOL', 'the example is the shipped v5 fixture');
 
 // Growth pins for this cycle.
-assert.equal(catalog.tools.length, 3137, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2875, 'public tools');
+assert.equal(catalog.tools.length, 3138, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2876, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'System').length, 84, 'System count');
 
 console.log(`${slug}: ${record.testCases.length} catalog cases, ${Object.keys(vectors.fixtures).length} xfs_db fixtures, synthetic layouts, checksum, refusals and page contract ok`);
