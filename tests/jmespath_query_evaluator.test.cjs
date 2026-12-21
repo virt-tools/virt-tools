@@ -66,8 +66,8 @@ for (const tag of ['jmespath']) {
 assert.equal(C.FUNCTIONS.length, 26, '26 built-in functions');
 
 // ---- Catalog totals and the Developer count.
-assert.equal(catalog.tools.length, 3121, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed !== false).length, 2859, 'public tools');
+assert.equal(catalog.tools.length, 3122, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed !== false).length, 2860, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Developer').length, 82, 'Developer count');
 
 // ---- Every catalog case replays against the page core.

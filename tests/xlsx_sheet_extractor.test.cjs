@@ -480,8 +480,8 @@ for (const [name, bytes] of Object.entries(refusalCases)) cases[name] = () => by
   }
   assert.equal(checked, record.testCases.length);
 
-  assert.equal(catalog.tools.length, 3121, 'catalog records');
-  assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2859, 'public tools');
+  assert.equal(catalog.tools.length, 3122, 'catalog records');
+  assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2860, 'public tools');
   assert.equal(catalog.tools.filter((tool) => tool.category === 'Data').length, 82, 'Data count');
 
   console.log(`${slug}: ${Object.keys(expected.fixtures).length} openpyxl workbooks, ${Object.keys(cases).length} built workbooks, ${checked} catalog cases`);
