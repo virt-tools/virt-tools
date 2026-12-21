@@ -284,9 +284,9 @@ assert.equal(new Set(record.tags).size, record.tags.length, 'tags are internally
 for (const tag of ['syslog', 'rfc5424', 'rfc3164', 'structured-data']) {
   assert.ok(record.tags.includes(tag), 'new tag present: ' + tag);
 }
-assert.equal(catalog.tools.length, 3136, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2874, 'public tools');
-assert.equal(catalog.tools.filter((tool) => tool.category === 'System').length, 83, 'System count');
+assert.equal(catalog.tools.length, 3137, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2875, 'public tools');
+assert.equal(catalog.tools.filter((tool) => tool.category === 'System').length, 84, 'System count');
 
 // ---- Page contract: shared assets, labelled controls, no storage or network.
 const markupIds = [...html.matchAll(/\sid="([^"]+)"/g)].map((match) => match[1]);

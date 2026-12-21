@@ -336,8 +336,8 @@ for (const tag of ['planetary-gear', 'epicyclic', 'gear-train', 'willis-equation
 }
 
 // ---- Catalog totals and the category this tool joins.
-assert.equal(catalog.tools.length, 3136, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2874, 'public tools');
+assert.equal(catalog.tools.length, 3137, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2875, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Mechanical & Structural Engineering').length, 80, 'Mechanical count');
 
 // ---- Page contract.
