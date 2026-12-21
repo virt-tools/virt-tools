@@ -1,0 +1,986 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<script src="/assets/theme-init.js"></script>
+<title>OSPF Packet Decoder &mdash; Virtual Tools</title>
+<meta name="description" content="Decode an OSPFv2 packet from its hex bytes: the header, checksum and authentication, a Hello, Database Description, Link State Request, Update or Acknowledgment body, and every LSA with its header fields and decoded body.">
+<link rel="stylesheet" href="/assets/style.css">
+<style>
+[hidden]{display:none !important}
+.field{display:flex;flex-direction:column;gap:6px;margin:0}
+.field label{font-weight:700}
+select#example{font:inherit;padding:9px 10px;border-radius:8px;border:1px solid var(--border,#2a2f3a);
+  background:var(--bg-elev,#171a21);color:var(--text,#e6e6e6);min-height:44px;box-sizing:border-box;max-width:340px;width:100%}
+select#example:focus-visible{outline:2px solid var(--accent,#6ea8fe);outline-offset:2px}
+textarea#hex{box-sizing:border-box;width:100%;min-height:112px;max-width:760px;padding:10px 12px;border-radius:8px;
+  border:1px solid var(--border,#2a2f3a);background:var(--bg-elev,#171a21);color:var(--text,#e6e6e6);
+  font-family:ui-monospace,monospace;font-size:15px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere;
+  resize:vertical;outline:none}
+textarea#hex:focus-visible{outline:2px solid var(--accent,#6ea8fe);outline-offset:1px}
+textarea#hex::placeholder{color:var(--text-dim,#9aa3b2)}
+.hint{color:var(--text-dim,#9aa3b2);font-size:12.5px;margin:10px 0 0;line-height:1.45;max-width:800px}
+.actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:12px 0 0}
+.actions button{font:inherit;font-weight:600;padding:10px 22px;border-radius:8px;border:1px solid var(--border,#2a2f3a);
+  background:var(--bg-elev,#171a21);color:var(--text,#e6e6e6);cursor:pointer;min-height:44px}
+.actions button.primary{background:var(--accent,#6ea8fe);border-color:var(--accent,#6ea8fe);color:var(--on-accent,#fff)}
+.actions button:hover{filter:brightness(1.08)}
+.actions button:focus-visible{outline:3px solid var(--accent,#6ea8fe);outline-offset:2px}
+.err{color:var(--bad,#f87171);font-size:13px;margin:10px 0 0;min-height:1.2em;line-height:1.4}
+.out{background:var(--bg-elev,#171a21);border:1px solid var(--border,#2a2f3a);border-radius:10px;padding:16px;margin:16px 0 0}
+.out .label{text-align:center;font-size:11px;letter-spacing:.09em;text-transform:uppercase;color:var(--text-dim,#9aa3b2)}
+.out .big{font-size:clamp(1.1rem,5.2vw,1.7rem);font-weight:800;font-family:ui-monospace,monospace;text-align:center;
+  padding:2px 0 4px;overflow-wrap:anywhere;line-height:1.35;color:var(--accent,#6ea8fe)}
+.out .sub{text-align:center;color:var(--text-dim,#9aa3b2);font-size:13px;margin:6px 0 0;line-height:1.45;overflow-wrap:anywhere}
+.out .notes{margin:12px 0 0;padding:0;list-style:none;display:grid;gap:6px}
+.out .notes li{font-size:12.5px;line-height:1.45;color:var(--text-dim,#9aa3b2);padding-left:14px;position:relative;overflow-wrap:anywhere}
+.out .notes li::before{content:"!";position:absolute;left:0;color:var(--warn,#fbbf24);font-weight:700}
+.wrap{overflow-x:auto;margin:18px 0 0}
+table.ref{display:table;width:100%;border-collapse:collapse;font-size:13.5px}
+table.ref caption{caption-side:top;text-align:left;color:var(--text-dim,#9aa3b2);font-size:12.5px;padding:0 0 6px}
+table.ref th,table.ref td{border-bottom:1px solid var(--border,#2a2f3a);padding:7px 8px;text-align:left;vertical-align:top}
+table.ref thead th{color:var(--text-dim,#9aa3b2);font-weight:600;font-size:12px;letter-spacing:.03em}
+table.ref tbody th{font-weight:500;width:40%}
+table.ref td{font-family:ui-monospace,monospace;overflow-wrap:anywhere}
+table.stack{min-width:560px}
+#lsas-table{min-width:820px;font-size:12.5px}
+#lsas-table thead th{white-space:nowrap}
+.tool-sources li,.tool-sources a{overflow-wrap:anywhere}
+.note{color:var(--text-dim,#9aa3b2);font-size:12.5px;line-height:1.55;margin:18px 0 0;max-width:860px}
+@media (min-width:761px){
+  #lsa-headers-table td:nth-child(1),#lsa-headers-table td:nth-child(3),#lsa-headers-table td:nth-child(4),
+  #lsa-headers-table td:nth-child(5),#lsa-headers-table td:nth-child(6),#lsa-headers-table td:nth-child(7),
+  #lsa-headers-table td:nth-child(8),
+  #lsas-table td:nth-child(1),#lsas-table td:nth-child(3),#lsas-table td:nth-child(4),#lsas-table td:nth-child(5),
+  #lsas-table td:nth-child(6),#lsas-table td:nth-child(7),#lsas-table td:nth-child(8){white-space:nowrap}
+}
+@media (max-width:760px){
+  table.stack{min-width:0}
+  #lsas-table{min-width:0}
+  table.stack,table.stack tbody,table.stack tr,table.stack td{display:block;width:100%}
+  table.stack thead{display:none}
+  table.stack caption{display:block;width:100%;text-align:left;white-space:normal}
+  table.stack tr{display:grid;grid-template-columns:1fr;gap:3px;padding:9px 0;border-bottom:1px solid var(--border,#2a2f3a)}
+  table.stack td{padding:0;border:0;min-width:0;white-space:normal}
+  table.stack td[data-label]::before{display:block;content:attr(data-label);color:var(--text-dim,#9aa3b2);
+    font-family:system-ui,sans-serif;font-size:10.5px;text-transform:uppercase;letter-spacing:.05em;margin-bottom:1px}
+  .wrap{overflow-x:visible}
+}
+@media (max-width:600px){
+  .actions button{flex:1 1 auto}
+  table.ref th,table.ref td{padding:6px 5px;font-size:12.5px}
+  table.ref tbody th{width:44%}
+}
+</style>
+</head>
+<body>
+<div id="site-header"></div>
+<main>
+<div class="tool-header">
+<h1>OSPF Packet Decoder</h1>
+<p>Paste the hex bytes of an OSPFv2 packet and read its header, checksum, authentication and body &mdash; Hello neighbors, Database Description flags and LSA headers, requests, or every LSA in an update with its decoded body.</p>
+</div>
+<div class="panel">
+<form id="ospf-form" novalidate>
+<div class="field">
+<label for="example">Example packet</label>
+<select id="example">
+<option value="hello">Hello (2 neighbors)</option>
+<option value="helloPassword">Hello: simple password</option>
+<option value="dbdesc">Database Description</option>
+<option value="lsRequest">Link State Request</option>
+<option value="lsUpdateRouter">LS Update: Router-LSA</option>
+<option value="lsUpdateMixed">LS Update: 3 LSA types</option>
+<option value="lsAck">Link State Ack</option>
+</select>
+</div>
+<div class="field" style="margin-top:12px">
+<label for="hex">Packet bytes (hex)</label>
+<textarea id="hex" rows="6" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="02 01 00 34 01 01 01 01 00 00 00 00 e6 80 00 00 ..."></textarea>
+</div>
+<p class="hint">Paste the OSPF packet starting at its 24-byte header, which is the UDP payload after the IP header. Spaces, colons, commas, 0x prefixes and offset labels ending in a colon are ignored. Press Ctrl+Enter to decode. OSPFv3 packets are not decoded.</p>
+<div class="err" id="err" role="alert" aria-live="polite"></div>
+<div class="actions">
+<button type="submit" class="primary">Decode</button>
+</div>
+</form>
+<div class="out" id="out" aria-live="polite" aria-atomic="true"></div>
+<div class="wrap" id="summary-wrap">
+<table class="ref" id="summary-table">
+<caption>Packet summary</caption>
+<tbody>
+<tr><th scope="row">Version</th><td id="version"></td></tr>
+<tr><th scope="row">Packet type</th><td id="packet-type"></td></tr>
+<tr><th scope="row">Packet length</th><td id="packet-length"></td></tr>
+<tr><th scope="row">Router ID</th><td id="router-id"></td></tr>
+<tr><th scope="row">Area ID</th><td id="area-id"></td></tr>
+<tr><th scope="row">Checksum</th><td id="checksum"></td></tr>
+<tr><th scope="row">Authentication</th><td id="authentication"></td></tr>
+<tr id="row-options" hidden><th scope="row">Options</th><td id="options"></td></tr>
+<tr id="row-network-mask" hidden><th scope="row">Network mask</th><td id="network-mask"></td></tr>
+<tr id="row-hello-interval" hidden><th scope="row">Hello interval</th><td id="hello-interval"></td></tr>
+<tr id="row-router-priority" hidden><th scope="row">Router priority</th><td id="router-priority"></td></tr>
+<tr id="row-router-dead-interval" hidden><th scope="row">Router dead interval</th><td id="router-dead-interval"></td></tr>
+<tr id="row-designated-router" hidden><th scope="row">Designated router</th><td id="designated-router"></td></tr>
+<tr id="row-backup-designated-router" hidden><th scope="row">Backup designated router</th><td id="backup-designated-router"></td></tr>
+<tr id="row-neighbor-count" hidden><th scope="row">Neighbors</th><td id="neighbor-count"></td></tr>
+<tr id="row-interface-mtu" hidden><th scope="row">Interface MTU</th><td id="interface-mtu"></td></tr>
+<tr id="row-dd-flags" hidden><th scope="row">DD flags</th><td id="dd-flags"></td></tr>
+<tr id="row-dd-sequence" hidden><th scope="row">DD sequence number</th><td id="dd-sequence"></td></tr>
+<tr id="row-lsa-header-count" hidden><th scope="row">LSA headers</th><td id="lsa-header-count"></td></tr>
+<tr id="row-request-count" hidden><th scope="row">Requests</th><td id="request-count"></td></tr>
+<tr id="row-lsa-count" hidden><th scope="row">LSAs declared</th><td id="lsa-count"></td></tr>
+<tr id="row-trailing-bytes" hidden><th scope="row">Trailing bytes</th><td id="trailing-bytes"></td></tr>
+</tbody>
+</table>
+</div>
+<div class="wrap" id="neighbors-wrap" hidden>
+<table class="ref" id="neighbors-table">
+<caption>Neighbor router IDs</caption>
+<thead><tr><th scope="col">#</th><th scope="col">Neighbor router ID</th></tr></thead>
+<tbody id="neighbors"></tbody>
+</table>
+</div>
+<div class="wrap" id="lsa-headers-wrap" hidden>
+<table class="ref stack" id="lsa-headers-table">
+<caption>LSA headers in wire order</caption>
+<thead><tr><th scope="col">#</th><th scope="col">Type</th><th scope="col">Link State ID</th><th scope="col">Adv router</th><th scope="col">Age</th><th scope="col">Seq</th><th scope="col">Checksum</th><th scope="col">Length</th></tr></thead>
+<tbody id="lsa-headers"></tbody>
+</table>
+</div>
+<div class="wrap" id="requests-wrap" hidden>
+<table class="ref stack" id="requests-table">
+<caption>Requested LSAs</caption>
+<thead><tr><th scope="col">#</th><th scope="col">LS type</th><th scope="col">Link State ID</th><th scope="col">Advertising router</th></tr></thead>
+<tbody id="requests"></tbody>
+</table>
+</div>
+<div class="wrap" id="lsas-wrap" hidden>
+<table class="ref stack" id="lsas-table">
+<caption>LSAs in wire order</caption>
+<thead><tr><th scope="col">#</th><th scope="col">Type</th><th scope="col">Link State ID</th><th scope="col">Adv router</th><th scope="col">Age</th><th scope="col">Seq</th><th scope="col">Checksum</th><th scope="col">Length</th><th scope="col">Body</th></tr></thead>
+<tbody id="lsas"></tbody>
+</table>
+</div>
+<p class="note" id="method">An OSPFv2 packet (RFC 2328) starts with a 24-byte header in network byte order: version (2), packet type, packet length, router ID, area ID, checksum, authentication type and the 64-bit authentication field. Type 1 Hello carries the network mask, hello interval, options, router priority, router dead interval, designated router, backup designated router and the neighbor router IDs; type 2 Database Description carries the interface MTU, options, the I, M and MS flags, the DD sequence number and LSA headers; type 3 Link State Request carries 12-byte (LS type, Link State ID, advertising router) items; type 4 Link State Update carries a 32-bit LSA count followed by that many LSAs; type 5 Link State Acknowledgment carries LSA headers. Each LSA starts with a 20-byte header: LS age (with the DoNotAge bit 0x8000 of RFC 1793), options, LS type, Link State ID, advertising router, the signed 32-bit LS sequence number (InitialSequenceNumber 0x80000001), checksum and length. The page decodes the bodies of RFC 2328 types 1 to 5, the RFC 3101 NSSA-LSA (type 7) and the RFC 5250 Opaque LSAs (types 9, 10 and 11): Router-LSA flags B, E, V, W and Nt with each link's ID, data, type (1 point-to-point, 2 transit, 3 stub, 4 virtual), metric and TOS metrics; Network-LSA mask and attached routers; Summary-LSA mask and metric; AS-external and NSSA-LSA metric type (the E bit), metric, forwarding address, route tag and TOS metrics; Opaque LSA type and ID from the Link State ID with its data bytes. The header checksum is the 16-bit one's complement sum of the packet excluding the 64-bit authentication field; it is verified for AuType 0 (null) and 1 (simple password), and not for AuType 2 (cryptographic, whose authentication field holds a key ID, auth data length and a 32-bit sequence number and whose checksum is set to 0) or a reserved type. Each LSA checksum is the Fletcher checksum over the LSA excluding the LS age field, verified for every LSA in a Link State Update. Options bits are decoded as MT (0x01), E (0x02), MC (0x04), N/P (0x08), L (0x10), DC (0x20), O (0x40) and DN (0x80). The page notes a header or LSA checksum mismatch, the reserved sequence number 0x80000000, an LS age above MaxAge 3600, reserved DD flag bits, a non-zero reserved byte in a Router-LSA or Summary-LSA, a type 4 Summary-LSA with a non-zero network mask, an external metric byte with reserved or TOS bits set, an Opaque body not a multiple of four bytes, an unknown LS type, an LLS data block after the packet (RFC 5613 L bit), zero link-layer padding, and a digest length that disagrees with Auth Data Len. Inputs are capped at 8,192 bytes and 256 LSAs; hex previews are clipped after 70 octets and body summaries after 240 characters. OSPFv3 (version 3) and LS types outside 1 to 5, 7, 9, 10 and 11 are not decoded. Everything runs in your browser with no network request.</p>
+</div>
+</main>
+<script src="/assets/app.js"></script>
+<script>
+/* ospf-packet-core:start */
+var OspfPacketCore = (function(){
+  "use strict";
+  var MAX_BYTES = 8192;
+  var MAX_LSAS = 256;
+  var MAX_TEXT = 160;
+  var MAX_HEX = 70;
+  var MAX_SUMMARY = 240;
+  var MAX_AGE = 3600;
+
+  var PACKET_TYPES = {1: "Hello", 2: "Database Description", 3: "Link State Request", 4: "Link State Update", 5: "Link State Acknowledgment"};
+  var AUTH_TYPES = {0: "Null authentication", 1: "Simple password", 2: "Cryptographic authentication"};
+  var LSA_TYPES = {
+    1: "Router-LSA", 2: "Network-LSA", 3: "Summary-LSA (IP network)", 4: "Summary-LSA (ASBR)",
+    5: "AS-external-LSA", 7: "NSSA-LSA", 9: "Link-local Opaque LSA", 10: "Area-local Opaque LSA",
+    11: "AS-scoped Opaque LSA"
+  };
+  var ROUTER_LINK_TYPES = {1: "Point-to-point", 2: "Transit network", 3: "Stub network", 4: "Virtual link"};
+  var ROUTER_LINK_SHORT = {1: "p2p", 2: "transit", 3: "stub", 4: "virtual"};
+  var OPTION_BITS = [
+    {bit: 1, name: "MT"}, {bit: 2, name: "E"}, {bit: 4, name: "MC"}, {bit: 8, name: "N/P"},
+    {bit: 16, name: "L"}, {bit: 32, name: "DC"}, {bit: 64, name: "O"}, {bit: 128, name: "DN"}
+  ];
+  var ROUTER_FLAGS = [{bit: 1, name: "B"}, {bit: 2, name: "E"}, {bit: 4, name: "V"}, {bit: 8, name: "W"}, {bit: 16, name: "Nt"}];
+
+  var EXAMPLES = {
+    hello: "02 01 00 34 01 01 01 01 00 00 00 00 e6 80 00 00 00 00 00 00 00 00 00 00 ff ff ff 00 00 0a 02 01 00 00 00 28 01 01 01 01 02 02 02 02 03 03 03 03 04 04 04 04",
+    helloPassword: "02 01 00 2c 01 01 01 01 00 00 00 00 f8 99 00 01 73 65 63 72 65 74 30 30 ff ff ff 00 00 0a 02 01 00 00 00 28 01 01 01 01 00 00 00 00",
+    dbdesc: "02 02 00 34 01 01 01 01 00 00 00 00 2b 3d 00 00 00 00 00 00 00 00 00 00 05 dc 02 06 00 00 30 39 00 05 02 01 01 01 01 01 01 01 01 01 80 00 00 01 12 34 00 30",
+    lsRequest: "02 03 00 30 01 01 01 01 00 00 00 00 34 18 00 00 00 00 00 00 00 00 00 00 00 00 00 01 01 01 01 01 01 01 01 01 00 00 00 02 c0 a8 01 01 01 01 01 01",
+    lsUpdateRouter: "02 04 00 4c 01 01 01 01 00 00 00 00 4e 50 00 00 00 00 00 00 00 00 00 00 00 00 00 01 00 0a 02 01 01 01 01 01 01 01 01 01 80 00 00 01 4c 4f 00 30 02 00 00 02 0a 00 00 02 0a 00 00 01 01 00 00 0a c0 a8 01 00 ff ff ff 00 03 00 00 14",
+    lsUpdateMixed: "02 04 00 80 02 02 02 02 00 00 00 00 bc 5a 00 00 00 00 00 00 00 00 00 00 00 00 00 03 00 0c 02 02 c0 a8 01 01 02 02 02 02 80 00 00 03 cf f8 00 24 ff ff ff 00 01 01 01 01 02 02 02 02 03 03 03 03 00 1e 02 03 0a 0a 00 00 02 02 02 02 80 00 00 04 f6 33 00 1c ff ff 00 00 00 00 00 14 00 2d 02 05 cb 00 71 00 02 02 02 02 80 00 00 05 51 d3 00 24 ff ff ff 00 80 00 00 64 00 00 00 00 00 00 00 00",
+    lsAck: "02 05 00 40 01 01 01 01 00 00 00 00 3a 6c 00 00 00 00 00 00 00 00 00 00 00 05 02 02 c0 a8 01 01 01 01 01 01 80 00 00 03 ab cd 00 20 00 06 02 01 02 02 02 02 02 02 02 02 80 00 00 02 45 67 00 30"
+  };
+
+  function fail(message){ throw new Error(message); }
+  function isHex(text){ return /^[0-9a-f]+$/i.test(text); }
+  function plural(count, one, many){ return count + " " + (count === 1 ? one : many); }
+  function hex2(value){ var t = (value & 255).toString(16); return t.length < 2 ? "0" + t : t; }
+  function hex4(value){ var t = (value & 65535).toString(16); while (t.length < 4) t = "0" + t; return t; }
+  function hex8(value){ var t = (value >>> 0).toString(16); while (t.length < 8) t = "0" + t; return t; }
+  function u16(bytes, at){ return (bytes[at] << 8) | bytes[at + 1]; }
+  function u32(bytes, at){ return (((bytes[at] << 24) | (bytes[at + 1] << 16) | (bytes[at + 2] << 8) | bytes[at + 3]) >>> 0); }
+  function s32(value){ return value > 0x7fffffff ? value - 0x100000000 : value; }
+  function ip(bytes, at){ return bytes[at] + "." + bytes[at + 1] + "." + bytes[at + 2] + "." + bytes[at + 3]; }
+  function hexRange(bytes, start, end){
+    var text = "";
+    for (var at = start; at < end; at += 1) text += hex2(bytes[at]);
+    return text;
+  }
+  function hexPreview(bytes, start, end){
+    var length = end - start;
+    var shown = Math.min(length, MAX_HEX);
+    var text = "0x" + hexRange(bytes, start, start + shown);
+    return length > shown ? text + "..." : text;
+  }
+  function clipSummary(text){
+    return text.length > MAX_SUMMARY ? text.slice(0, MAX_SUMMARY - 3) + "..." : text;
+  }
+  function namesFor(value, bits){
+    var names = [];
+    for (var at = 0; at < bits.length; at += 1) if (value & bits[at].bit) names.push(bits[at].name);
+    return names.length ? names.join(", ") : "none";
+  }
+  function optionsText(value){ return namesFor(value, OPTION_BITS); }
+  function routerFlagsText(value){ return namesFor(value, ROUTER_FLAGS); }
+  function lsaTypeName(value){ return LSA_TYPES[value] || ("Unknown (" + value + ")"); }
+  function ddFlagsText(value){
+    var names = [];
+    if (value & 4) names.push("I");
+    if (value & 2) names.push("M");
+    if (value & 1) names.push("MS");
+    return names.length ? names.join(", ") : "none";
+  }
+  function textDisplay(bytes, start, end){
+    var printable = true;
+    for (var at = start; at < end; at += 1){
+      if (bytes[at] < 32 || bytes[at] > 126){ printable = false; break; }
+    }
+    if (!printable) return "0x" + hexRange(bytes, start, end);
+    var text = "";
+    for (var pos = start; pos < end; pos += 1) text += String.fromCharCode(bytes[pos]);
+    text = text.replace(/\\/g, "\\\\").replace(/"/g, "\\\"");
+    if (text.length > MAX_TEXT - 2) text = text.slice(0, MAX_TEXT - 5) + "...";
+    return "\"" + text + "\"";
+  }
+
+  function parseBytes(input){
+    var value = input;
+    if (value && typeof value === "object" && !Array.isArray(value)) value = value.hex;
+    var raw = String(value == null ? "" : value);
+    var empty = "Paste the hex bytes of an OSPF packet, such as 02 01 00 34 01 01 01 01.";
+    if (!raw.trim()) fail(empty);
+    var tokens = raw.trim().split(/[\s,;|]+/);
+    var bytes = [];
+    for (var index = 0; index < tokens.length; index += 1){
+      var token = tokens[index];
+      if (!token) continue;
+      if (token.charAt(token.length - 1) === ":"){
+        var label = token.slice(0, -1).replace(/^0x/i, "");
+        if (!isHex(label)) fail("The offset label \"" + token + "\" is not hex.");
+        continue;
+      }
+      var groups = token.split(":");
+      for (var part = 0; part < groups.length; part += 1){
+        var body = groups[part].replace(/^0x/i, "");
+        if (!body || !isHex(body)) fail("\"" + groups[part] + "\" is not a hex byte.");
+        if (body.length % 2) fail("\"" + groups[part] + "\" has an odd number of hex digits.");
+        for (var pos = 0; pos < body.length; pos += 2) bytes.push(parseInt(body.slice(pos, pos + 2), 16));
+      }
+      if (bytes.length > MAX_BYTES) fail("Paste at most " + MAX_BYTES + " bytes.");
+    }
+    if (!bytes.length) fail(empty);
+    return bytes;
+  }
+
+  function headerChecksum(bytes, length){
+    var sum = 0;
+    for (var at = 0; at < length; at += 2){
+      if (at >= 16 && at < 24) continue;
+      var word;
+      if (at === 12) word = 0;
+      else word = (bytes[at] << 8) | (at + 1 < length ? bytes[at + 1] : 0);
+      sum += word;
+      sum = (sum & 0xffff) + (sum >>> 16);
+    }
+    while (sum >>> 16) sum = (sum & 0xffff) + (sum >>> 16);
+    return (~sum) & 0xffff;
+  }
+
+  function fletcherLsa(bytes, start, length){
+    var c0 = 0, c1 = 0;
+    for (var at = 0; at < length; at += 1){
+      var value = (at === 0 || at === 1 || at === 16 || at === 17) ? 0 : bytes[start + at];
+      c0 = (c0 + value) % 255;
+      c1 = (c1 + c0) % 255;
+    }
+    var x = ((length - 17) * c0 - c1) % 255;
+    if (x <= 0) x += 255;
+    var y = 510 - c0 - x;
+    if (y > 255) y -= 255;
+    return (x << 8) | y;
+  }
+
+  function readLsaHeader(bytes, at){
+    var age = u16(bytes, at);
+    var seq = u32(bytes, at + 12);
+    return {
+      age: age,
+      ageSeconds: age & 0x7fff,
+      doNotAge: (age & 0x8000) !== 0,
+      options: bytes[at + 2],
+      optionsText: optionsText(bytes[at + 2]),
+      lsType: bytes[at + 3],
+      lsTypeName: lsaTypeName(bytes[at + 3]),
+      linkStateId: ip(bytes, at + 4),
+      advertisingRouter: ip(bytes, at + 8),
+      sequenceHex: "0x" + hex8(seq),
+      sequenceSigned: s32(seq),
+      checksumHex: "0x" + hex4(u16(bytes, at + 16)),
+      checksumComputedHex: null,
+      checksumValid: null,
+      length: u16(bytes, at + 18),
+      bodySummary: null,
+      body: null
+    };
+  }
+
+  function parseRouterBody(bytes, start, end, label, notes){
+    var length = end - start;
+    if (length < 4) fail(label + " Router-LSA body is " + plural(length, "byte", "bytes") + "; its fixed part needs 4.");
+    var flags = bytes[start];
+    var reserved = bytes[start + 1];
+    var linkCount = u16(bytes, start + 2);
+    if (reserved !== 0) notes.push(label + " Router-LSA reserved byte is 0x" + hex2(reserved) + ", not zero.");
+    if (flags & 0xe0) notes.push(label + " Router-LSA flags 0x" + hex2(flags) + " include bits beyond B, E, V, W and Nt.");
+    var pos = start + 4;
+    var links = [];
+    var segments = [];
+    for (var index = 1; index <= linkCount; index += 1){
+      if (pos + 12 > end) fail(label + " Router-LSA link " + index + " needs 12 bytes, but only " + plural(end - pos, "byte remains", "bytes remain") + ".");
+      var linkId = ip(bytes, pos);
+      var linkData = ip(bytes, pos + 4);
+      var linkType = bytes[pos + 8];
+      var tosCount = bytes[pos + 9];
+      var metric = u16(bytes, pos + 10);
+      pos += 12;
+      if (pos + tosCount * 4 > end) fail(label + " Router-LSA link " + index + " declares " + plural(tosCount, "TOS metric", "TOS metrics") + ", but only " + plural(end - pos, "byte remains", "bytes remain") + ".");
+      var tosMetrics = [];
+      for (var entry = 0; entry < tosCount; entry += 1){
+        tosMetrics.push({tos: bytes[pos], metric: u16(bytes, pos + 2)});
+        pos += 4;
+      }
+      links.push({linkId: linkId, linkData: linkData, linkType: linkType, linkTypeName: ROUTER_LINK_TYPES[linkType] || ("Unknown type " + linkType), metric: metric, tosMetrics: tosMetrics});
+      var shownId = linkType === 3 ? linkId + "/" + linkData : linkId;
+      segments.push(shownId + " " + (ROUTER_LINK_SHORT[linkType] || ("type " + linkType)) + " metric " + metric + (tosCount ? " (+" + tosCount + " TOS)" : ""));
+    }
+    if (pos !== end) fail(label + " Router-LSA has " + plural(end - pos, "byte", "bytes") + " left after its links.");
+    var summary = "Flags " + routerFlagsText(flags) + "; " + plural(links.length, "link", "links");
+    if (links.length) summary += ": " + segments.join("; ");
+    return {
+      body: {flags: flags, flagsText: routerFlagsText(flags), links: links},
+      summary: clipSummary(summary)
+    };
+  }
+
+  function parseNetworkBody(bytes, start, end, label, notes){
+    var length = end - start;
+    if (length < 4) fail(label + " Network-LSA body is " + plural(length, "byte", "bytes") + "; the network mask needs 4.");
+    if ((length - 4) % 4 !== 0) fail(label + " Network-LSA has " + plural(length - 4, "byte", "bytes") + " after the mask; attached routers are 4 bytes each.");
+    var mask = ip(bytes, start);
+    var routers = [];
+    for (var pos = start + 4; pos < end; pos += 4) routers.push(ip(bytes, pos));
+    var summary = "Mask " + mask + "; " + plural(routers.length, "attached router", "attached routers") + (routers.length ? ": " + routers.join(", ") : "");
+    return {
+      body: {mask: mask, attachedRouters: routers},
+      summary: clipSummary(summary)
+    };
+  }
+
+  function parseSummaryBody(bytes, start, end, label, notes, lsType){
+    var length = end - start;
+    if (length < 8) fail(label + " Summary-LSA body is " + plural(length, "byte", "bytes") + "; its fixed part needs 8.");
+    if ((length - 8) % 4 !== 0) fail(label + " Summary-LSA has " + plural(length - 8, "byte", "bytes") + " after the fixed part; each TOS metric is 4 bytes.");
+    var mask = ip(bytes, start);
+    if (bytes[start + 4] !== 0) notes.push(label + " Summary-LSA byte 5 is 0x" + hex2(bytes[start + 4]) + "; RFC 2328 requires zero there.");
+    var metric = (bytes[start + 5] << 16) | (bytes[start + 6] << 8) | bytes[start + 7];
+    var tosMetrics = [];
+    for (var pos = start + 8; pos < end; pos += 4){
+      tosMetrics.push({tos: bytes[pos], metric: (bytes[pos + 1] << 16) | (bytes[pos + 2] << 8) | bytes[pos + 3]});
+    }
+    if (lsType === 4 && mask !== "0.0.0.0") notes.push(label + " is a type 4 Summary-LSA with a non-zero network mask; RFC 2328 requires 0.0.0.0.");
+    var summary = "Mask " + mask + "; metric " + metric + (tosMetrics.length ? "; " + plural(tosMetrics.length, "TOS metric", "TOS metrics") : "");
+    return {
+      body: {mask: mask, metric: metric, tosMetrics: tosMetrics},
+      summary: clipSummary(summary)
+    };
+  }
+
+  function parseExternalBody(bytes, start, end, label, notes, lsType){
+    var length = end - start;
+    var name = lsaTypeName(lsType);
+    if (length < 16) fail(label + " " + name + " body is " + plural(length, "byte", "bytes") + "; its fixed part needs 16.");
+    if ((length - 16) % 12 !== 0) fail(label + " " + name + " has " + plural(length - 16, "byte", "bytes") + " after the fixed part; each TOS metric is 12 bytes.");
+    var mask = ip(bytes, start);
+    var first = bytes[start + 4];
+    var word = u32(bytes, start + 4);
+    var eBit = (first & 0x80) !== 0;
+    var tosField = first & 0x7f;
+    if (tosField !== 0){
+      if (lsType === 5) notes.push(label + " AS-external-LSA metric byte has reserved bits set (0x" + hex2(first) + ").");
+      else notes.push(label + " NSSA-LSA base metric entry has TOS " + tosField + " rather than 0.");
+    }
+    var metric = word & 0xffffff;
+    var forwarding = ip(bytes, start + 8);
+    var tag = "0x" + hex8(u32(bytes, start + 12));
+    var tosMetrics = [];
+    for (var pos = start + 16; pos < end; pos += 12){
+      var extraFirst = bytes[pos];
+      tosMetrics.push({
+        tos: extraFirst & 0x7f,
+        metricType: (extraFirst & 0x80) ? 2 : 1,
+        metric: u32(bytes, pos) & 0xffffff,
+        forwardingAddress: ip(bytes, pos + 4),
+        routeTag: "0x" + hex8(u32(bytes, pos + 8))
+      });
+    }
+    var metricType = eBit ? 2 : 1;
+    var summary = "Type " + metricType + " metric " + metric + "; forwarding " + forwarding + "; tag " + tag +
+      (tosMetrics.length ? "; " + plural(tosMetrics.length, "TOS metric", "TOS metrics") : "");
+    return {
+      body: {mask: mask, eBit: eBit, metricType: metricType, metric: metric, forwardingAddress: forwarding, routeTag: tag, tosMetrics: tosMetrics},
+      summary: clipSummary(summary)
+    };
+  }
+
+  function parseOpaqueBody(bytes, start, end, label, notes){
+    var length = end - start;
+    var lsid = u32(bytes, start - 16);
+    var opaqueType = (lsid >>> 24) & 255;
+    var opaqueId = lsid & 0xffffff;
+    if (length % 4 !== 0) notes.push(label + " Opaque body is " + plural(length, "byte", "bytes") + ", not a multiple of 4.");
+    var dataHex = length ? hexPreview(bytes, start, end) : "0x";
+    var summary = "Opaque type " + opaqueType + ", ID " + opaqueId + "; " + plural(length, "byte", "bytes");
+    return {
+      body: {opaqueType: opaqueType, opaqueId: opaqueId, dataHex: dataHex},
+      summary: clipSummary(summary)
+    };
+  }
+
+  function parseLsaBody(lsType, bytes, start, end, label, notes){
+    var length = end - start;
+    switch (lsType){
+      case 1:
+        return parseRouterBody(bytes, start, end, label, notes);
+      case 2:
+        return parseNetworkBody(bytes, start, end, label, notes);
+      case 3:
+      case 4:
+        return parseSummaryBody(bytes, start, end, label, notes, lsType);
+      case 5:
+      case 7:
+        return parseExternalBody(bytes, start, end, label, notes, lsType);
+      case 9:
+      case 10:
+      case 11:
+        return parseOpaqueBody(bytes, start, end, label, notes);
+      default:
+        notes.push(label + " has LS type " + lsType + ", which is not defined by RFC 2328, RFC 3101 or RFC 5250; its body is shown as hex.");
+        return {
+          body: {dataHex: length ? hexPreview(bytes, start, end) : "0x"},
+          summary: clipSummary("LS type " + lsType + " body, " + plural(length, "byte", "bytes") + ", not decoded")
+        };
+    }
+  }
+
+  function readLsa(bytes, at, index, notes){
+    var header = readLsaHeader(bytes, at);
+    var label = "LSA " + index;
+    var computed = fletcherLsa(bytes, at, header.length);
+    header.checksumComputedHex = "0x" + hex4(computed);
+    header.checksumValid = computed === u16(bytes, at + 16);
+    if (!header.checksumValid){
+      notes.push(label + " (" + header.lsTypeName + "): checksum " + header.checksumHex + " does not match the computed " + header.checksumComputedHex + ".");
+    }
+    if (u32(bytes, at + 12) === 0x80000000) notes.push(label + " uses the reserved sequence number 0x80000000.");
+    if (!header.doNotAge && header.ageSeconds > MAX_AGE) notes.push(label + " has LS age " + header.ageSeconds + " s, above the 3600-second MaxAge.");
+    var parsed = parseLsaBody(header.lsType, bytes, at + 20, at + header.length, label, notes);
+    header.body = parsed.body;
+    header.bodySummary = parsed.summary;
+    return header;
+  }
+
+  function decode(input){
+    var bytes = parseBytes(input);
+    var total = bytes.length;
+    if (total < 24) fail("An OSPF packet starts with a 24-byte header; the input has " + plural(total, "byte", "bytes") + ".");
+    var version = bytes[0];
+    if (version === 3) fail("OSPFv3 (version 3) uses a different header layout and is not decoded; this page decodes OSPFv2 (version 2).");
+    if (version !== 2) fail("Unsupported OSPF version " + version + "; this page decodes OSPFv2 (version 2).");
+    var type = bytes[1];
+    var typeName = PACKET_TYPES[type];
+    if (!typeName) fail("OSPF packet type " + type + " is not defined by RFC 2328 (types 1 to 5).");
+    var packetLength = u16(bytes, 2);
+    if (packetLength < 24) fail("The packet length field gives " + packetLength + " bytes, less than the 24-byte OSPF header.");
+    if (packetLength > total) fail("The packet length field gives " + packetLength + " bytes, but only " + plural(total, "byte was", "bytes were") + " pasted.");
+    var checksumField = u16(bytes, 12);
+    var auType = u16(bytes, 14);
+    var notes = [];
+
+    var result = {
+      version: version,
+      versionName: "OSPFv2",
+      packetType: type,
+      packetTypeName: typeName,
+      packetLength: packetLength,
+      byteLength: total,
+      routerId: ip(bytes, 4),
+      areaId: ip(bytes, 8),
+      checksum: "0x" + hex4(checksumField),
+      checksumComputed: null,
+      checksumValid: null,
+      auType: auType,
+      auTypeName: AUTH_TYPES[auType] || ("Unknown (" + auType + ")"),
+      authHex: "0x" + hexRange(bytes, 16, 24),
+      password: null,
+      keyId: null,
+      authDataLen: null,
+      cryptoSequence: null,
+      authReserved: null,
+      digestHex: null,
+      trailingBytes: 0,
+      trailingKind: "none",
+      options: null,
+      optionsText: null,
+      networkMask: null,
+      helloInterval: null,
+      routerPriority: null,
+      routerDeadInterval: null,
+      designatedRouter: null,
+      backupDesignatedRouter: null,
+      neighbors: null,
+      neighborCount: null,
+      interfaceMtu: null,
+      ddFlags: null,
+      ddFlagsText: null,
+      ddSequence: null,
+      lsaHeaderCount: null,
+      lsaHeaders: null,
+      requestCount: null,
+      requests: null,
+      lsaCount: null,
+      lsas: null,
+      notes: notes,
+      headline: typeName,
+      subline: null
+    };
+
+    if (auType === 0 || auType === 1){
+      var computed = headerChecksum(bytes, packetLength);
+      result.checksumComputed = "0x" + hex4(computed);
+      result.checksumValid = computed === checksumField;
+      if (!result.checksumValid){
+        notes.push("Header checksum 0x" + hex4(checksumField) + " does not match the computed 0x" + hex4(computed) + ".");
+      }
+      if (auType === 1) result.password = textDisplay(bytes, 16, 24);
+    } else if (auType === 2){
+      if (checksumField !== 0){
+        notes.push("AuType 2 (cryptographic authentication) sets the header checksum to 0; this packet carries 0x" + hex4(checksumField) + ".");
+      }
+      result.keyId = bytes[18];
+      result.authDataLen = bytes[19];
+      result.cryptoSequence = u32(bytes, 20);
+      result.authReserved = u16(bytes, 16);
+      if (result.authReserved !== 0) notes.push("The cryptographic authentication field's reserved 16 bits are 0x" + hex4(result.authReserved) + ", not zero.");
+    } else {
+      notes.push("AuType " + auType + " is not defined by RFC 2328 (0 null, 1 simple password, 2 cryptographic); the checksum was not verified.");
+    }
+
+    var options = null;
+    var llsAllowed = false;
+    var at;
+    switch (type){
+      case 1: {
+        if (packetLength < 44) fail("A Hello packet needs at least 44 bytes (24-byte header and 20-byte fixed body); the packet length is " + packetLength + ".");
+        var extra = packetLength - 44;
+        if (extra % 4 !== 0) fail("Hello neighbors take 4 bytes each; " + plural(extra, "byte remains", "bytes remain") + " after the 20-byte fixed body.");
+        options = bytes[30];
+        llsAllowed = true;
+        result.options = options;
+        result.optionsText = optionsText(options);
+        result.networkMask = ip(bytes, 24);
+        result.helloInterval = u16(bytes, 28);
+        result.routerPriority = bytes[31];
+        result.routerDeadInterval = u32(bytes, 32);
+        result.designatedRouter = ip(bytes, 36);
+        result.backupDesignatedRouter = ip(bytes, 40);
+        var neighbors = [];
+        for (at = 44; at < packetLength; at += 4) neighbors.push(ip(bytes, at));
+        result.neighbors = neighbors;
+        result.neighborCount = neighbors.length;
+        break;
+      }
+      case 2: {
+        if (packetLength < 32) fail("A Database Description packet needs at least 32 bytes (24-byte header and 8-byte fixed body); the packet length is " + packetLength + ".");
+        var rest = packetLength - 32;
+        if (rest % 20 !== 0) fail("A Database Description body lists 20-byte LSA headers; " + plural(rest, "byte remains", "bytes remain") + " after the 8-byte fixed part.");
+        options = bytes[26];
+        llsAllowed = true;
+        result.options = options;
+        result.optionsText = optionsText(options);
+        result.interfaceMtu = u16(bytes, 24);
+        result.ddFlags = bytes[27];
+        result.ddFlagsText = ddFlagsText(bytes[27]);
+        if (bytes[27] & 0xf8) notes.push("DD flags 0x" + hex2(bytes[27]) + " have reserved bits set.");
+        result.ddSequence = u32(bytes, 28);
+        var headers = [];
+        for (at = 32; at < packetLength; at += 20) headers.push(readLsaHeader(bytes, at));
+        result.lsaHeaders = headers;
+        result.lsaHeaderCount = headers.length;
+        break;
+      }
+      case 3: {
+        var requestBytes = packetLength - 24;
+        if (requestBytes % 12 !== 0) fail("A Link State Request body lists 12-byte requests; " + plural(requestBytes, "byte remains", "bytes remain") + ".");
+        var requests = [];
+        for (at = 24; at < packetLength; at += 12){
+          var requestType = u32(bytes, at);
+          requests.push({lsType: requestType, lsTypeName: lsaTypeName(requestType), linkStateId: ip(bytes, at + 4), advertisingRouter: ip(bytes, at + 8)});
+        }
+        result.requests = requests;
+        result.requestCount = requests.length;
+        break;
+      }
+      case 4: {
+        if (packetLength < 28) fail("A Link State Update needs its 4-byte LSA count after the header; the packet length is " + packetLength + ".");
+        var declared = u32(bytes, 24);
+        if (declared > MAX_LSAS) fail("The Link State Update declares " + declared + " LSAs; this page decodes at most " + MAX_LSAS + ".");
+        var pos = 28;
+        var lsas = [];
+        while (lsas.length < declared){
+          var index = lsas.length + 1;
+          if (pos + 20 > packetLength) fail("LSA " + index + " needs a 20-byte header, but only " + plural(packetLength - pos, "byte remains", "bytes remain") + " in the packet.");
+          var lsaLen = u16(bytes, pos + 18);
+          if (lsaLen < 20) fail("LSA " + index + " has length " + lsaLen + ", smaller than its 20-byte header.");
+          if (pos + lsaLen > packetLength) fail("LSA " + index + " has length " + lsaLen + ", which overruns the packet by " + plural(pos + lsaLen - packetLength, "byte", "bytes") + ".");
+          lsas.push(readLsa(bytes, pos, index, notes));
+          pos += lsaLen;
+        }
+        if (pos !== packetLength){
+          fail("The Link State Update declares " + plural(declared, "LSA", "LSAs") + ", but " + plural(packetLength - pos, "byte follows", "bytes follow") + (declared === 1 ? " it." : " them."));
+        }
+        result.lsaCount = declared;
+        result.lsas = lsas;
+        break;
+      }
+      case 5: {
+        var ackBytes = packetLength - 24;
+        if (ackBytes % 20 !== 0) fail("A Link State Acknowledgment body lists 20-byte LSA headers; " + plural(ackBytes, "byte remains", "bytes remain") + ".");
+        var ackHeaders = [];
+        for (at = 24; at < packetLength; at += 20) ackHeaders.push(readLsaHeader(bytes, at));
+        result.lsaHeaders = ackHeaders;
+        result.lsaHeaderCount = ackHeaders.length;
+        break;
+      }
+    }
+
+    var trailing = total - packetLength;
+    result.trailingBytes = trailing;
+    if (auType === 2){
+      if (trailing > 0){
+        result.trailingKind = "digest";
+        var digestLength = result.authDataLen > 0 ? Math.min(trailing, result.authDataLen) : trailing;
+        result.digestHex = hexPreview(bytes, packetLength, packetLength + digestLength);
+        var llsAfter = llsAllowed && options !== null && (options & 0x10) && trailing > result.authDataLen;
+        if (llsAfter){
+          notes.push(plural(trailing - result.authDataLen, "byte follows", "bytes follow") + " the digest; the L bit is set, so this is an LLS data block, which is not decoded.");
+        } else if (trailing !== result.authDataLen){
+          notes.push("The bytes after the packet are " + trailing + " long; Auth Data Len says " + result.authDataLen + ".");
+        }
+      } else if (result.authDataLen > 0){
+        notes.push("AuType 2 expects a " + result.authDataLen + "-byte digest after the packet, but no bytes follow.");
+      }
+    } else if (trailing > 0){
+      var lls = llsAllowed && options !== null && (options & 0x10);
+      var allZero = true;
+      for (at = packetLength; at < total; at += 1) if (bytes[at] !== 0){ allZero = false; break; }
+      if (lls){
+        result.trailingKind = "lls";
+        notes.push(plural(trailing, "byte follows", "bytes follow") + " the packet length; the L bit is set, so this is an LLS data block, which is not decoded.");
+      } else if (allZero){
+        result.trailingKind = "padding";
+        notes.push(plural(trailing, "trailing zero byte", "trailing zero bytes") + " after the packet length " + (trailing === 1 ? "was" : "were") + " ignored as link-layer padding.");
+      } else {
+        fail("The packet length field gives " + packetLength + " bytes, but " + plural(trailing, "byte follows", "bytes follow") + " it.");
+      }
+    }
+
+    var parts = ["OSPFv2", "Router ID " + result.routerId, "Area " + result.areaId];
+    if (type === 1) parts.push(plural(result.neighborCount, "neighbor", "neighbors"));
+    else if (type === 2 || type === 5) parts.push(plural(result.lsaHeaderCount, "LSA header", "LSA headers"));
+    else if (type === 3) parts.push(plural(result.requestCount, "request", "requests"));
+    else if (type === 4) parts.push(plural(result.lsaCount, "LSA", "LSAs"));
+    parts.push(plural(total, "byte", "bytes"));
+    result.subline = parts.join(", ");
+    return result;
+  }
+
+  return {
+    MAX_BYTES: MAX_BYTES,
+    MAX_LSAS: MAX_LSAS,
+    MAX_TEXT: MAX_TEXT,
+    MAX_HEX: MAX_HEX,
+    MAX_SUMMARY: MAX_SUMMARY,
+    MAX_AGE: MAX_AGE,
+    PACKET_TYPES: PACKET_TYPES,
+    AUTH_TYPES: AUTH_TYPES,
+    LSA_TYPES: LSA_TYPES,
+    ROUTER_LINK_TYPES: ROUTER_LINK_TYPES,
+    OPTION_BITS: OPTION_BITS,
+    ROUTER_FLAGS: ROUTER_FLAGS,
+    EXAMPLES: EXAMPLES,
+    parseBytes: parseBytes,
+    headerChecksum: headerChecksum,
+    fletcherLsa: fletcherLsa,
+    optionsText: optionsText,
+    ddFlagsText: ddFlagsText,
+    decode: decode
+  };
+})();
+/* ospf-packet-core:end */
+(function(){
+  "use strict";
+  var C = OspfPacketCore;
+  var els = {
+    form: document.getElementById("ospf-form"),
+    example: document.getElementById("example"),
+    hex: document.getElementById("hex"),
+    err: document.getElementById("err"),
+    out: document.getElementById("out"),
+    neighbors: document.getElementById("neighbors"),
+    neighborsWrap: document.getElementById("neighbors-wrap"),
+    lsaHeaders: document.getElementById("lsa-headers"),
+    lsaHeadersWrap: document.getElementById("lsa-headers-wrap"),
+    requests: document.getElementById("requests"),
+    requestsWrap: document.getElementById("requests-wrap"),
+    lsas: document.getElementById("lsas"),
+    lsasWrap: document.getElementById("lsas-wrap")
+  };
+  var OPTIONAL_ROWS = ["options", "network-mask", "hello-interval", "router-priority", "router-dead-interval",
+    "designated-router", "backup-designated-router", "neighbor-count", "interface-mtu", "dd-flags", "dd-sequence",
+    "lsa-header-count", "request-count", "lsa-count", "trailing-bytes"];
+  var ALWAYS_CELLS = ["version", "packet-type", "packet-length", "router-id", "area-id", "checksum", "authentication"];
+  var TRAILING_KINDS = {digest: "authentication digest", padding: "zero padding", lls: "LLS data block"};
+  var timer = null;
+
+  function node(tag, className, text){
+    var item = document.createElement(tag);
+    if (className) item.className = className;
+    if (text != null) item.textContent = text;
+    return item;
+  }
+  function placeholder(message){
+    els.out.textContent = "";
+    var item = node("div", "sub", message);
+    item.style.padding = "18px 0 6px";
+    els.out.appendChild(item);
+  }
+  function setText(id, text){
+    document.getElementById(id).textContent = text;
+  }
+  function setOptionalRow(id, text){
+    var row = document.getElementById("row-" + id);
+    var cell = document.getElementById(id);
+    if (text === null || text === undefined){
+      row.hidden = true;
+      cell.textContent = "";
+    } else {
+      row.hidden = false;
+      cell.textContent = String(text);
+    }
+  }
+  function clearSummary(){
+    OPTIONAL_ROWS.forEach(function(id){ setOptionalRow(id, null); });
+    ALWAYS_CELLS.forEach(function(id){ setText(id, ""); });
+  }
+  function clearTables(){
+    els.neighbors.textContent = "";
+    els.neighborsWrap.hidden = true;
+    els.lsaHeaders.textContent = "";
+    els.lsaHeadersWrap.hidden = true;
+    els.requests.textContent = "";
+    els.requestsWrap.hidden = true;
+    els.lsas.textContent = "";
+    els.lsasWrap.hidden = true;
+  }
+  function addCell(row, label, text){
+    var cell = document.createElement("td");
+    cell.setAttribute("data-label", label);
+    cell.textContent = text;
+    row.appendChild(cell);
+  }
+  function addIndex(row, index){ addCell(row, "Index", String(index)); }
+  function ageText(header){ return header.doNotAge ? "DoNotAge (+" + header.ageSeconds + ")" : header.ageSeconds + " s"; }
+  function checksumText(header){
+    return header.checksumHex + (header.checksumValid === false ? " (mismatch)" : "");
+  }
+  function authLine(result){
+    var head = result.auTypeName + " (" + result.auType + ")";
+    if (result.auType === 0) return head + ", field " + result.authHex;
+    if (result.auType === 1) return head + ", password " + result.password;
+    if (result.auType === 2) return head + ", key ID " + result.keyId + ", digest " + result.authDataLen + " bytes, sequence " + result.cryptoSequence;
+    return head + ", field " + result.authHex;
+  }
+  function renderHeaders(tbody, headers){
+    headers.forEach(function(header, position){
+      var row = document.createElement("tr");
+      addIndex(row, position + 1);
+      addCell(row, "Type", header.lsTypeName);
+      addCell(row, "Link State ID", header.linkStateId);
+      addCell(row, "Adv router", header.advertisingRouter);
+      addCell(row, "Age", ageText(header));
+      addCell(row, "Seq", header.sequenceHex);
+      addCell(row, "Checksum", header.checksumHex);
+      addCell(row, "Length", String(header.length));
+      tbody.appendChild(row);
+    });
+  }
+  function render(result){
+    els.out.textContent = "";
+    els.out.appendChild(node("div", "label", "Decoded packet"));
+    els.out.appendChild(node("div", "big", result.headline));
+    els.out.appendChild(node("div", "sub", result.subline));
+    if (result.notes.length){
+      var list = document.createElement("ul");
+      list.className = "notes";
+      result.notes.forEach(function(note){ list.appendChild(node("li", null, note)); });
+      els.out.appendChild(list);
+    }
+    setText("version", result.versionName + " (" + result.version + ")");
+    setText("packet-type", result.packetTypeName + " (" + result.packetType + ")");
+    setText("packet-length", result.packetLength + " bytes");
+    setText("router-id", result.routerId);
+    setText("area-id", result.areaId);
+    var checksumCell = result.checksum;
+    if (result.checksumValid === true) checksumCell += " (valid)";
+    else if (result.checksumValid === false) checksumCell += " (computed " + result.checksumComputed + ")";
+    else checksumCell += " (not verified)";
+    setText("checksum", checksumCell);
+    setText("authentication", authLine(result));
+    setOptionalRow("options", result.options === null ? null : "0x" + ("0" + result.options.toString(16)).slice(-2) + " (" + result.optionsText + ")");
+    setOptionalRow("network-mask", result.networkMask);
+    setOptionalRow("hello-interval", result.helloInterval === null ? null : result.helloInterval + " s");
+    setOptionalRow("router-priority", result.routerPriority);
+    setOptionalRow("router-dead-interval", result.routerDeadInterval === null ? null : result.routerDeadInterval + " s");
+    setOptionalRow("designated-router", result.designatedRouter);
+    setOptionalRow("backup-designated-router", result.backupDesignatedRouter);
+    setOptionalRow("neighbor-count", result.neighborCount);
+    setOptionalRow("interface-mtu", result.interfaceMtu === null ? null : result.interfaceMtu + " bytes");
+    setOptionalRow("dd-flags", result.ddFlags === null ? null : "0x" + ("0" + result.ddFlags.toString(16)).slice(-2) + " (" + result.ddFlagsText + ")");
+    setOptionalRow("dd-sequence", result.ddSequence);
+    setOptionalRow("lsa-header-count", result.lsaHeaderCount);
+    setOptionalRow("request-count", result.requestCount);
+    setOptionalRow("lsa-count", result.lsaCount);
+    setOptionalRow("trailing-bytes", result.trailingBytes > 0 ? result.trailingBytes + " (" + (TRAILING_KINDS[result.trailingKind] || result.trailingKind) + ")" : null);
+
+    clearTables();
+    if (result.neighbors && result.neighbors.length){
+      els.neighborsWrap.hidden = false;
+      result.neighbors.forEach(function(address, position){
+        var row = document.createElement("tr");
+        addIndex(row, position + 1);
+        addCell(row, "Neighbor router ID", address);
+        els.neighbors.appendChild(row);
+      });
+    }
+    if (result.lsaHeaders && result.lsaHeaders.length){
+      els.lsaHeadersWrap.hidden = false;
+      renderHeaders(els.lsaHeaders, result.lsaHeaders);
+    }
+    if (result.requests && result.requests.length){
+      els.requestsWrap.hidden = false;
+      result.requests.forEach(function(request, position){
+        var row = document.createElement("tr");
+        addIndex(row, position + 1);
+        addCell(row, "LS type", request.lsTypeName + " (" + request.lsType + ")");
+        addCell(row, "Link State ID", request.linkStateId);
+        addCell(row, "Advertising router", request.advertisingRouter);
+        els.requests.appendChild(row);
+      });
+    }
+    if (result.lsas && result.lsas.length){
+      els.lsasWrap.hidden = false;
+      result.lsas.forEach(function(lsa, position){
+        var row = document.createElement("tr");
+        addIndex(row, position + 1);
+        addCell(row, "Type", lsa.lsTypeName);
+        addCell(row, "Link State ID", lsa.linkStateId);
+        addCell(row, "Adv router", lsa.advertisingRouter);
+        addCell(row, "Age", ageText(lsa));
+        addCell(row, "Seq", lsa.sequenceHex);
+        addCell(row, "Checksum", checksumText(lsa));
+        addCell(row, "Length", String(lsa.length));
+        addCell(row, "Body", lsa.bodySummary);
+        els.lsas.appendChild(row);
+      });
+    }
+  }
+  function failView(message){
+    clearSummary();
+    clearTables();
+    placeholder("Paste the bytes of an OSPF packet to decode it.");
+    els.err.textContent = message;
+  }
+  function decode(announce){
+    var raw = els.hex.value;
+    if (!String(raw).trim()){
+      clearSummary();
+      clearTables();
+      els.err.textContent = announce ? "Paste the hex bytes of an OSPF packet, such as 02 01 00 34 01 01 01 01." : "";
+      placeholder("Paste the bytes of an OSPF packet to decode it.");
+      return;
+    }
+    var result;
+    try {
+      result = C.decode(raw);
+    } catch (error){
+      failView(error.message);
+      return;
+    }
+    els.err.textContent = "";
+    render(result);
+  }
+  function fit(){
+    els.hex.style.height = "auto";
+    els.hex.style.height = Math.min(360, Math.max(112, els.hex.scrollHeight + 2)) + "px";
+  }
+  function showExample(){
+    els.hex.value = C.EXAMPLES[els.example.value] || C.EXAMPLES.hello;
+    els.hex.scrollTop = 0;
+    els.hex.setSelectionRange(0, 0);
+    fit();
+    decode(false);
+  }
+  function later(){
+    if (timer) clearTimeout(timer);
+    timer = setTimeout(function(){ decode(false); }, 120);
+  }
+
+  els.form.addEventListener("submit", function(event){
+    event.preventDefault();
+    if (timer) clearTimeout(timer);
+    fit();
+    decode(true);
+    if (els.err.textContent) els.hex.focus();
+  });
+  els.hex.addEventListener("input", function(){
+    fit();
+    later();
+  });
+  els.hex.addEventListener("keydown", function(event){
+    if ((event.ctrlKey || event.metaKey) && event.key === "Enter"){
+      event.preventDefault();
+      if (timer) clearTimeout(timer);
+      fit();
+      decode(true);
+    }
+  });
+  els.example.addEventListener("change", showExample);
+  window.addEventListener("resize", fit);
+
+  showExample();
+})();
+</script>
+</body>
+</html>
