@@ -214,9 +214,9 @@ assert.equal(new Set(record.aliases).size, record.aliases.length, 'aliases are i
 for (const alias of ['Alpha Composite Calculator', 'Premultiplied Alpha Calculator']) {
   assert.ok(record.aliases.includes(alias), 'alias present: ' + alias);
 }
-assert.equal(catalog.tools.length, 3141, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2879, 'public tools');
-assert.equal(catalog.tools.filter((tool) => tool.category === 'Image').length, 83, 'Image count');
+assert.equal(catalog.tools.length, 3142, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2880, 'public tools');
+assert.equal(catalog.tools.filter((tool) => tool.category === 'Image').length, 84, 'Image count');
 
 // ---- Slug, name and aliases are unique across every record.
 const owners = new Map();

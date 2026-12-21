@@ -42,8 +42,8 @@ assert.equal(record.sources.length, 1, 'one OpenSSH manual source');
 assert.match(record.sources[0].url, /^https:\/\/man\.openbsd\.org\/sshd\.8$/, 'source URL');
 assert.ok(record.sources[0].title.includes('AUTHORIZED_KEYS'), 'source title names the manual section');
 
-assert.equal(catalog.tools.length, 3141, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2879, 'public tools');
+assert.equal(catalog.tools.length, 3142, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2880, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Security').length, 80, 'Security count');
 assert.equal(catalog.tools.filter((tool) => tool.slug === slug).length, 1, 'the slug appears once');
 

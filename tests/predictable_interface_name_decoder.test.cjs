@@ -48,8 +48,8 @@ assert.ok(record.sources.some((source) => source.url.includes('systemd.net-namin
 assert.ok(record.sources.some((source) => source.url.includes('udev-builtin-net_id.c')), 'the net_id source is cited');
 assert.ok(record.sources.some((source) => source.url.includes('PREDICTABLE_INTERFACE_NAMES')), 'the systemd.io article is cited');
 
-assert.equal(catalog.tools.length, 3141, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2879, 'public tools');
+assert.equal(catalog.tools.length, 3142, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2880, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'IT & Networking').length, 84, 'IT & Networking count');
 
 // The slug, name and aliases must not be shared with another record.
