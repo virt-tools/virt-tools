@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<script src="/assets/theme-init.js"></script>
+<title>Memcached Slab Class Calculator &mdash; Virtual Tools</title>
+<meta name="description" content="Find which memcached slab class an item lands in, its chunk size and chunks per page, how many 1 MiB pages a set of items needs, the internal waste and whether it fits a memory limit. Runs locally in your browser.">
+<link rel="stylesheet" href="/assets/style.css">
+<style>
+[hidden]{display:none!important}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:12px;margin:10px 0}
+@media (min-width:780px){.grid2{grid-template-columns:repeat(3,minmax(0,1fr))}}
+label.f{font-size:13px;opacity:.85;display:block;margin-bottom:4px}
+.field{background:var(--bg,#14181f);border:1px solid var(--border,#2a2f3a);border-radius:8px;padding:10px;min-width:0}
+.field:focus-within{border-color:var(--accent,#6ea8fe);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent,#6ea8fe) 18%,transparent)}
+.field input,.field select{box-sizing:border-box;width:100%;min-width:0;background:transparent;color:var(--text,#e6e6e6);border:none;font-size:18px;font-family:ui-monospace,monospace;padding:2px 0;outline:none;min-height:28px}
+.field select option{background:var(--bg,#14181f);color:var(--text,#e6e6e6)}
+.field .unit{font-size:11px;color:var(--text-dim,#9aa3b2);margin-top:4px;line-height:1.35}
+.out{background:var(--bg-elev,#171a21);border:1px solid var(--border,#2a2f3a);border-radius:10px;padding:16px;margin:14px 0}
+.out .big{font-size:clamp(1.65rem,6vw,2.35rem);font-weight:800;font-family:ui-monospace,monospace;text-align:center;padding:4px 0 6px;overflow-wrap:anywhere;color:var(--accent,#6ea8fe)}
+.out .sub{text-align:center;color:var(--text-dim,#9aa3b2);font-size:13px;margin:0 0 12px;line-height:1.45;overflow-wrap:anywhere}
+.out .row{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:6px 0;border-bottom:1px solid var(--border,#2a2f3a);font-size:14px}
+.out .row:last-child{border-bottom:none}
+.out .row .k{color:var(--text-dim,#9aa3b2)}
+.out .row .v{font-family:ui-monospace,monospace;font-weight:700;color:var(--accent,#6ea8fe);text-align:right;overflow-wrap:anywhere}
+.actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:14px 0 4px}
+.actions button{font:inherit;font-weight:600;padding:10px 22px;border-radius:8px;border:1px solid var(--accent,#6ea8fe);background:var(--accent,#6ea8fe);color:var(--on-accent,#fff);cursor:pointer;min-height:46px}
+.actions button.secondary{background:transparent;color:var(--accent,#6ea8fe)}
+.actions button:hover{filter:brightness(1.08)}
+.actions button:focus-visible{outline:3px solid var(--accent,#6ea8fe);outline-offset:2px}
+.warn{font-size:13px;margin:8px 0;padding:9px 11px;border-radius:8px;border:1px solid var(--border,#2a2f3a);background:var(--bg,#14181f);line-height:1.45}
+.err{color:var(--bad,#f87171);font-size:13px;margin:6px 0;min-height:1.2em}
+.note{color:var(--text-dim,#9aa3b2);font-size:.85rem;margin:10px 0 0;line-height:1.5}
+@media (max-width:360px){.out .row{display:block}.out .row .v{display:block;text-align:left;margin-top:2px}}
+</style>
+</head>
+<body>
+<div id="site-header"></div>
+<main>
+<div class="tool-header">
+<h1>Memcached Slab Class Calculator</h1>
+<p>Find the slab class, chunk size and page count a set of cached items needs in memcached, and whether it fits a memory limit.</p>
+</div>
+<div class="panel">
+<form id="mc-form" novalidate>
+<div class="grid2">
+<div class="field"><label class="f" for="in-key">Key length</label><input type="text" id="in-key" inputmode="numeric" autocomplete="off" value="16" aria-describedby="key-help"><div class="unit" id="key-help">bytes; memcached allows 1 to 250</div></div>
+<div class="field"><label class="f" for="in-value">Value size</label><input type="text" id="in-value" inputmode="numeric" autocomplete="off" value="1024" aria-describedby="value-help"><div class="unit" id="value-help">stored bytes per item, without the trailing CRLF</div></div>
+<div class="field"><label class="f" for="in-items">Items</label><input type="text" id="in-items" inputmode="numeric" autocomplete="off" value="50000" aria-describedby="items-help"><div class="unit" id="items-help">how many items of this size are cached</div></div>
+<div class="field"><label class="f" for="in-memory">Memory limit</label><input type="text" id="in-memory" inputmode="numeric" autocomplete="off" value="64" aria-describedby="memory-help"><div class="unit" id="memory-help">MiB, the -m setting; 64 MiB is the default</div></div>
+<div class="field"><label class="f" for="in-factor">Growth factor</label><input type="text" id="in-factor" inputmode="decimal" autocomplete="off" value="1.25" aria-describedby="factor-help"><div class="unit" id="factor-help">-f, from 1.05 to 2; 1.25 is the default</div></div>
+<div class="field"><label class="f" for="in-flags">Client flags</label><select id="in-flags" aria-describedby="flags-help"><option value="none" selected>zero (0 bytes)</option><option value="nonzero">non-zero (4 bytes)</option></select><div class="unit" id="flags-help">a non-zero flag adds 4 bytes to every item</div></div>
+</div>
+<div class="err" id="err" role="alert" aria-live="polite"></div>
+<div class="actions">
+<button type="submit" id="run">Calculate slab class</button>
+<button type="button" class="secondary" id="reset">Reset</button>
+</div>
+</form>
+<div class="out" id="out" aria-live="polite" aria-atomic="true"><span style="color:var(--text-dim,#9aa3b2)">Enter the key, value, item count and memory limit to size the slab class.</span></div>
+<p class="warn" id="warn" hidden></p>
+<p class="note">Follows the memcached 1.6 slab allocator. An item occupies a fixed-size chunk: 48 bytes of item header, the key plus its terminating byte, 4 bytes of client flags when the flag is non-zero, the value plus the 2-byte CRLF of the text protocol, and 8 bytes of CAS. Slab class 1 starts at the 48-byte item header plus the default 48-byte base chunk, 96 bytes; each class is aligned up to 8 bytes and the next size is the previous one multiplied by the growth factor and truncated to a whole byte. The ladder stops once a size reaches half the 1 MiB page divided by the factor, and the last class is always 524,288 bytes (the largest chunk, since items up to 1 MiB are stored chunked). Each 1 MiB page is split into floor(1,048,576 / chunk size) chunks, an item uses the smallest class whose chunk is at least its size, and the pages needed are ceil(items / chunks per page). CAS is assumed on, the page size is 1 MiB and the base chunk 48 bytes, all memcached defaults. The model ignores the hash table, connection buffers, item chunking over 512 KiB, LRU metadata and the wasted tail of each page; confirm with <code>stats slabs</code> on the server. Everything runs in your browser with no storage, uploads or network access.</p>
+</div>
+</main>
+<script src="/assets/app.js"></script>
+<script>
+/* mc-core:start */
+var MemcachedCore = (function(){
+  "use strict";
+  var ITEM_HEADER = 48;
+  var KEY_TERMINATOR = 1;
+  var CRLF = 2;
+  var CAS_BYTES = 8;
+  var FLAG_BYTES = 4;
+  var MAX_CLASSES = 64;
+  var BASE_CHUNK = 48;
+  var CHUNK_ALIGN = 8;
+  var PAGE_BYTES = 1048576;
+  var CHUNK_MAX = 524288;
+  var DEFAULTS = { key: 16, value: 1024, items: 50000, memory: 64, factor: 1.25, flags: "none" };
+  var MESSAGES = {
+    key: "Key length must be a whole number from 1 to 250 bytes.",
+    value: "Value size must be a whole number from 0 to 524288 bytes.",
+    items: "Item count must be a whole number from 1 to 1000000000.",
+    memory: "Memory limit must be a whole number from 1 to 65536 MiB.",
+    factor: "Growth factor must be a number from 1.05 to 2.",
+    flags: "Choose whether the stored items carry a non-zero client flag: none or nonzero."
+  };
+  function fail(message){
+    throw new Error(message);
+  }
+  function parseWhole(raw, label, minimum, maximum){
+    if (typeof raw === "number"){
+      if (!isFinite(raw) || Math.floor(raw) !== raw || raw < minimum || raw > maximum) fail(MESSAGES[label]);
+      return raw;
+    }
+    if (typeof raw !== "string" && typeof raw !== "undefined" && raw !== null) fail(MESSAGES[label]);
+    var text = String(raw == null ? "" : raw).trim();
+    if (!/^\d+$/.test(text)) fail(MESSAGES[label]);
+    var parsed = Number(text);
+    if (!isFinite(parsed) || parsed < minimum || parsed > maximum) fail(MESSAGES[label]);
+    return parsed;
+  }
+  function parseFactor(raw){
+    if (typeof raw === "number"){
+      if (!isFinite(raw) || raw < 1.05 || raw > 2) fail(MESSAGES.factor);
+      return raw;
+    }
+    if (typeof raw !== "string" && typeof raw !== "undefined" && raw !== null) fail(MESSAGES.factor);
+    var text = String(raw == null ? "" : raw).trim();
+    if (!/^(?:\d+(?:\.\d+)?|\.\d+)$/.test(text)) fail(MESSAGES.factor);
+    var parsed = Number(text);
+    if (!isFinite(parsed) || parsed < 1.05 || parsed > 2) fail(MESSAGES.factor);
+    return parsed;
+  }
+  function parseFlags(raw){
+    var flags = String(raw == null ? DEFAULTS.flags : raw).trim().toLowerCase();
+    if (flags !== "none" && flags !== "nonzero") fail(MESSAGES.flags);
+    return flags;
+  }
+  function round(value, places){
+    var scale = Math.pow(10, places);
+    return Math.floor(value * scale + 0.5) / scale;
+  }
+  // slabs_init(): first chunk is sizeof(item) + chunk_size (48 + 48 = 96), each
+  // class is aligned to CHUNK_ALIGN_BYTES and the next size is the truncated
+  // product with the growth factor; the loop stops at chunk_max / factor and
+  // the final class is chunk_max itself (63 classes at most).
+  function ladder(factor){
+    var classes = [];
+    var size = ITEM_HEADER + BASE_CHUNK;
+    var id = 1;
+    while (id < MAX_CLASSES - 1){
+      if (size >= CHUNK_MAX / factor) break;
+      if (size % CHUNK_ALIGN) size += CHUNK_ALIGN - (size % CHUNK_ALIGN);
+      classes.push({ id: id, size: size, perPage: Math.floor(PAGE_BYTES / size) });
+      size = Math.floor(size * factor);
+      id += 1;
+    }
+    classes.push({ id: id, size: CHUNK_MAX, perPage: Math.floor(PAGE_BYTES / CHUNK_MAX) });
+    return classes;
+  }
+  function classId(itemSize, classes){
+    var largest = classes[classes.length - 1].id;
+    if (itemSize === 0 || itemSize > CHUNK_MAX) return 0;
+    var res = 1;
+    while (itemSize > classes[res - 1].size){
+      if (res === largest) return largest;
+      res += 1;
+    }
+    return res;
+  }
+  function calculate(input){
+    var options = input || {};
+    var key = parseWhole(options.key == null ? DEFAULTS.key : options.key, "key", 1, 250);
+    var value = parseWhole(options.value == null ? DEFAULTS.value : options.value, "value", 0, 524288);
+    var items = parseWhole(options.items == null ? DEFAULTS.items : options.items, "items", 1, 1000000000);
+    var memory = parseWhole(options.memory == null ? DEFAULTS.memory : options.memory, "memory", 1, 65536);
+    var factor = parseFactor(options.factor == null ? DEFAULTS.factor : options.factor);
+    var flags = parseFlags(options.flags);
+    var flagsBytes = flags === "nonzero" ? FLAG_BYTES : 0;
+    var itemSize = ITEM_HEADER + key + KEY_TERMINATOR + flagsBytes + value + CRLF + CAS_BYTES;
+    if (itemSize > CHUNK_MAX){
+      fail("An item of " + itemSize + " bytes needs more than the 524288-byte maximum chunk; larger items are stored chunked across several chunks and are not sized here.");
+    }
+    var classes = ladder(factor);
+    var classCount = classes.length;
+    var id = classId(itemSize, classes);
+    var selected = classes[id - 1];
+    var pages = Math.ceil(items / selected.perPage);
+    var allocated = pages * PAGE_BYTES;
+    var requested = items * itemSize;
+    return {
+      key: key, value: value, items: items, memory: memory, factor: factor,
+      flags: flags, flagsBytes: flagsBytes,
+      itemSize: itemSize,
+      classId: id, classCount: classCount,
+      chunkSize: selected.size, chunksPerPage: selected.perPage,
+      wastePerItem: selected.size - itemSize,
+      pages: pages,
+      requestedBytes: requested,
+      utilizationPct: round(requested / allocated * 100, 1),
+      sparePages: memory - pages,
+      fits: pages <= memory
+    };
+  }
+  return { calculate: calculate, DEFAULTS: DEFAULTS };
+})();
+/* mc-core:end */
+(function(){
+"use strict";
+var PAGE_BYTES_UI = 1048576;
+var els = {
+  key: document.getElementById("in-key"), value: document.getElementById("in-value"),
+  items: document.getElementById("in-items"), memory: document.getElementById("in-memory"),
+  factor: document.getElementById("in-factor"), flags: document.getElementById("in-flags"),
+  err: document.getElementById("err"), out: document.getElementById("out"),
+  warn: document.getElementById("warn"), form: document.getElementById("mc-form"),
+  reset: document.getElementById("reset")
+};
+function clear(node){ while (node.firstChild) node.removeChild(node.firstChild); }
+function fixed(value, digits){
+  var text = Number(value).toFixed(digits);
+  text = text.replace(/(\.\d*?)0+$/, "$1").replace(/\.$/, "");
+  var parts = text.split(".");
+  parts[0] = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+  return parts.join(".");
+}
+function addRow(parent, label, value){
+  var row = document.createElement("div"); row.className = "row";
+  var key = document.createElement("span"); key.className = "k"; key.textContent = label;
+  var val = document.createElement("span"); val.className = "v"; val.textContent = value;
+  row.appendChild(key); row.appendChild(val); parent.appendChild(row);
+}
+function placeholder(message){
+  var span = document.createElement("span");
+  span.style.color = "var(--text-dim,#9aa3b2)"; span.textContent = message;
+  els.out.appendChild(span);
+}
+function render(result){
+  clear(els.out);
+  var big = document.createElement("div"); big.className = "big";
+  big.textContent = fixed(result.pages, 0) + " MiB";
+  var sub = document.createElement("div"); sub.className = "sub";
+  sub.textContent = "slab class " + result.classId + " of " + result.classCount + " \u00b7 chunk "
+    + fixed(result.chunkSize, 0) + " B \u00b7 " + fixed(result.items, 0) + " items \u00d7 "
+    + fixed(result.itemSize, 0) + " B";
+  els.out.appendChild(big); els.out.appendChild(sub);
+  addRow(els.out, "Item size (header, key, flags, value, CRLF, CAS)", fixed(result.itemSize, 0) + " bytes");
+  addRow(els.out, "Slab class", result.classId + " of " + result.classCount);
+  addRow(els.out, "Chunk size", fixed(result.chunkSize, 0) + " bytes");
+  addRow(els.out, "Chunks per 1 MiB page", fixed(result.chunksPerPage, 0));
+  addRow(els.out, "Waste per item", fixed(result.wastePerItem, 0) + " bytes");
+  addRow(els.out, "Pages needed", fixed(result.pages, 0));
+  addRow(els.out, "Memory needed", fixed(result.pages, 0) + " MiB");
+  addRow(els.out, "Memory requested", fixed(result.requestedBytes / PAGE_BYTES_UI, 1) + " MiB");
+  addRow(els.out, "Page utilization", fixed(result.utilizationPct, 1) + "%");
+  addRow(els.out, "Memory limit", fixed(result.memory, 0) + " MiB");
+  addRow(els.out, "Headroom", result.fits
+    ? fixed(result.sparePages, 0) + " pages (" + fixed(result.sparePages, 0) + " MiB) spare"
+    : fixed(-result.sparePages, 0) + " pages (" + fixed(-result.sparePages, 0) + " MiB) short");
+  var warnings = [];
+  if (!result.fits){
+    warnings.push("The items need " + fixed(result.pages, 0) + " pages but a "
+      + fixed(result.memory, 0) + " MiB limit holds " + fixed(result.memory, 0)
+      + " pages, so " + fixed(-result.sparePages, 0)
+      + " more are needed; otherwise memcached evicts from this slab class.");
+  }
+  if (result.wastePerItem > result.itemSize){
+    warnings.push("Each item wastes " + fixed(result.wastePerItem, 0)
+      + " bytes inside its " + fixed(result.chunkSize, 0)
+      + "-byte chunk; a smaller growth factor adds slab classes and cuts that internal waste.");
+  }
+  if (result.classCount === 63){
+    warnings.push("This growth factor hits memcached's 63-class limit, so the ladder ends with a jump to the 524,288-byte largest class.");
+  }
+  if (warnings.length){
+    els.warn.hidden = false; els.warn.textContent = warnings.join(" ");
+  } else {
+    els.warn.hidden = true; els.warn.textContent = "";
+  }
+}
+function run(){
+  var result;
+  try {
+    result = MemcachedCore.calculate({
+      key: els.key.value, value: els.value.value, items: els.items.value,
+      memory: els.memory.value, factor: els.factor.value, flags: els.flags.value
+    });
+  } catch (error){
+    els.err.textContent = error.message; els.warn.hidden = true; clear(els.out);
+    placeholder("Check the key length, value size, item count, memory limit and growth factor.");
+    return;
+  }
+  els.err.textContent = ""; render(result);
+}
+function reset(){
+  var d = MemcachedCore.DEFAULTS;
+  els.key.value = d.key; els.value.value = d.value; els.items.value = d.items;
+  els.memory.value = d.memory; els.factor.value = d.factor; els.flags.value = d.flags;
+  run(); els.key.focus();
+}
+[els.key, els.value, els.items, els.memory, els.factor].forEach(function(input){
+  input.addEventListener("input", run);
+});
+els.flags.addEventListener("change", run);
+els.form.addEventListener("submit", function(event){ event.preventDefault(); run(); });
+els.reset.addEventListener("click", reset);
+run();
+})();
+</script>
+</body>
+</html>

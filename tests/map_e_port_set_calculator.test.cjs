@@ -58,8 +58,8 @@ assert.match(addressRival.method, /does not model the port set/, 'the address to
 assert.equal(fs.readdirSync(path.join(root, 'frontend/tools')).filter((name) => name === slug).length, 1);
 
 // ---- Catalog totals and the Networking count.
-assert.equal(catalog.tools.length, 3138, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed !== false).length, 2876, 'public tools');
+assert.equal(catalog.tools.length, 3139, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed !== false).length, 2877, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Networking').length, 83, 'Networking count');
 
 const close = (actual, expected, message) => {

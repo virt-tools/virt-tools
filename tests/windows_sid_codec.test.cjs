@@ -48,9 +48,9 @@ assert.ok(record.sources.some((source) => source.url.includes('c92a27b1')), 'MS-
 assert.ok(record.sources.some((source) => source.url.includes('f992ad60')), 'MS-DTYP 2.4.2.2 is cited');
 assert.ok(record.sources.some((source) => source.url.includes('sid-components')), 'SID Components is cited');
 
-assert.equal(catalog.tools.length, 3138, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2876, 'public tools');
-assert.equal(catalog.tools.filter((tool) => tool.category === 'IT & Networking').length, 83, 'IT & Networking count');
+assert.equal(catalog.tools.length, 3139, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2877, 'public tools');
+assert.equal(catalog.tools.filter((tool) => tool.category === 'IT & Networking').length, 84, 'IT & Networking count');
 
 // The slug, name and aliases must not be shared with another record.
 for (const tool of catalog.tools) {
