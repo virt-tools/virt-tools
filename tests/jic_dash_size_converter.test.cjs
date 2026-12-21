@@ -247,9 +247,9 @@ for (const tool of catalog.tools) {
 }
 
 // ---- Counts the release ships.
-assert.equal(catalog.tools.length, 3130, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2868, 'public tools');
-assert.equal(catalog.tools.filter((tool) => tool.category === 'Converters').length, 81, 'Converters count');
+assert.equal(catalog.tools.length, 3131, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2869, 'public tools');
+assert.equal(catalog.tools.filter((tool) => tool.category === 'Converters').length, 82, 'Converters count');
 
 // ---- The page stays self-contained, offline, keyboard accessible and mobile safe.
 assert.ok(!/fetch\(|XMLHttpRequest|localStorage|sessionStorage|indexedDB/.test(html), 'page must not use the network or storage');

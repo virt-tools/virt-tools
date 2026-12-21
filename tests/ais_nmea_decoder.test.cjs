@@ -103,8 +103,8 @@ const duplicated = C.decode('!AIVDM,2,1,0,A,539S:J02;H;p@48<@01@E=B1HE=<Dh000000
 assert.equal(duplicated.count, 1);
 
 // ---- Catalog record, counts and cases.
-assert.equal(catalog.tools.length, 3130, 'catalog total');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2868, 'public total');
+assert.equal(catalog.tools.length, 3131, 'catalog total');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2869, 'public total');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Oil, Gas & Marine Engineering').length, 79, 'Oil, Gas & Marine count');
 assert.equal(record.name, 'AIS NMEA Message Decoder');
 assert.equal(record.category, 'Oil, Gas & Marine Engineering');
