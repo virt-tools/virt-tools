@@ -62,8 +62,8 @@ for (const key of [record.slug, record.name].concat(record.aliases)) {
 }
 assert.equal(new Set(record.aliases).size, record.aliases.length, 'aliases are internally unique');
 assert.equal(new Set(record.tags).size, record.tags.length, 'tags are internally unique');
-assert.equal(catalog.tools.length, 3122, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2860, 'public tools');
+assert.equal(catalog.tools.length, 3123, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2861, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Networking').length, 82, 'Networking count');
 
 const plain = (value) => JSON.parse(JSON.stringify(value));

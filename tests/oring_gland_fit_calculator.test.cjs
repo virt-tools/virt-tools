@@ -40,7 +40,7 @@ assert.equal(record.testCases.length, 27);
 assert.equal(record.testCases.filter((t) => t.kind === 'golden').length, 10);
 assert.equal(record.testCases.filter((t) => t.kind === 'boundary').length, 6);
 assert.equal(record.testCases.filter((t) => t.kind === 'validation').length, 11);
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2860, 'public tools');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2861, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Mechanical & Structural Engineering').length, 79,
   'Mechanical & Structural Engineering count');
 // No other record claims this slug, name, alias or tag.
