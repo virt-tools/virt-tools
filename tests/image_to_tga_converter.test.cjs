@@ -393,8 +393,8 @@ assert.deepEqual(kinds, { golden: 16, boundary: 15, validation: 22 }, 'case mix'
 assert.ok(checked >= 300, 'the cases replay many fields: ' + checked);
 
 // ---------- Counts the release ships.
-assert.equal(catalog.tools.length, 3132, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2870, 'public tools');
+assert.equal(catalog.tools.length, 3133, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2871, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Image').length, 83, 'Image count');
 
 // ---------- Uniqueness.
