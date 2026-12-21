@@ -416,9 +416,9 @@ for (const tag of ['koppen-geiger', 'climate-classification', 'climate-normals',
 }
 
 // ---- Catalog totals and the category this tool joins.
-assert.equal(catalog.tools.length, 3134, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2872, 'public tools');
-assert.equal(catalog.tools.filter((tool) => tool.category === 'Geography').length, 79, 'Geography count');
+assert.equal(catalog.tools.length, 3135, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2873, 'public tools');
+assert.equal(catalog.tools.filter((tool) => tool.category === 'Geography').length, 80, 'Geography count');
 
 // ---- Page contract.
 assert.ok(/<h1>K&ouml;ppen-Geiger Climate Classifier<\/h1>/.test(html), 'heading');

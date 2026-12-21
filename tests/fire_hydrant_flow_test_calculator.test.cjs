@@ -43,8 +43,8 @@ assert.match(record.sources[0].title, /29\.84/, 'the first source names the cons
 assert.match(record.sources[1].url, /^https:\/\/open-exam-prep\.com\//, 'the coefficient source');
 assert.match(record.sources[1].title, /0\.90\/0\.80\/0\.70/, 'the second source names the coefficients');
 
-assert.equal(catalog.tools.length, 3134, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2872, 'public tools');
+assert.equal(catalog.tools.length, 3135, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2873, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Safety & Emergency').length, 62, 'Safety count');
 assert.equal(catalog.tools.filter((tool) => tool.slug === slug).length, 1, 'the slug appears once');
 

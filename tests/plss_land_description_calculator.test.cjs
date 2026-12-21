@@ -60,9 +60,9 @@ assert.deepEqual(rivals.map((tool) => tool.slug), [slug], 'only the new record r
 assert.equal(fs.readdirSync(path.join(root, 'frontend/tools')).filter((name) => name === slug).length, 1);
 
 // ---- Catalog totals and the Geography count.
-assert.equal(catalog.tools.length, 3134, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed !== false).length, 2872, 'public tools');
-assert.equal(catalog.tools.filter((tool) => tool.category === 'Geography').length, 79, 'Geography count');
+assert.equal(catalog.tools.length, 3135, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed !== false).length, 2873, 'public tools');
+assert.equal(catalog.tools.filter((tool) => tool.category === 'Geography').length, 80, 'Geography count');
 
 // ---- The catalog cases.
 const keys = ['acres', 'widthFt', 'depthFt', 'sqft', 'x0', 'y0', 'section', 'township', 'range', 'meridian', 'canonical'];
