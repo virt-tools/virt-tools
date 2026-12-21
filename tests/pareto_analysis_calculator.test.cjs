@@ -374,7 +374,7 @@ for (const tool of catalog.tools) {
   const blob = [tool.slug, tool.name].concat(tool.aliases || []).join(' | ');
   assert.ok(!/pareto|vital few|80[-/]20|juran/i.test(blob), 'no other tool claims Pareto analysis: ' + tool.slug);
 }
-assert.equal(catalog.tools.filter((tool) => tool.category === 'Personal Productivity').length, 82, 'Personal Productivity count');
+assert.equal(catalog.tools.filter((tool) => tool.category === 'Personal Productivity').length, 83, 'Personal Productivity count');
 
 // ---- Page contract: shared assets, labelled controls, no storage or network.
 const markup = html.replace(/<script(?![^>]*\bsrc=)[^>]*>[\s\S]*?<\/script>/gi, '');

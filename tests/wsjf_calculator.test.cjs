@@ -266,8 +266,8 @@ for (const [items, message] of refusals) {
 const catalog = JSON.parse(fs.readFileSync(path.join(root, 'frontend/assets/tool-catalog.json'), 'utf8'));
 const pageDirs = fs.readdirSync(path.join(root, 'frontend', 'tools'), { withFileTypes: true })
   .filter((entry) => entry.isDirectory()).length;
-assert.equal(catalog.tools.length, 3127, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed !== false).length, 2865, 'public tools');
+assert.equal(catalog.tools.length, 3128, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed !== false).length, 2866, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.listed !== false).length, pageDirs,
   'one page per listed tool');
 const record = catalog.tools.find((tool) => tool.slug === slug);
@@ -332,7 +332,7 @@ for (const tool of catalog.tools) {
   const blob = [tool.slug, tool.name].concat(tool.aliases || []).join(' | ');
   assert.ok(!/wsjf|weighted shortest job first|cost of delay|cd3\b/i.test(blob), 'no other tool claims WSJF: ' + tool.slug);
 }
-assert.equal(catalog.tools.filter((tool) => tool.category === 'Personal Productivity').length, 82, 'Personal Productivity count');
+assert.equal(catalog.tools.filter((tool) => tool.category === 'Personal Productivity').length, 83, 'Personal Productivity count');
 
 // ---- Page contract: shared assets, labelled controls, no storage or network.
 const markup = html.replace(/<script(?![^>]*\bsrc=)[^>]*>[\s\S]*?<\/script>/gi, '');
