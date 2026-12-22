@@ -165,8 +165,8 @@ for (let trial = 0; trial < 400; trial += 1) {
 const catalog = JSON.parse(fs.readFileSync(path.join(root, 'frontend/assets/tool-catalog.json'), 'utf8'));
 const record = catalog.tools.find((tool) => tool.slug === slug);
 assert.ok(record, 'catalog record missing');
-assert.equal(catalog.tools.length, 3154, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed !== false).length, 2892, 'public tools');
+assert.equal(catalog.tools.length, 3155, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed !== false).length, 2893, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.slug === slug).length, 1, 'the slug appears once');
 assert.equal(record.name, 'Pyramidal Horn Antenna Designer');
 assert.equal(record.category, 'Communications Engineering');

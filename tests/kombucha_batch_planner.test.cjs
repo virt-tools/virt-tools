@@ -251,8 +251,8 @@ assert.ok(!html.includes('http://') && !html.includes('https://'), 'no absolute 
 assert.ok(!/unsafe-eval/.test(html), 'no eval permission requested');
 assert.match(html, /min-height:44px/, 'touch targets keep a 44 px floor');
 
-assert.equal(catalog.tools.length, 3154, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2892, 'public tools');
+assert.equal(catalog.tools.length, 3155, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2893, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Food').length, 80, 'Food count');
 
 console.log('kombucha batch planner: ' + entry.testCases.length + ' catalog cases, ' + checked + ' seeded batches, refusals and page contract pass');
