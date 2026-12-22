@@ -254,8 +254,8 @@ for (const tool of catalog.tools) {
 for (const alias of record.aliases) {
   assert.ok(!others.has(alias.toLowerCase()), 'alias does not collide: ' + alias);
 }
-assert.equal(catalog.tools.length, 3151, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2889, 'public tools');
+assert.equal(catalog.tools.length, 3152, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2890, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Health').length, 64, 'Health count');
 assert.equal(catalog.tools.filter((tool) => tool.slug === slug).length, 1, 'the slug appears once');
 
