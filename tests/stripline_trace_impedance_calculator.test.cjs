@@ -349,8 +349,8 @@ for (let trial = 0; trial < 300; trial += 1) {
 const catalog = JSON.parse(fs.readFileSync(path.join(root, 'frontend/assets/tool-catalog.json'), 'utf8'));
 const record = catalog.tools.find((tool) => tool.slug === slug);
 assert.ok(record, 'catalog record missing');
-assert.equal(catalog.tools.length, 3157, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed !== false).length, 2895, 'public tools');
+assert.equal(catalog.tools.length, 3158, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed !== false).length, 2896, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Communications Engineering').length, 84,
   'Communications Engineering count');
 assert.equal(catalog.tools.filter((tool) => tool.slug === slug).length, 1, 'the slug appears once');
