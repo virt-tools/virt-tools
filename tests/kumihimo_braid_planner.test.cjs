@@ -65,8 +65,8 @@ const braidNames = catalog.tools.filter((tool) => /braid/i.test(tool.name));
 assert.deepEqual(braidNames.map((tool) => tool.slug), [slug], 'no other tool is named for braiding');
 
 // ---- Catalog totals and the Crafts & Hobbies count.
-assert.equal(catalog.tools.length, 3158, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed !== false).length, 2896, 'public tools');
+assert.equal(catalog.tools.length, 3159, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed !== false).length, 2897, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Crafts & Hobbies').length, 80, 'Crafts & Hobbies count');
 
 const close = (actual, expected, message) => {

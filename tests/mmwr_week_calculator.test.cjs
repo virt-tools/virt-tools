@@ -284,8 +284,8 @@ for (const tag of ['mmwr', 'mmwr-week', 'epi-week', 'epidemiologic-week', 'cdc-c
 }
 
 // ---- Catalog totals and the category this tool joins.
-assert.equal(catalog.tools.length, 3158, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2896, 'public tools');
+assert.equal(catalog.tools.length, 3159, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2897, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Time').length, 84, 'Time count');
 
 // ---- Page contract.

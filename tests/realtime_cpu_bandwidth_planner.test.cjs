@@ -23,9 +23,9 @@ const C = sandbox.module.exports;
 const catalog = JSON.parse(fs.readFileSync(path.join(root, 'frontend/assets/tool-catalog.json'), 'utf8'));
 const entry = catalog.tools.find((tool) => tool.slug === slug);
 assert.ok(entry, 'catalog entry missing');
-assert.equal(catalog.tools.length, 3158, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2896, 'public tools');
-assert.equal(catalog.tools.filter((tool) => tool.category === 'System').length, 84, 'System count');
+assert.equal(catalog.tools.length, 3159, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2897, 'public tools');
+assert.equal(catalog.tools.filter((tool) => tool.category === 'System').length, 85, 'System count');
 assert.equal(entry.testCases.length, 20, 'the full case set is recorded');
 
 const base = { period: '1000000', runtime: '950000', tasks: '3', perTask: '250000' };

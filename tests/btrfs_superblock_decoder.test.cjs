@@ -1085,8 +1085,8 @@ assert.ok(!/innerHTML|outerHTML|document\.write/.test(html), 'the page builds no
 assert.ok(!html.includes('__EXAMPLE_HEX__'), 'the example placeholder was replaced');
 
 // Growth pins for this cycle.
-assert.equal(catalog.tools.length, 3158, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2896, 'public tools');
-assert.equal(catalog.tools.filter((tool) => tool.category === 'System').length, 84, 'System count');
+assert.equal(catalog.tools.length, 3159, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2897, 'public tools');
+assert.equal(catalog.tools.filter((tool) => tool.category === 'System').length, 85, 'System count');
 
 console.log(`${slug}: ${record.testCases.length} catalog cases, ${Object.keys(vectors.fixtures).length} btrfs-progs and file fixtures, synthetic layouts, checksums, defects and page contract ok`);
