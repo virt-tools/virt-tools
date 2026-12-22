@@ -314,8 +314,8 @@ assert.ok(/FederalHolidaysCore\.calculate\(\{ year: input\.value \}\)/.test(html
 assert.equal((html.match(/holidays-core:start/g) || []).length, 1, 'one core start marker');
 
 // Growth pins for this cycle.
-assert.equal(catalog.tools.length, 3159, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2897, 'public tools');
+assert.equal(catalog.tools.length, 3160, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2898, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Time').length, 84, 'Time count');
 
 console.log(`${slug}: ${record.testCases.length} catalog cases (${replayedFields} fields), ` +

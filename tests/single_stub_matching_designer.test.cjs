@@ -253,9 +253,9 @@ for (const alias of ['Shunt Stub Matching Calculator', 'Single Stub Tuner Design
 for (const tag of ['stub', 'transmission-line', 'impedance-matching', 'smith-chart']) {
   assert.ok(record.tags.includes(tag), 'tag present: ' + tag);
 }
-assert.equal(catalog.tools.length, 3159, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2897, 'public tools');
-assert.equal(catalog.tools.filter((tool) => tool.category === 'Communications Engineering').length, 84,
+assert.equal(catalog.tools.length, 3160, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2898, 'public tools');
+assert.equal(catalog.tools.filter((tool) => tool.category === 'Communications Engineering').length, 85,
   'Communications Engineering count');
 
 // ---- The slug, name and aliases are unique across every record.
