@@ -206,9 +206,9 @@ assert.ok(record.sources.some((source) => source.url.includes('pvpmc.sandia.gov'
 assert.ok(record.sources.some((source) => source.url.includes('gml.noaa.gov')), 'the solar position model is cited');
 assert.ok(!/\bbearer\b/i.test(JSON.stringify(record)), 'no feedback identifiers');
 
-assert.equal(catalog.tools.length, 3156, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2894, 'public tools');
-assert.equal(catalog.tools.filter((tool) => tool.category === 'Environment').length, 83, 'Environment count');
+assert.equal(catalog.tools.length, 3157, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2895, 'public tools');
+assert.equal(catalog.tools.filter((tool) => tool.category === 'Environment').length, 84, 'Environment count');
 assert.equal(catalog.tools.filter((tool) => tool.slug === slug).length, 1, 'the slug appears once');
 
 console.log('plane-of-array irradiance calculator: ok');

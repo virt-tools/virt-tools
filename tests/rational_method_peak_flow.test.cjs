@@ -268,9 +268,9 @@ for (const alias of ['Rational Runoff Calculator', 'Peak Discharge Calculator', 
 for (const tag of ['hydrology', 'stormwater', 'rational-method', 'peak-flow', 'kirpich']) {
   assert.ok(record.tags.includes(tag), 'tag present: ' + tag);
 }
-assert.equal(catalog.tools.length, 3156, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2894, 'public tools');
-assert.equal(catalog.tools.filter((tool) => tool.category === 'Environment').length, 83, 'Environment count');
+assert.equal(catalog.tools.length, 3157, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2895, 'public tools');
+assert.equal(catalog.tools.filter((tool) => tool.category === 'Environment').length, 84, 'Environment count');
 assert.equal(catalog.tools.filter((tool) => tool.slug === slug).length, 1, 'the slug appears exactly once');
 
 // ---- The slug, name and aliases stay unique across every record.
