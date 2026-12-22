@@ -194,8 +194,8 @@ assert.equal(record.description.indexOf("Turn a session's duration"), 0, 'descri
 assert.ok(record.method.length > 800, 'the method explains the arithmetic');
 
 // ---- Catalog totals and the category this tool joins.
-assert.equal(catalog.tools.length, 3142, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2880, 'public tools');
+assert.equal(catalog.tools.length, 3143, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2881, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Health').length, 64, 'Health count');
 
 // ---- Page contract.

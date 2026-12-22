@@ -250,9 +250,9 @@ const pageDirs = fs.readdirSync(path.join(root, 'frontend', 'tools'), { withFile
   .filter((entry) => entry.isDirectory()).length;
 assert.equal(catalog.tools.filter((tool) => tool.listed !== false).length, pageDirs,
   'every listed tool record has a page');
-assert.equal(catalog.tools.length, 3142, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2880, 'public tools');
-assert.equal(catalog.tools.filter((tool) => tool.category === 'Encoding').length, 82,
+assert.equal(catalog.tools.length, 3143, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2881, 'public tools');
+assert.equal(catalog.tools.filter((tool) => tool.category === 'Encoding').length, 83,
   'Encoding count');
 const record = catalog.tools.find((tool) => tool.slug === slug);
 assert.ok(record, 'catalog record missing');

@@ -467,8 +467,8 @@ for (let trial = 0; trial < 300; trial += 1) {
 const catalog = JSON.parse(fs.readFileSync(path.join(root, 'frontend/assets/tool-catalog.json'), 'utf8'));
 const record = catalog.tools.find((tool) => tool.slug === slug);
 assert.ok(record, 'catalog record missing');
-assert.equal(catalog.tools.length, 3142, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed !== false).length, 2880, 'public tools');
+assert.equal(catalog.tools.length, 3143, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed !== false).length, 2881, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Developer').length, 84, 'Developer count');
 assert.equal(catalog.tools.filter((tool) => tool.slug === slug).length, 1, 'the slug appears once');
 assert.equal(record.name, 'Go Build Constraint Evaluator');
