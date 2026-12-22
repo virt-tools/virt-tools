@@ -339,8 +339,8 @@ for (const [date, time, lon, message] of refusals) {
 const catalog = JSON.parse(fs.readFileSync(path.join(root, 'frontend/assets/tool-catalog.json'), 'utf8'));
 const pageDirs = fs.readdirSync(path.join(root, 'frontend', 'tools'), { withFileTypes: true })
   .filter((entry) => entry.isDirectory()).length;
-assert.equal(catalog.tools.length, 3145, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed !== false).length, 2883, 'public tools');
+assert.equal(catalog.tools.length, 3146, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed !== false).length, 2884, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.listed !== false).length, pageDirs,
   'every listed tool record has a page');
 const record = catalog.tools.find((tool) => tool.slug === slug);
@@ -410,7 +410,7 @@ for (const tool of catalog.tools) {
   assert.ok(!/mars[- ]time|mars sol|martian time|airy mean time|\bmsd\b|\blmst\b|\bltst\b|mars24/i.test(blob),
     'no other tool claims Mars time: ' + tool.slug);
 }
-assert.equal(catalog.tools.filter((tool) => tool.category === 'Time').length, 83, 'Time count');
+assert.equal(catalog.tools.filter((tool) => tool.category === 'Time').length, 84, 'Time count');
 
 // ---- Page contract: shared assets, labelled controls, no storage or network.
 const markupIds = new Set([...html.matchAll(/\sid="([^"]+)"/g)].map((match) => match[1]));

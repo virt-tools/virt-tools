@@ -151,8 +151,8 @@ assert.ok(/<label[^>]*for="in-minutes"/.test(html), 'the time is labelled');
 assert.ok(html.includes('aria-live="polite"'), 'results are announced');
 assert.ok(html.includes('two-thirds on the lid'), 'the split is explained');
 
-assert.equal(catalog.tools.length, 3145, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2883, 'public tools');
+assert.equal(catalog.tools.length, 3146, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2884, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Food').length, 79, 'Food count');
 
 console.log(`${slug}: ${record.testCases.length} catalog cases, ${PUBLISHED.length} published examples, ${sweep} diameter/temperature pairs, ${C.MAX_MINUTES} batch checks and the page contract ok`);

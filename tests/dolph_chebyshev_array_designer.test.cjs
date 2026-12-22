@@ -459,8 +459,8 @@ for (const alias of ['Dolph-Chebyshev Array Designer', 'Chebyshev Taper Calculat
 for (const tag of ['communications-engineering', 'dolph-chebyshev', 'sidelobe', 'amplitude-taper']) {
   assert.ok(record.tags.includes(tag), 'tag present: ' + tag);
 }
-assert.equal(catalog.tools.length, 3145, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2883, 'public tools');
+assert.equal(catalog.tools.length, 3146, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2884, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Communications Engineering').length, 84, 'Communications Engineering count');
 
 // ---------- The slug, name and aliases are unique across every record.

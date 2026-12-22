@@ -284,9 +284,9 @@ for (const tag of ['mmwr', 'mmwr-week', 'epi-week', 'epidemiologic-week', 'cdc-c
 }
 
 // ---- Catalog totals and the category this tool joins.
-assert.equal(catalog.tools.length, 3145, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2883, 'public tools');
-assert.equal(catalog.tools.filter((tool) => tool.category === 'Time').length, 83, 'Time count');
+assert.equal(catalog.tools.length, 3146, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2884, 'public tools');
+assert.equal(catalog.tools.filter((tool) => tool.category === 'Time').length, 84, 'Time count');
 
 // ---- Page contract.
 assert.ok(/<h1>MMWR Week Calculator<\/h1>/.test(html), 'heading');
