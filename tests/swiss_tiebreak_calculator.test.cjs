@@ -345,8 +345,8 @@ assert.deepEqual(counts, { golden: 6, boundary: 5, validation: 12 });
 assert.equal(record.testCases.length, 23);
 
 // ---- Catalog totals and uniqueness.
-assert.equal(catalog.tools.length, 3144, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2882, 'public tools');
+assert.equal(catalog.tools.length, 3145, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2883, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Sports & Outdoors').length, 82, 'Sports & Outdoors count');
 assert.equal(catalog.tools.filter((tool) => tool.slug === slug).length, 1, 'slug appears once');
 assert.equal(catalog.tools.filter((tool) => tool.name === record.name).length, 1, 'name appears once');
