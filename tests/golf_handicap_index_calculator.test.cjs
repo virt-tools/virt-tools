@@ -31,8 +31,8 @@ const refused = (rounds, low, pattern) => {
 const catalog = JSON.parse(fs.readFileSync(path.join(root, 'frontend/assets/tool-catalog.json'), 'utf8'));
 const record = catalog.tools.find((tool) => tool.slug === slug);
 assert.ok(record, 'catalog record missing');
-assert.equal(catalog.tools.length, 3143, 'catalog total');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2881, 'public total');
+assert.equal(catalog.tools.length, 3144, 'catalog total');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2882, 'public total');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Sports & Outdoors').length, 82, 'Sports & Outdoors count');
 assert.equal(record.name, 'Golf Handicap Index Calculator');
 assert.equal(record.category, 'Sports & Outdoors');
