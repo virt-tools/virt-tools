@@ -227,8 +227,8 @@ for (const testCase of entry.testCases) {
 }
 
 // ---- Catalog totals and the Environment count.
-assert.equal(catalog.tools.length, 3152, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2890, 'public tools');
+assert.equal(catalog.tools.length, 3153, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2891, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Environment').length, 83,
   'Environment count');
 

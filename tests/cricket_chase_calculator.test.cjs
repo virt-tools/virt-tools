@@ -185,8 +185,8 @@ for (const other of catalog.tools) {
 }
 
 // ---- Counts the release ships.
-assert.equal(catalog.tools.length, 3152, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2890, 'public tools');
+assert.equal(catalog.tools.length, 3153, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2891, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Sports & Outdoors').length, 82,
   'Sports & Outdoors count');
 

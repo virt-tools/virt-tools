@@ -137,9 +137,9 @@ assert.equal(failure({ people: '-2' }), 'Enter the number of people as a whole n
 assert.equal(failure({ days: 'two' }), 'Enter the days to cover as a whole number from 1 to 30; "two" is not a whole number.');
 
 // ---- Catalog record: counts, cases and metadata.
-assert.equal(catalog.tools.length, 3152, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2890, 'public tools');
-assert.equal(catalog.tools.filter((tool) => tool.category === 'Safety & Emergency').length, 62,
+assert.equal(catalog.tools.length, 3153, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2891, 'public tools');
+assert.equal(catalog.tools.filter((tool) => tool.category === 'Safety & Emergency').length, 63,
   'Safety & Emergency count');
 assert.equal(record.category, 'Safety & Emergency');
 assert.equal(record.subcategory, 'Planning');

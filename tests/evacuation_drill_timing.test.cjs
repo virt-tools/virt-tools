@@ -234,9 +234,9 @@ for (const alias of record.aliases) {
 }
 
 const publicCount = catalog.tools.filter((tool) => tool.listed).length;
-assert.equal(catalog.tools.length, 3152, 'catalog records');
-assert.equal(publicCount, 2890, 'public total');
-assert.equal(catalog.tools.filter((tool) => tool.category === 'Safety & Emergency').length, 62, 'Safety & Emergency count');
+assert.equal(catalog.tools.length, 3153, 'catalog records');
+assert.equal(publicCount, 2891, 'public total');
+assert.equal(catalog.tools.filter((tool) => tool.category === 'Safety & Emergency').length, 63, 'Safety & Emergency count');
 assert.equal(catalog.tools.filter((tool) => tool.slug === slug).length, 1, 'the slug appears once');
 
 console.log('evacuation drill timing: ' + record.testCases.length

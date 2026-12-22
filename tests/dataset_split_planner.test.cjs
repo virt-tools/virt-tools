@@ -347,8 +347,8 @@ assert.ok(!/form\.action|fetch\(|XMLHttpRequest/.test(html), 'the page never sen
 assert.ok(!/innerHTML|outerHTML|document\.write/.test(html), 'the page builds no HTML strings');
 
 // Growth pins for this cycle.
-assert.equal(catalog.tools.length, 3152, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2890, 'public tools');
+assert.equal(catalog.tools.length, 3153, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2891, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Data').length, 83, 'Data count');
 
 console.log(`${slug}: ${record.testCases.length} catalog cases (${replayedFields} fields), ` +
