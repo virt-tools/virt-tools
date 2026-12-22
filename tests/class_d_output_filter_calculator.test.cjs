@@ -166,8 +166,8 @@ assert.match(record.sources[0].url, /^https:\/\/www\.ti\.com\/lit\/an\/sloa119b\
 assert.ok(/\bLC Filter Design\b/.test(record.sources[0].title), 'the source names the note');
 assert.ok(!/\bbearer\b/i.test(JSON.stringify(record)), 'no feedback identifiers');
 
-assert.equal(catalog.tools.length, 3161, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2899, 'public tools');
+assert.equal(catalog.tools.length, 3162, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2900, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Audio').length, 83, 'Audio count');
 
 // ---- Every catalog case replays through the same core the page uses.

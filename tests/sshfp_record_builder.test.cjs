@@ -45,9 +45,9 @@ for (const source of record.sources) {
   assert.ok(source.title.length > 40, 'the source titles describe what they support');
 }
 
-assert.equal(catalog.tools.length, 3161, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2899, 'public tools');
-assert.equal(catalog.tools.filter((tool) => tool.category === 'Networking').length, 84, 'Networking count');
+assert.equal(catalog.tools.length, 3162, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2900, 'public tools');
+assert.equal(catalog.tools.filter((tool) => tool.category === 'Networking').length, 85, 'Networking count');
 assert.equal(catalog.tools.filter((tool) => tool.slug === slug).length, 1, 'the slug appears once');
 
 // The slug, name and aliases must not be shared with another record.

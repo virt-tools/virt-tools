@@ -195,8 +195,8 @@ for (const id of ['cb-form', 'cb-err', 'cb-out', 'reset', 'submit']) {
 assert.ok(html.includes('125 m'), 'the rule of thumb is stated');
 
 const publicCount = catalog.tools.filter((tool) => tool.listed).length;
-assert.equal(catalog.tools.length, 3161, 'catalog total');
-assert.equal(publicCount, 2899, 'public total');
+assert.equal(catalog.tools.length, 3162, 'catalog total');
+assert.equal(publicCount, 2900, 'public total');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Environment').length, 84, 'Environment count');
 
 console.log('cloud-base-lcl: ' + fixture.cases.length + ' catalog cases, the Fraction fixture, the unit identities, 300 seeded draws and the page contracts passed');
