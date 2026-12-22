@@ -287,8 +287,8 @@ assert.ok(/NoiseBarrierCore\.calculate\(collect\(\)\)/.test(html), 'the wiring c
 assert.equal((html.match(/barrier-core:start/g) || []).length, 1, 'one core start marker');
 
 // Growth pins for this cycle.
-assert.equal(catalog.tools.length, 3147, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2885, 'public tools');
+assert.equal(catalog.tools.length, 3148, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2886, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Environment').length, 83, 'Environment count');
 
 console.log(`${slug}: ${record.testCases.length} catalog cases (${replayedFields} fields), ` +
