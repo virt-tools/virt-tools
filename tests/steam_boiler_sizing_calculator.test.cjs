@@ -442,8 +442,8 @@ for (const tool of catalog.tools) {
     .join(' ');
   assert.ok(!capability.test(haystack), 'no duplicate capability: ' + tool.slug);
 }
-assert.equal(catalog.tools.length, 3162, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2900, 'public total');
+assert.equal(catalog.tools.length, 3163, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2901, 'public total');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Home Systems').length, 84, 'Home Systems count');
 
 // ---- Replay every catalog case.

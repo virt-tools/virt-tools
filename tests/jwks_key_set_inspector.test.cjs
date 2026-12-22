@@ -158,8 +158,8 @@ for (const other of catalog.tools) {
   assert.notEqual(other.name.toLowerCase(), record.name.toLowerCase(), 'name is unique: ' + other.slug);
 }
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Security').length, 80, 'Security count');
-assert.equal(catalog.tools.length, 3162, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2900, 'public tools');
+assert.equal(catalog.tools.length, 3163, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2901, 'public tools');
 assert.ok(fs.existsSync(path.join(root, 'frontend/assets/tool-meta', slug + '.json')), 'tool metadata exists');
 
 console.log('jwks-key-set-inspector: all checks passed');

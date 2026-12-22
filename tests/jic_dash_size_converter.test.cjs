@@ -247,8 +247,8 @@ for (const tool of catalog.tools) {
 }
 
 // ---- Counts the release ships.
-assert.equal(catalog.tools.length, 3162, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2900, 'public tools');
+assert.equal(catalog.tools.length, 3163, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2901, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Converters').length, 84, 'Converters count');
 
 // ---- The page stays self-contained, offline, keyboard accessible and mobile safe.
