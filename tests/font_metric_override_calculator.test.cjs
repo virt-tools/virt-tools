@@ -251,7 +251,7 @@ for (const key of ['targetFamily', 'targetUnitsPerEm', 'targetAscent', 'targetDe
 }
 
 const publicCount = catalog.tools.filter((tool) => tool.listed).length;
-assert.equal(publicCount, 2886, 'public total');
+assert.equal(publicCount, 2887, 'public total');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Design').length, 84, 'Design count');
 
 console.log('font-metric-override: ' + fixture.cases.length + ' catalog cases, ' + accepted + ' sweep pairs, the Fraction fixture, the line box and width identities and page contracts passed');

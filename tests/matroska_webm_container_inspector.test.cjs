@@ -380,9 +380,9 @@ assert.ok(html.includes('readAsArrayBuffer'), 'the file is read locally');
 assert.ok(!/form\.action|fetch\(|XMLHttpRequest/.test(html), 'the page never sends the file');
 
 // Growth pins for this cycle.
-assert.equal(catalog.tools.length, 3148, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2886, 'public tools');
-assert.equal(catalog.tools.filter((tool) => tool.category === 'Video').length, 79, 'Video count');
+assert.equal(catalog.tools.length, 3149, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2887, 'public tools');
+assert.equal(catalog.tools.filter((tool) => tool.category === 'Video').length, 80, 'Video count');
 
 console.log(`${slug}: ${record.testCases.length} catalog cases, EBML walking, track fields, `
   + 'truncation, refusals and the page contract ok');
