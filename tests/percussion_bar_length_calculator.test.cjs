@@ -19,9 +19,9 @@ vm.runInContext(core + '\nmodule.exports = PercussionBarCore;', sandbox);
 const C = sandbox.module.exports;
 
 const catalog = JSON.parse(fs.readFileSync(path.join(root, 'frontend/assets/tool-catalog.json'), 'utf8'));
-assert.equal(catalog.tools.length, 3150, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2888, 'public tools');
-assert.equal(catalog.tools.filter((tool) => tool.category === 'Music').length, 79, 'Music count');
+assert.equal(catalog.tools.length, 3151, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2889, 'public tools');
+assert.equal(catalog.tools.filter((tool) => tool.category === 'Music').length, 80, 'Music count');
 const matches = catalog.tools.filter((tool) => tool.slug === slug);
 assert.equal(matches.length, 1, 'catalog slug must exist exactly once');
 const entry = matches[0];

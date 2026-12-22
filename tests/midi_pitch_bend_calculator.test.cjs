@@ -219,8 +219,8 @@ for (const tool of catalog.tools) {
     assert.ok(!(tool.tags || []).includes(tag), 'tag is not already taken: ' + tag + ' on ' + tool.slug);
   }
 }
-assert.equal(catalog.tools.filter((tool) => tool.category === 'Music').length, 79, 'Music count');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2888, 'public tools');
+assert.equal(catalog.tools.filter((tool) => tool.category === 'Music').length, 80, 'Music count');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2889, 'public tools');
 
 // ---- Replay every case stored in the record.
 for (const item of record.testCases) {
