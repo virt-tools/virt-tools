@@ -175,9 +175,9 @@ for (const other of catalog.tools) {
 }
 
 // ---- Counts the release ships.
-assert.equal(catalog.tools.length, 3163, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2901, 'public tools');
-assert.equal(catalog.tools.filter((tool) => tool.category === 'Crafts & Hobbies').length, 80,
+assert.equal(catalog.tools.length, 3164, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2902, 'public tools');
+assert.equal(catalog.tools.filter((tool) => tool.category === 'Crafts & Hobbies').length, 81,
   'Crafts & Hobbies count');
 
 // ---- Page contract: labels, live region, layout and offline behaviour.

@@ -161,9 +161,9 @@ assert.equal(new Set(record.aliases).size, record.aliases.length, 'aliases are i
 for (const alias of ['Wrapping Paper Calculator', 'wrapping paper size calculator']) {
   assert.ok(record.aliases.includes(alias), 'alias present: ' + alias);
 }
-assert.equal(catalog.tools.length, 3163, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2901, 'public tools');
-assert.equal(catalog.tools.filter((tool) => tool.category === 'Crafts & Hobbies').length, 80,
+assert.equal(catalog.tools.length, 3164, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2902, 'public tools');
+assert.equal(catalog.tools.filter((tool) => tool.category === 'Crafts & Hobbies').length, 81,
   'Crafts & Hobbies count');
 
 const owners = new Map();

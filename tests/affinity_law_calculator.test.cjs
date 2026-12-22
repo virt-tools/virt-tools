@@ -48,8 +48,8 @@ assert.ok(record.sources.some((source) => source.url.includes('engineeringtoolbo
   'Engineering ToolBox affinity-law source');
 assert.ok(record.sources.some((source) => source.url.includes('Affinity_laws')), 'Wikipedia affinity-law source');
 
-assert.equal(catalog.tools.length, 3163, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2901, 'public tools');
+assert.equal(catalog.tools.length, 3164, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2902, 'public tools');
 assert.equal(
   catalog.tools.filter((tool) => tool.category === 'Mechanical & Structural Engineering').length,
   80,

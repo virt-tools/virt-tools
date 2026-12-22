@@ -182,8 +182,8 @@ for (const grade of C.GRADES) {
 const catalog = JSON.parse(fs.readFileSync(path.join(root, 'frontend/assets/tool-catalog.json'), 'utf8'));
 const record = catalog.tools.find((tool) => tool.slug === slug);
 assert.ok(record, 'catalog record missing');
-assert.equal(catalog.tools.length, 3163, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2901, 'public tools');
+assert.equal(catalog.tools.length, 3164, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2902, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'IT & Networking').length, 85, 'IT & Networking count');
 assert.equal(record.name, 'Fiber Ethernet Reach Checker');
 assert.equal(record.category, 'IT & Networking');
