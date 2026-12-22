@@ -360,8 +360,8 @@ for (const tool of catalog.tools) {
 }
 
 // ---- Counts the release ships.
-assert.equal(catalog.tools.length, 3155, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2893, 'public tools');
+assert.equal(catalog.tools.length, 3156, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2894, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Home & Garden').length, 81, 'Home & Garden count');
 
 // ---- The page stays self-contained, offline, keyboard accessible and mobile safe.
