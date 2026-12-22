@@ -186,9 +186,9 @@ assert.equal(failure({ piStation: '0+100' }),
   'The curve starts before station 0: move the PI forward by at least the tangent length.');
 
 // ---- Catalog record: counts, cases and metadata.
-assert.equal(catalog.tools.length, 3153, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2891, 'public tools');
-assert.equal(catalog.tools.filter((tool) => tool.category === 'Civil & Geotechnical Engineering').length, 81,
+assert.equal(catalog.tools.length, 3154, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2892, 'public tools');
+assert.equal(catalog.tools.filter((tool) => tool.category === 'Civil & Geotechnical Engineering').length, 82,
   'Civil & Geotechnical Engineering count');
 assert.equal(record.category, 'Civil & Geotechnical Engineering');
 assert.equal(record.subcategory, 'Estimation & calculation');
