@@ -329,9 +329,9 @@ assert.equal(short.utilizationPct, 100.0);
 const catalog = JSON.parse(fs.readFileSync(path.join(root, 'frontend/assets/tool-catalog.json'), 'utf8'));
 const record = catalog.tools.find((tool) => tool.slug === slug);
 assert.ok(record, 'catalog record missing');
-assert.equal(catalog.tools.length, 3160, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed !== false).length, 2898, 'public tools');
-assert.equal(catalog.tools.filter((tool) => tool.category === 'IT & Networking').length, 84,
+assert.equal(catalog.tools.length, 3161, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed !== false).length, 2899, 'public tools');
+assert.equal(catalog.tools.filter((tool) => tool.category === 'IT & Networking').length, 85,
   'IT & Networking count');
 assert.equal(catalog.tools.filter((tool) => tool.slug === slug).length, 1, 'the slug appears once');
 assert.equal(record.name, 'Memcached Slab Class Calculator');

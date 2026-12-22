@@ -1,0 +1,743 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<script src="/assets/theme-init.js"></script>
+<title>PTP Message Decoder &mdash; Virtual Tools</title>
+<meta name="description" content="Decode a PTPv2 (IEEE 1588) message from its hex bytes: the 34-byte header with transportSpecific, message type, version, length, domain, flags, correctionField in nanoseconds, clock identity and sequence ID, plus the payload of Sync, Follow_Up, Delay_Req, Delay_Resp, Pdelay and Announce messages, Signaling and Management TLVs.">
+<link rel="stylesheet" href="/assets/style.css">
+<style>
+.field{display:flex;flex-direction:column;gap:6px;margin:0}
+textarea#hex{box-sizing:border-box;width:100%;min-height:96px;max-width:720px;padding:10px 12px;border-radius:8px;
+  border:1px solid var(--border,#2a2f3a);background:var(--bg-elev,#171a21);color:var(--text,#e6e6e6);
+  font-family:ui-monospace,monospace;font-size:15px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere;
+  resize:vertical;outline:none}
+textarea#hex:focus-visible{outline:2px solid var(--accent,#6ea8fe);outline-offset:1px}
+textarea#hex::placeholder{color:var(--text-dim,#9aa3b2)}
+.hint{color:var(--text-dim,#9aa3b2);font-size:12.5px;margin:10px 0 0;line-height:1.45;max-width:720px}
+.actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:12px 0 0}
+.actions button{font:inherit;font-weight:600;padding:10px 22px;border-radius:8px;border:1px solid var(--accent,#6ea8fe);background:var(--accent,#6ea8fe);color:var(--bg,#0b1017);cursor:pointer;min-height:44px}
+.actions button:hover{filter:brightness(1.08)}
+.actions button:focus-visible{outline:3px solid var(--accent,#6ea8fe);outline-offset:2px}
+.err{color:var(--bad,#f87171);font-size:13px;margin:10px 0 0;min-height:1.2em;overflow-wrap:anywhere}
+.out{background:var(--bg-elev,#171a21);border:1px solid var(--border,#2a2f3a);border-radius:10px;padding:16px;margin:16px 0 0}
+.out .label{text-align:center;font-size:11px;letter-spacing:.09em;text-transform:uppercase;color:var(--text-dim,#9aa3b2)}
+.out .big{font-size:clamp(1.15rem,5vw,1.6rem);font-weight:800;text-align:center;padding:2px 0 4px;overflow-wrap:anywhere;line-height:1.35}
+.out .sub{text-align:center;color:var(--text-dim,#9aa3b2);font-size:13px;margin:6px 0 0;line-height:1.45;overflow-wrap:anywhere}
+.summary{display:grid;grid-template-columns:minmax(130px,34%) minmax(0,1fr);gap:0;margin:16px 0 0;font-size:13.5px}
+.summary dt{color:var(--text-dim,#9aa3b2);padding:7px 10px 7px 0;border-bottom:1px solid var(--border,#2a2f3a)}
+.summary dd{margin:0;padding:7px 0;border-bottom:1px solid var(--border,#2a2f3a);font-family:ui-monospace,monospace;overflow-wrap:anywhere}
+.attr-head{font-size:11px;letter-spacing:.09em;text-transform:uppercase;color:var(--text-dim,#9aa3b2);margin:18px 0 6px}
+.attrs{margin:0;padding:0;list-style:none;display:grid;gap:8px}
+.attrs li{border:1px solid var(--border,#2a2f3a);border-radius:8px;padding:9px 11px}
+.attr-top{display:flex;justify-content:space-between;gap:10px;align-items:baseline;font-size:13px;font-weight:600}
+.attr-top .len{color:var(--text-dim,#9aa3b2);font-weight:400;font-size:12px;white-space:nowrap}
+.attr-value{font-family:ui-monospace,monospace;font-size:13px;margin:4px 0 0;overflow-wrap:anywhere}
+.notes{margin:14px 0 0;padding:0;list-style:none;display:grid;gap:6px}
+.notes li{font-size:12.5px;line-height:1.45;color:var(--text-dim,#9aa3b2);padding-left:14px;position:relative;overflow-wrap:anywhere}
+.notes li::before{content:"i";position:absolute;left:0;color:var(--accent,#6ea8fe);font-weight:700}
+.notes li.warn::before{content:"!";color:var(--warn,#fbbf24)}
+.empty{color:var(--text-dim,#9aa3b2);font-size:13px;line-height:1.5;margin:14px 0 0}
+.note{color:var(--text-dim,#9aa3b2);font-size:12.5px;line-height:1.55;margin:18px 0 0;max-width:820px}
+@media (max-width:560px){
+  .actions button{flex:1 1 auto}
+  .summary{grid-template-columns:minmax(0,1fr);font-size:13px}
+  .summary dt{padding:8px 0 0;border-bottom:0}
+  .summary dd{padding:2px 0 8px;border-bottom:1px solid var(--border,#2a2f3a)}
+}
+</style>
+</head>
+<body>
+<div id="site-header"></div>
+<main>
+<div class="tool-header">
+<h1>PTP Message Decoder</h1>
+<p>Paste the bytes of a PTPv2 (IEEE 1588) message and read its version, message type and domain, the flags, the correction field in nanoseconds, the source clock identity and sequence ID, and the fields of the Sync, Follow_Up, Delay_Req, Delay_Resp, Pdelay, Announce, Signaling or Management body.</p>
+</div>
+<div class="panel">
+<form id="ptp-form" novalidate>
+<div class="field">
+<label for="hex">PTP message bytes (hex)</label>
+<textarea id="hex" rows="4" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="00 02 00 2c 00 00 02 00 ..."></textarea>
+</div>
+<p class="hint">34 bytes or more. Start at the transportSpecific octet, not at the Ethernet, IP or UDP headers around it. Spaces, colons, commas, line breaks and dump offset labels are ignored, so a tcpdump -x line or a Wireshark hex pane pastes straight in. Press Ctrl+Enter or use the button to decode.</p>
+<div class="err" id="err" role="alert" aria-live="polite"></div>
+<div class="actions">
+<button type="submit">Decode</button>
+</div>
+</form>
+<div class="out" id="out" aria-live="polite" aria-atomic="true"></div>
+<p class="note" id="method">The common header is read at the offsets IEEE 1588-2008 clause 13.3 gives it: one octet split into the 4-bit transportSpecific and the 4-bit messageType, one octet split into the high-nibble minorVersionPTP (reserved in 1588-2008) and the low-nibble versionPTP, then the 16-bit messageLength, domainNumber, the octet that is reserved in 1588-2008 and minorSdoId in 1588-2019, the 16-bit flag field, the 64-bit correctionField, messageTypeSpecific, the 8-octet clockIdentity and 16-bit portNumber of the sourcePortIdentity, sequenceId, controlField and logMessageInterval. The correctionField is a signed 64-bit integer in units of 2^-16 ns and is shown in nanoseconds with its raw integer value; a timestamp is a 48-bit seconds count from the PTP epoch of 1970-01-01 in TAI plus a 32-bit nanoseconds count, and is not converted to a UTC calendar date because PTP keeps TAI. Message bodies follow clause 13.6 to 13.13: originTimestamp on Sync, Delay_Req and Pdelay_Req, preciseOriginTimestamp on Follow_Up, receiveTimestamp and requestingPortIdentity on Delay_Resp, requestReceiptTimestamp on Pdelay_Resp, responseOriginTimestamp on Pdelay_Resp_Follow_Up, and the clock quality, grandmaster identity, stepsRemoved and timeSource fields on Announce. Signaling and Management carry a targetPortIdentity and a TLV list that is shown as type, length and raw value bytes without decoding each TLV. Flags are named from IEEE 1588-2008 Table 20; clockAccuracy values from Table 6 and timeSource values from Table 7. Only PTP version 2 is read; PTPv1 has a different header. Bytes past the declared message length are reported and ignored, as Annex D padding. Everything is calculated in the browser; nothing is sent, stored or uploaded.</p>
+</div>
+</main>
+<script src="/assets/app.js"></script>
+<script>
+/* ptp-message-core:start */
+var PtpMessageCore = (function(){
+  "use strict";
+  var HEADER_BYTES = 34;
+  var MAX_BYTES = 1500;
+
+  var TYPES = {
+    0: "Sync", 1: "Delay_Req", 2: "Pdelay_Req", 3: "Pdelay_Resp",
+    8: "Follow_Up", 9: "Delay_Resp", 10: "Pdelay_Resp_Follow_Up",
+    11: "Announce", 12: "Signaling", 13: "Management"
+  };
+  var MIN_BYTES = {0: 44, 1: 44, 2: 54, 3: 54, 8: 44, 9: 54, 10: 54, 11: 64, 12: 44, 13: 48};
+  var CONTROL = {0: "Sync", 1: "Delay_Req", 2: "Follow_Up", 3: "Delay_Resp", 4: "Management", 5: "All others"};
+  var EXPECTED_CONTROL = {0: 0, 1: 1, 8: 2, 9: 3, 13: 4, 2: 5, 3: 5, 10: 5, 11: 5, 12: 5};
+
+  var FLAGS = [
+    [0x0100, "alternateMasterFlag"],
+    [0x0200, "twoStepFlag"],
+    [0x0400, "unicastFlag"],
+    [0x2000, "profileSpecific1"],
+    [0x4000, "profileSpecific2"],
+    [0x8000, "secureFlag"],
+    [0x0001, "leap61"],
+    [0x0002, "leap59"],
+    [0x0004, "currentUtcOffsetValid"],
+    [0x0008, "ptpTimescale"],
+    [0x0010, "timeTraceable"],
+    [0x0020, "frequencyTraceable"],
+    [0x0040, "synchronizationUncertain"]
+  ];
+  var RESERVED_FLAGS = 0x1800;
+
+  var ACCURACY = {
+    0x20: "25 ns", 0x21: "100 ns", 0x22: "250 ns", 0x23: "1 us", 0x24: "2.5 us",
+    0x25: "10 us", 0x26: "25 us", 0x27: "100 us", 0x28: "250 us", 0x29: "1 ms",
+    0x2a: "2.5 ms", 0x2b: "10 ms", 0x2c: "25 ms", 0x2d: "100 ms", 0x2e: "250 ms",
+    0x2f: "1 s", 0x30: "10 s", 0x31: "worse than 10 s", 0xfe: "unknown"
+  };
+  var TIMESOURCE = {
+    0x10: "atomic clock", 0x20: "GPS", 0x30: "terrestrial radio", 0x40: "PTP",
+    0x50: "NTP", 0x60: "hand set", 0x90: "other", 0xa0: "internal oscillator"
+  };
+  var TLV_TYPES = {
+    1: "MANAGEMENT", 2: "MANAGEMENT_ERROR_STATUS", 3: "ORGANIZATION_EXTENSION",
+    4: "REQUEST_UNICAST_TRANSMISSION", 5: "GRANT_UNICAST_TRANSMISSION",
+    6: "CANCEL_UNICAST_TRANSMISSION", 7: "ACKNOWLEDGE_CANCEL_UNICAST_TRANSMISSION",
+    8: "PATH_TRACE", 9: "ALTERNATE_TIME_OFFSET_INDICATOR"
+  };
+  var ACTIONS = ["GET", "SET", "RESPONSE", "COMMAND", "ACKNOWLEDGE"];
+
+  function fail(message){
+    throw new Error(message);
+  }
+
+  function has(object, key){
+    return Object.prototype.hasOwnProperty.call(object, key);
+  }
+
+  function byteHex(value){
+    var text = value.toString(16);
+    return text.length < 2 ? "0" + text : text;
+  }
+
+  function hexPrefix(value, width){
+    var text = value.toString(16);
+    while (text.length < width) text = "0" + text;
+    return "0x" + text;
+  }
+
+  function hex2(value){ return hexPrefix(value, 2); }
+  function hex4(value){ return hexPrefix(value, 4); }
+  function hex8(value){ return hexPrefix(value, 8); }
+  function nibbleHex(value){ return "0x" + value.toString(16); }
+
+  function hexBytes(bytes, from, to){
+    var parts = [];
+    for (var at = from; at < to; at += 1) parts.push(byteHex(bytes[at]));
+    return parts.join(" ");
+  }
+
+  function readU16(bytes, at){
+    return (bytes[at] * 256) + bytes[at + 1];
+  }
+
+  function readU32(bytes, at){
+    return ((bytes[at] * 16777216) + (bytes[at + 1] * 65536) + (bytes[at + 2] * 256) + bytes[at + 3]) >>> 0;
+  }
+
+  function readS16(bytes, at){
+    var value = readU16(bytes, at);
+    return value >= 32768 ? value - 65536 : value;
+  }
+
+  function readS64(bytes, at){
+    var value = 0n;
+    for (var index = 0; index < 8; index += 1){
+      value = (value << 8n) | BigInt(bytes[at + index]);
+    }
+    if (value >= (1n << 63n)) value -= (1n << 64n);
+    return value;
+  }
+
+  function padLeft(text, width, character){
+    while (text.length < width) text = character + text;
+    return text;
+  }
+
+  function clockIdentityText(bytes, at){
+    var parts = [];
+    for (var index = 0; index < 8; index += 1) parts.push(byteHex(bytes[at + index]));
+    return parts.join(":");
+  }
+
+  function parseBytes(input){
+    var raw = String(input == null ? "" : input);
+    if (!raw.trim()) fail("Paste the hex bytes of a PTP message, such as 00 02 00 2c 00 00 02 00.");
+    var tokens = raw.trim().split(/[\s,;]+/);
+    var bytes = [];
+    for (var index = 0; index < tokens.length; index += 1){
+      var token = tokens[index];
+      if (!token) continue;
+      if (token.charAt(token.length - 1) === ":"){
+        var label = token.slice(0, -1).replace(/^0x/i, "");
+        if (!/^[0-9a-f]+$/i.test(label)) fail("The offset label \"" + token + "\" is not hex.");
+        continue;
+      }
+      var groups = token.split(":");
+      for (var part = 0; part < groups.length; part += 1){
+        var body = groups[part].replace(/^0x/i, "");
+        if (!body || !/^[0-9a-f]+$/i.test(body)) fail("\"" + groups[part] + "\" is not a hex byte.");
+        if (body.length % 2) fail("\"" + groups[part] + "\" has an odd number of hex digits.");
+        for (var at = 0; at < body.length; at += 2){
+          bytes.push(parseInt(body.slice(at, at + 2), 16));
+        }
+      }
+      if (bytes.length > MAX_BYTES) fail("Paste at most 1,500 bytes (one PTP message).");
+    }
+    if (!bytes.length) fail("Paste the hex bytes of a PTP message, such as 00 02 00 2c 00 00 02 00.");
+    return bytes;
+  }
+
+  function transportName(value){
+    if (value === 0) return "IEEE 1588";
+    if (value === 1) return "IEEE 802.1AS (gPTP)";
+    if (value === 2) return "CMLDS";
+    return "profile specific";
+  }
+
+  function flagInfo(flagsRaw){
+    var names = [];
+    for (var index = 0; index < FLAGS.length; index += 1){
+      if ((flagsRaw & FLAGS[index][0]) !== 0) names.push(FLAGS[index][1]);
+    }
+    var reserved = flagsRaw & RESERVED_FLAGS;
+    var parts = names.slice();
+    if (reserved) parts.push("reserved bits " + hex4(reserved));
+    return {names: names, reserved: reserved, text: parts.length ? parts.join(", ") : "none"};
+  }
+
+  function accuracyText(code){
+    if (has(ACCURACY, code)) return hex2(code) + " - " + ACCURACY[code];
+    if (code >= 0x80 && code <= 0xfd) return hex2(code) + " - profile specific";
+    return hex2(code) + " - reserved";
+  }
+
+  function timeSourceText(code){
+    if (has(TIMESOURCE, code)) return hex2(code) + " - " + TIMESOURCE[code];
+    if (code >= 0xf0 && code <= 0xfe) return hex2(code) + " - profile specific";
+    return hex2(code) + " - reserved";
+  }
+
+  function logIntervalText(value){
+    if (value === 127) return "127 - not applicable";
+    if (value >= -30 && value <= 30){
+      var seconds = Math.pow(2, value);
+      if (seconds >= 1) return value + " - " + seconds + " s";
+      return value + " - " + (seconds * 1000).toFixed(3) + " ms";
+    }
+    return value + " - outside the range this page expands";
+  }
+
+  function correctionNsText(raw){
+    var negative = raw < 0n;
+    var magnitude = negative ? -raw : raw;
+    var units = ((magnitude * 1000000n) + 32768n) / 65536n;
+    var whole = units / 1000000n;
+    var fraction = units % 1000000n;
+    var text = whole.toString() + "." + padLeft(fraction.toString(), 6, "0");
+    if (negative && units !== 0n) text = "-" + text;
+    return text;
+  }
+
+  function readTimestamp(bytes, at, label, warnings){
+    var high = readU16(bytes, at);
+    var low = readU32(bytes, at + 2);
+    var seconds = (high * 4294967296) + low;
+    var nanoseconds = readU32(bytes, at + 6);
+    if (nanoseconds >= 1000000000) {
+      warnings.push(label + " has " + nanoseconds + " nanoseconds, above 999,999,999.");
+    }
+    var text = seconds + "." + padLeft(String(nanoseconds), 9, "0") + " s";
+    if (seconds === 0 && nanoseconds === 0) text += " (zero)";
+    return {
+      seconds: seconds,
+      nanoseconds: nanoseconds,
+      text: text,
+      rawHex: hexBytes(bytes, at, at + 10)
+    };
+  }
+
+  function readPortIdentity(bytes, at){
+    var identity = clockIdentityText(bytes, at);
+    var port = readU16(bytes, at + 8);
+    return {clockIdentity: identity, portNumber: port, text: identity + " port " + port};
+  }
+
+  function row(label, value, raw){
+    var item = {label: label, value: value};
+    if (raw) item.raw = raw;
+    return item;
+  }
+
+  function parseTlvs(bytes, start, end, warnings){
+    var list = [];
+    var offset = start;
+    while (offset < end){
+      if (end - offset < 4) {
+        fail("The TLV header at offset " + offset + " needs 4 bytes but only " + (end - offset) + " remain.");
+      }
+      var type = readU16(bytes, offset);
+      var length = readU16(bytes, offset + 2);
+      if (length % 2) warnings.push("The TLV at offset " + offset + " has an odd length (" + length + "); IEEE 1588 TLVs use an even length.");
+      if (offset + 4 + length > end) {
+        fail("The TLV at offset " + offset + " declares " + length + " bytes of value but only " + (end - offset - 4) + " remain.");
+      }
+      var shown = Math.min(length, 32);
+      var valueHex = hexBytes(bytes, offset + 4, offset + 4 + shown);
+      if (length > 32) valueHex += " ...";
+      var name = has(TLV_TYPES, type) ? TLV_TYPES[type] : "type " + hex4(type);
+      list.push({type: type, typeHex: hex4(type), name: name, length: length, valueHex: valueHex});
+      offset += 4 + length;
+    }
+    return list;
+  }
+
+  function decode(input){
+    var bytes = parseBytes(input);
+    if (bytes.length < HEADER_BYTES){
+      fail("A PTP message header is 34 bytes; " + bytes.length + " were pasted.");
+    }
+
+    var first = bytes[0];
+    var second = bytes[1];
+    var transportSpecific = first >> 4;
+    var typeNumber = first & 0x0f;
+    var versionMajor = second & 0x0f;
+    var versionMinor = second >> 4;
+    var messageLength = readU16(bytes, 2);
+    var domainNumber = bytes[4];
+    var octet5 = bytes[5];
+    var flagsRaw = readU16(bytes, 6);
+    var correctionRaw = readS64(bytes, 8);
+    var typeSpecific = readU32(bytes, 16);
+    var clockIdentity = clockIdentityText(bytes, 20);
+    var portNumber = readU16(bytes, 28);
+    var sequenceId = readU16(bytes, 30);
+    var controlField = bytes[32];
+    var logMessageInterval = bytes[33] >= 128 ? bytes[33] - 256 : bytes[33];
+
+    if (versionMajor !== 2){
+      fail("Only PTP version 2 is decoded; this message declares version " + versionMajor + ".");
+    }
+    if (!has(TYPES, typeNumber)){
+      fail("Message type " + typeNumber + " is reserved; IEEE 1588-2008 defines types 0 to 3 and 8 to 13.");
+    }
+    var typeName = TYPES[typeNumber];
+    if (messageLength < HEADER_BYTES){
+      fail("The declared message length is " + messageLength + " bytes, shorter than the 34-byte header.");
+    }
+    if (messageLength > bytes.length){
+      fail("The message declares " + messageLength + " bytes but only " + bytes.length + " were pasted.");
+    }
+    if (messageLength < MIN_BYTES[typeNumber]){
+      var article = typeName === "Announce" ? "An" : "A";
+      fail(article + " " + typeName + " message is at least " + MIN_BYTES[typeNumber] + " bytes; the declared length is " + messageLength + ".");
+    }
+
+    var warnings = [];
+    var notes = [];
+    var trailingBytes = bytes.length - messageLength;
+    if (trailingBytes) {
+      var tailCount = Math.min(trailingBytes, 32);
+      var tailHex = hexBytes(bytes, messageLength, messageLength + tailCount);
+      notes.push(trailingBytes + (trailingBytes === 1 ? " byte follows" : " bytes follow") + " the declared message length and are ignored (for example Ethernet padding). First bytes: " + tailHex + (trailingBytes > 32 ? " ..." : "") + ".");
+    }
+
+    var flags = flagInfo(flagsRaw);
+    var flagsText = flags.text;
+    if (flags.reserved) warnings.push("The flags field sets reserved bits (" + hex4(flags.reserved) + ").");
+    if ((flagsRaw & 0x8000) && versionMinor === 0) {
+      notes.push("secureFlag (0x8000) is defined in IEEE 1588-2019; this message is version 2.0.");
+    }
+    if (versionMinor === 0 && octet5 !== 0) {
+      notes.push("Octet 5 is reserved in IEEE 1588-2008 (minorSdoId in IEEE 1588-2019); it is " + octet5 + " here.");
+    }
+    if (versionMinor === 0 && typeSpecific !== 0) {
+      notes.push("messageTypeSpecific is reserved in IEEE 1588-2008 (present in IEEE 1588-2019); it is " + hex8(typeSpecific) + " here.");
+    }
+    if (versionMinor > 1) {
+      notes.push("minorVersionPTP is " + versionMinor + "; the page reads the version 2 header and message layout.");
+    }
+
+    var controlName = has(CONTROL, controlField) ? CONTROL[controlField] : "reserved";
+    if (!has(CONTROL, controlField)) {
+      warnings.push("The control field " + controlField + " is outside the values 0 to 5 that IEEE 1588-2008 assigns.");
+    } else if (EXPECTED_CONTROL[typeNumber] !== controlField) {
+      notes.push("The control field is " + controlField + " (" + controlName + ") but a " + typeName + " message uses " + EXPECTED_CONTROL[typeNumber] + " (" + CONTROL[EXPECTED_CONTROL[typeNumber]] + ").");
+    }
+
+    var correctionNs = correctionNsText(correctionRaw);
+    var correctionText = correctionNs + " ns";
+    var unsignedCorrection = correctionRaw < 0n ? (1n << 64n) + correctionRaw : correctionRaw;
+    var correctionHex = "0x" + padLeft(unsignedCorrection.toString(16), 16, "0");
+
+    var body = {};
+    var bodyRows = [];
+    var tlvs = [];
+    var stamp;
+    var port;
+    var identity;
+    var utcOffset;
+    var variance;
+    var tlvList;
+
+    if (typeNumber === 0) {
+      stamp = readTimestamp(bytes, 34, "The Sync origin timestamp", warnings);
+      body.originTimestamp = stamp;
+      bodyRows.push(row("Origin timestamp", stamp.text, "raw " + stamp.rawHex));
+      if ((flagsRaw & 0x0200) && stamp.seconds === 0 && stamp.nanoseconds === 0) {
+        notes.push("The two-step flag is set on this Sync and the origin timestamp is zero; the precise time arrives in a Follow_Up message.");
+      }
+    } else if (typeNumber === 1) {
+      stamp = readTimestamp(bytes, 34, "The Delay_Req origin timestamp", warnings);
+      body.originTimestamp = stamp;
+      bodyRows.push(row("Origin timestamp", stamp.text, "raw " + stamp.rawHex));
+      if (logMessageInterval !== 127) {
+        notes.push("Delay_Req messages use logMessageInterval 127 (not applicable); this message has " + logMessageInterval + ".");
+      }
+    } else if (typeNumber === 2) {
+      stamp = readTimestamp(bytes, 34, "The Pdelay_Req origin timestamp", warnings);
+      port = readPortIdentity(bytes, 44);
+      body.originTimestamp = stamp;
+      body.reservedPortIdentity = port;
+      bodyRows.push(row("Origin timestamp", stamp.text, "raw " + stamp.rawHex));
+      bodyRows.push(row("Reserved port identity", port.text));
+      if (port.clockIdentity !== "00:00:00:00:00:00:00:00" || port.portNumber !== 0) {
+        warnings.push("The reserved PortIdentity of a Pdelay_Req is not zero; IEEE 1588-2008 reserves these 10 bytes.");
+      }
+    } else if (typeNumber === 3) {
+      stamp = readTimestamp(bytes, 34, "The Pdelay_Resp request receipt timestamp", warnings);
+      port = readPortIdentity(bytes, 44);
+      body.requestReceiptTimestamp = stamp;
+      body.requestingPortIdentity = port;
+      bodyRows.push(row("Request receipt timestamp", stamp.text, "raw " + stamp.rawHex));
+      bodyRows.push(row("Requesting port identity", port.text));
+    } else if (typeNumber === 8) {
+      stamp = readTimestamp(bytes, 34, "The Follow_Up precise origin timestamp", warnings);
+      body.preciseOriginTimestamp = stamp;
+      bodyRows.push(row("Precise origin timestamp", stamp.text, "raw " + stamp.rawHex));
+    } else if (typeNumber === 9) {
+      stamp = readTimestamp(bytes, 34, "The Delay_Resp receive timestamp", warnings);
+      port = readPortIdentity(bytes, 44);
+      body.receiveTimestamp = stamp;
+      body.requestingPortIdentity = port;
+      bodyRows.push(row("Receive timestamp", stamp.text, "raw " + stamp.rawHex));
+      bodyRows.push(row("Requesting port identity", port.text));
+    } else if (typeNumber === 10) {
+      stamp = readTimestamp(bytes, 34, "The Pdelay_Resp_Follow_Up response origin timestamp", warnings);
+      port = readPortIdentity(bytes, 44);
+      body.responseOriginTimestamp = stamp;
+      body.requestingPortIdentity = port;
+      bodyRows.push(row("Response origin timestamp", stamp.text, "raw " + stamp.rawHex));
+      bodyRows.push(row("Requesting port identity", port.text));
+    } else if (typeNumber === 11) {
+      stamp = readTimestamp(bytes, 34, "The Announce origin timestamp", warnings);
+      utcOffset = readS16(bytes, 44);
+      identity = clockIdentityText(bytes, 53);
+      variance = readU16(bytes, 50);
+      body.originTimestamp = stamp;
+      body.currentUtcOffset = utcOffset;
+      body.grandmasterPriority1 = bytes[47];
+      body.grandmasterClockQuality = {
+        clockClass: bytes[48],
+        clockAccuracy: hex2(bytes[49]),
+        clockAccuracyText: accuracyText(bytes[49]),
+        offsetScaledLogVariance: variance,
+        offsetScaledLogVarianceHex: hex4(variance)
+      };
+      body.grandmasterPriority2 = bytes[52];
+      body.grandmasterIdentity = identity;
+      body.stepsRemoved = readU16(bytes, 61);
+      body.timeSource = hex2(bytes[63]);
+      body.timeSourceText = timeSourceText(bytes[63]);
+      bodyRows.push(row("Origin timestamp", stamp.text, "raw " + stamp.rawHex));
+      bodyRows.push(row("Current UTC offset", utcOffset + " s"));
+      bodyRows.push(row("GM priority 1", String(bytes[47])));
+      bodyRows.push(row("GM clock class", String(bytes[48])));
+      bodyRows.push(row("GM clock accuracy", accuracyText(bytes[49])));
+      bodyRows.push(row("GM log variance", hex4(variance) + " (" + variance + ")"));
+      bodyRows.push(row("GM priority 2", String(bytes[52])));
+      bodyRows.push(row("GM identity", identity));
+      bodyRows.push(row("Steps removed", String(readU16(bytes, 61))));
+      bodyRows.push(row("Time source", timeSourceText(bytes[63])));
+      if ((flagsRaw & 0x0004) === 0) notes.push("currentUtcOffset is present but currentUtcOffsetValid is clear, so receivers ignore it.");
+      if ((flagsRaw & 0x0008) === 0) notes.push("ptpTimescale is clear, so this Announce advertises the ARB timescale rather than PTP.");
+      if ((flagsRaw & 0x0001) && (flagsRaw & 0x0002)) warnings.push("Both leap61 and leap59 are set; a leap second cannot be inserted and deleted at the same time.");
+      if (bytes[46] !== 0) warnings.push("The reserved Announce octet at offset 46 is " + bytes[46] + ", not zero.");
+    } else if (typeNumber === 12) {
+      port = readPortIdentity(bytes, 34);
+      tlvList = parseTlvs(bytes, 44, messageLength, warnings);
+      tlvs = tlvList;
+      body.targetPortIdentity = port;
+      body.tlvs = tlvList;
+      bodyRows.push(row("Target port identity", port.text));
+      bodyRows.push(row("TLVs", String(tlvList.length)));
+      if (!tlvList.length) notes.push("This Signaling message carries no TLVs.");
+    } else if (typeNumber === 13) {
+      port = readPortIdentity(bytes, 34);
+      identity = bytes[46] & 0x0f;
+      tlvList = parseTlvs(bytes, 48, messageLength, warnings);
+      tlvs = tlvList;
+      body.targetPortIdentity = port;
+      body.startingBoundaryHops = bytes[44];
+      body.boundaryHops = bytes[45];
+      body.actionField = identity;
+      body.actionName = identity <= 4 ? ACTIONS[identity] : "unknown";
+      body.tlvs = tlvList;
+      bodyRows.push(row("Target port identity", port.text));
+      bodyRows.push(row("Starting boundary hops", String(bytes[44])));
+      bodyRows.push(row("Boundary hops", String(bytes[45])));
+      bodyRows.push(row("Action", identity + " - " + body.actionName));
+      bodyRows.push(row("TLVs", String(tlvList.length)));
+      if (bytes[46] & 0xf0) warnings.push("The management action octet has reserved high bits set (" + hex2(bytes[46]) + ").");
+      if (identity > 4) warnings.push("Management action " + identity + " is not defined; 0 to 4 are GET, SET, RESPONSE, COMMAND and ACKNOWLEDGE.");
+      if (!tlvList.length) notes.push("This Management message carries no TLVs.");
+      else if (tlvList[0].type !== 1) notes.push("A Management message normally begins with a MANAGEMENT TLV (0x0001); the first TLV is " + tlvList[0].typeHex + ".");
+    }
+
+    return {
+      headline: typeName + " message",
+      subline: "PTPv" + versionMajor + "." + versionMinor + ", domain " + domainNumber + ", " + bytes.length + " bytes",
+      typeNumber: typeNumber,
+      typeName: typeName,
+      versionMajor: versionMajor,
+      versionMinor: versionMinor,
+      versionText: versionMajor + "." + versionMinor,
+      transportSpecific: transportSpecific,
+      transportName: transportName(transportSpecific),
+      transportText: nibbleHex(transportSpecific) + " - " + transportName(transportSpecific),
+      messageLength: messageLength,
+      byteLength: bytes.length,
+      trailingBytes: trailingBytes,
+      domainNumber: domainNumber,
+      octet5: octet5,
+      octet5Text: octet5 + " (" + hex2(octet5) + ")",
+      flagsRaw: flagsRaw,
+      flagsHex: hex4(flagsRaw),
+      flagsText: flagsText,
+      flagNames: flags.names,
+      correctionRaw: correctionRaw.toString(),
+      correctionHex: correctionHex,
+      correctionNs: correctionNs,
+      correctionText: correctionText,
+      messageTypeSpecific: typeSpecific,
+      messageTypeSpecificHex: hex8(typeSpecific),
+      clockIdentity: clockIdentity,
+      portNumber: portNumber,
+      sourcePortText: clockIdentity + " port " + portNumber,
+      sequenceId: sequenceId,
+      controlField: controlField,
+      controlName: controlName,
+      logMessageInterval: logMessageInterval,
+      logIntervalText: logIntervalText(logMessageInterval),
+      body: body,
+      bodyRows: bodyRows,
+      tlvs: tlvs,
+      warnings: warnings,
+      notes: notes
+    };
+  }
+
+  return {
+    HEADER_BYTES: HEADER_BYTES,
+    MAX_BYTES: MAX_BYTES,
+    TYPES: TYPES,
+    MIN_BYTES: MIN_BYTES,
+    FLAGS: FLAGS,
+    TLV_TYPES: TLV_TYPES,
+    ACTIONS: ACTIONS,
+    parseBytes: parseBytes,
+    decode: decode
+  };
+})();
+/* ptp-message-core:end */
+(function(){
+  "use strict";
+  var C = PtpMessageCore;
+  var els = {
+    form: document.getElementById("ptp-form"),
+    hex: document.getElementById("hex"),
+    err: document.getElementById("err"),
+    out: document.getElementById("out")
+  };
+
+  function line(text, className){
+    var node = document.createElement("div");
+    node.className = className || "sub";
+    node.textContent = text;
+    return node;
+  }
+
+  function placeholder(message){
+    els.out.textContent = "";
+    var node = document.createElement("p");
+    node.className = "empty";
+    node.textContent = message;
+    els.out.appendChild(node);
+  }
+
+  function appendSummary(target, rows){
+    var list = document.createElement("dl");
+    list.className = "summary";
+    rows.forEach(function(pair){
+      var term = document.createElement("dt");
+      term.textContent = pair[0];
+      var value = document.createElement("dd");
+      value.textContent = pair[1];
+      list.appendChild(term);
+      list.appendChild(value);
+    });
+    target.appendChild(list);
+  }
+
+  function render(result){
+    els.out.textContent = "";
+    els.out.appendChild(line("Decoded message", "label"));
+    els.out.appendChild(line(result.headline, "big"));
+    els.out.appendChild(line(result.subline));
+
+    appendSummary(els.out, [
+      ["Message type", result.typeNumber + " - " + result.typeName],
+      ["Version", result.versionText],
+      ["Transport specific", result.transportText],
+      ["Domain number", String(result.domainNumber)],
+      ["Octet 5 (minorSdoId)", result.octet5Text],
+      ["Declared length", result.messageLength + " bytes"],
+      ["Packet size", result.byteLength + " bytes" + (result.trailingBytes ? ", " + result.trailingBytes + " trailing" : "")],
+      ["Flags", result.flagsHex + " - " + result.flagsText],
+      ["Correction field", result.correctionText + " (raw " + result.correctionRaw + ")"],
+      ["Message type specific", result.messageTypeSpecificHex],
+      ["Clock identity", result.clockIdentity],
+      ["Port number", String(result.portNumber)],
+      ["Sequence ID", String(result.sequenceId)],
+      ["Control field", result.controlField + " - " + result.controlName],
+      ["Log message interval", result.logIntervalText]
+    ]);
+
+    var head = document.createElement("h2");
+    head.className = "attr-head";
+    head.textContent = "Message body";
+    els.out.appendChild(head);
+    appendSummary(els.out, result.bodyRows.map(function(item){ return [item.label, item.value]; }));
+
+    if (result.tlvs.length){
+      var tlvHead = document.createElement("h2");
+      tlvHead.className = "attr-head";
+      tlvHead.textContent = "TLVs";
+      els.out.appendChild(tlvHead);
+      var list = document.createElement("ul");
+      list.className = "attrs";
+      result.tlvs.forEach(function(tlv, index){
+        var item = document.createElement("li");
+        var top = document.createElement("div");
+        top.className = "attr-top";
+        var label = document.createElement("span");
+        label.textContent = "TLV " + (index + 1) + " - " + tlv.name;
+        var size = document.createElement("span");
+        size.className = "len";
+        size.textContent = tlv.typeHex + ", " + tlv.length + " bytes";
+        top.appendChild(label);
+        top.appendChild(size);
+        item.appendChild(top);
+        var value = document.createElement("div");
+        value.className = "attr-value";
+        value.textContent = tlv.length ? tlv.valueHex : "(no value bytes)";
+        item.appendChild(value);
+        list.appendChild(item);
+      });
+      els.out.appendChild(list);
+    }
+
+    if (result.warnings.length || result.notes.length){
+      var notes = document.createElement("ul");
+      notes.className = "notes";
+      result.warnings.forEach(function(text){
+        var item = document.createElement("li");
+        item.className = "warn";
+        item.textContent = text;
+        notes.appendChild(item);
+      });
+      result.notes.forEach(function(text){
+        var item = document.createElement("li");
+        item.textContent = text;
+        notes.appendChild(item);
+      });
+      els.out.appendChild(notes);
+    }
+  }
+
+  function autosize(){
+    els.hex.style.height = "auto";
+    els.hex.style.height = Math.min(320, Math.max(96, els.hex.scrollHeight + 2)) + "px";
+  }
+
+  function decode(announce){
+    var raw = els.hex.value;
+    if (!String(raw).trim()){
+      els.err.textContent = announce ? "Paste the hex bytes of a PTP message, such as 00 02 00 2c 00 00 02 00." : "";
+      placeholder("Paste the hex bytes of a PTP message to decode it.");
+      return;
+    }
+    var result;
+    try {
+      result = C.decode(raw);
+    } catch (error){
+      els.err.textContent = error.message;
+      placeholder("Paste the hex bytes of a PTP message to decode it.");
+      return;
+    }
+    els.err.textContent = "";
+    render(result);
+  }
+
+  els.form.addEventListener("submit", function(event){
+    event.preventDefault();
+    autosize();
+    decode(true);
+  });
+  els.hex.addEventListener("input", function(){ decode(false); autosize(); });
+  els.hex.addEventListener("keydown", function(event){
+    if ((event.ctrlKey || event.metaKey) && event.key === "Enter"){
+      event.preventDefault();
+      autosize();
+      decode(true);
+    }
+  });
+
+  els.hex.value = "00 02 00 2C 00 00 00 00 00 00 00 00 00 02 80 00 "
+    + "00 00 00 00 00 00 5E FF FE 00 53 01 00 01 00 07 00 FD "
+    + "00 00 69 55 B9 26 07 5B CD 15";
+  els.hex.scrollTop = 0;
+  els.hex.setSelectionRange(0, 0);
+  autosize();
+  decode(false);
+})();
+</script>
+</body>
+</html>
