@@ -390,8 +390,8 @@ for (const tag of record.tags) {
   const owners = catalog.tools.filter((tool) => tool.slug !== slug && (tool.tags || []).includes(tag));
   assert.equal(owners.length, 0, 'new tag is unique: ' + tag);
 }
-assert.equal(catalog.tools.length, 3165, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2903, 'public total');
+assert.equal(catalog.tools.length, 3166, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2904, 'public total');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Converters').length, 84, 'Converters count');
 
 // ---- Replay every catalog case.

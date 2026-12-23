@@ -162,8 +162,8 @@ assert.equal(fail({ fps: '23.976', in: '01:00:10:24', out: '01:00:12:11', head: 
   'The cut in point frame field must be 00\u201323 at 23.976 fps; "01:00:10:24" is not a valid timecode.');
 
 // ---- Catalog totals, categories and uniqueness.
-assert.equal(catalog.tools.length, 3165, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2903, 'public tools');
+assert.equal(catalog.tools.length, 3166, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2904, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Video').length, 81, 'Video count');
 for (const tool of catalog.tools) {
   if (tool.slug === slug) continue;
