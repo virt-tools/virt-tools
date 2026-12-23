@@ -498,8 +498,8 @@ for (const forbidden of ['fetch(', 'XMLHttpRequest', 'localStorage', 'sessionSto
 }
 
 // ---- The catalog keeps growing -------------------------------------------
-assert.equal(catalog.tools.length, 3167, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2905, 'public tools');
+assert.equal(catalog.tools.length, 3168, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2906, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Civil & Geotechnical Engineering').length, 83, 'Civil & Geotechnical Engineering count');
 
 console.log('vertical-curve-sight-distance-calculator: all checks passed ('

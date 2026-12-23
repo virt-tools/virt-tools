@@ -180,8 +180,8 @@ assert.equal(replayed, record.testCases.length);
 assert.ok(counts.golden >= 5 && counts.boundary >= 12 && counts.validation >= 4, JSON.stringify(counts));
 
 // ---- Counts the release ships.
-assert.equal(catalog.tools.length, 3167, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2905, 'public tools');
+assert.equal(catalog.tools.length, 3168, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2906, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Personal Productivity').length, 83,
   'Personal Productivity count');
 

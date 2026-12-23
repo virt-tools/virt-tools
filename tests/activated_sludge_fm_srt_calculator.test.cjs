@@ -378,8 +378,8 @@ for (const tool of catalog.tools) {
     .join(' ');
   assert.ok(!capability.test(haystack), 'no duplicate capability: ' + tool.slug);
 }
-assert.equal(catalog.tools.length, 3167, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2905, 'public total');
+assert.equal(catalog.tools.length, 3168, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2906, 'public total');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Environment').length, 84, 'Environment count');
 
 // ---------- Page contract.

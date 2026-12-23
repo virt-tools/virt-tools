@@ -170,8 +170,8 @@ assert.ok(record.sources.some((source) => source.url.includes('en.wikipedia.org/
   'the compressor reference is cited');
 assert.ok(record.sources.some((source) => source.url.includes('grc.nasa.gov')), 'the NASA page is cited');
 
-assert.equal(catalog.tools.length, 3167, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2905, 'public tools');
+assert.equal(catalog.tools.length, 3168, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2906, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Oil, Gas & Marine Engineering').length, 80,
   'Oil, Gas & Marine Engineering count');
 assert.equal(catalog.tools.filter((tool) => tool.slug === slug).length, 1, 'the slug is unique');
