@@ -1,0 +1,939 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<script src="/assets/theme-init.js"></script>
+<title>SCTE-35 Splice Info Decoder &mdash; Virtual Tools</title>
+<meta name="description" content="Decode an SCTE-35 splice_info_section from hex or base64: header fields, splice_insert and time_signal commands, descriptors, segmentation types and the CRC-32 check.">
+<link rel="stylesheet" href="/assets/style.css">
+<style>
+[hidden]{display:none!important}
+label.f{font-size:13px;opacity:.85;display:block;margin-bottom:4px}
+.field{background:var(--bg,#14181f);border:1px solid var(--border,#2a2f3a);border-radius:8px;padding:10px;min-width:0;margin:0 0 12px}
+.field:focus-within{border-color:var(--accent,#6ea8fe);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent,#6ea8fe) 18%,transparent)}
+.field select,.field textarea{box-sizing:border-box;width:100%;max-width:none;min-width:0;background:transparent;color:var(--text,#e6e6e6);border:none;font-family:ui-monospace,monospace;font-size:15px;padding:2px 0;outline:none}
+.field select{cursor:pointer;min-height:44px;padding:8px 6px}
+.field textarea{min-height:104px;line-height:1.5;resize:vertical}
+.field input:focus,.field select:focus,.field textarea:focus{box-shadow:none}
+.field .unit{font-size:11px;color:var(--text-dim,#9aa3b2);margin-top:4px;line-height:1.35}
+.err{color:var(--bad,#f87171);font-size:13px;margin:10px 0 0;min-height:1.2em;line-height:1.5;overflow-wrap:anywhere}
+.actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:14px 0 0}
+.actions button{font:inherit;font-weight:600;padding:11px 22px;border-radius:8px;border:1px solid var(--accent,#6ea8fe);background:var(--accent,#6ea8fe);color:var(--on-accent,#fff);cursor:pointer;min-height:46px;display:inline-flex;align-items:center;justify-content:center}
+.actions button.secondary{background:transparent;color:var(--accent,#6ea8fe)}
+.actions button:hover{filter:brightness(1.08)}
+.actions button:focus,.actions button:focus-visible{outline:3px solid var(--accent,#6ea8fe);outline-offset:2px}
+.out{background:var(--bg-elev,#171a21);border:1px solid var(--border,#2a2f3a);border-radius:10px;padding:16px;margin:18px 0 0}
+.out .label{text-align:center;font-size:11px;letter-spacing:.09em;text-transform:uppercase;color:var(--text-dim,#9aa3b2)}
+.out .big{font-size:clamp(1.15rem,5vw,1.8rem);font-weight:800;font-family:ui-monospace,monospace;text-align:center;padding:4px 0;overflow-wrap:anywhere;line-height:1.35}
+.out .sub{text-align:center;color:var(--text-dim,#9aa3b2);font-size:13px;margin:4px 0 0;line-height:1.5;overflow-wrap:anywhere}
+.cards{display:grid;gap:10px;margin:14px 0 0}
+.match-card{border:1px solid var(--border,#2a2f3a);border-radius:10px;padding:12px;background:var(--bg,#14181f);min-width:0}
+.match-card h2{font-size:15px;margin:0 0 8px;font-weight:700;overflow-wrap:anywhere}
+.match-card .ex{font-size:12.5px;color:var(--text-dim,#9aa3b2);margin:0 0 8px;line-height:1.45;overflow-wrap:anywhere}
+.rows{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:5px 14px;margin:0;font-size:13px}
+.rows dt{margin:0;color:var(--text-dim,#9aa3b2);line-height:1.4}
+.rows dd{margin:0;font-family:ui-monospace,monospace;text-align:right;overflow-wrap:anywhere}
+.out .note,.chart-note{color:var(--text-dim,#9aa3b2);font-size:12.5px;line-height:1.5;margin:12px 0 0;overflow-wrap:anywhere}
+.chart{margin:18px 0 0;border:1px solid var(--border,#2a2f3a);border-radius:10px;padding:0 12px 12px;background:var(--bg-elev,#171a21)}
+.chart summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:center;padding:0 2px}
+.chart summary:focus-visible{outline:3px solid var(--accent,#6ea8fe);outline-offset:2px}
+.chart[open] summary{padding-top:8px}
+.chart .cards{margin:8px 0 0}
+@media (min-width:760px){#sc-ref{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:560px){.rows{grid-template-columns:minmax(0,1fr);gap:1px}.rows dt{margin-top:6px}.rows dd{text-align:left}.actions button{flex:1 1 100%}.out{padding:12px}.match-card{padding:10px}}
+.note{color:var(--text-dim,#9aa3b2);font-size:.85rem;line-height:1.55;margin:18px 0 0}
+.tool-sources li,.tool-sources a{overflow-wrap:anywhere}
+</style>
+</head>
+<body>
+<div id="site-header"></div>
+<main>
+<div class="tool-header">
+<h1>SCTE-35 Splice Info Decoder</h1>
+<p>Decode a splice_info_section from hex or base64: the header fields, the splice command, its descriptors and the CRC-32.</p>
+</div>
+<div class="panel">
+<form id="sc-form" novalidate>
+<div class="field">
+<label class="f" for="sc-format">Input format</label>
+<select id="sc-format">
+<option value="hex" selected>Hex</option>
+<option value="base64">Base64</option>
+</select>
+<div class="unit">Hex may carry a 0x prefix and spaces; base64 is the form used in HLS EXT-X-SCTE35 CUE values.</div>
+</div>
+<div class="field">
+<label class="f" for="sc-input">Splice info section</label>
+<textarea id="sc-input" spellcheck="false" autocomplete="off" autocapitalize="off" aria-describedby="sc-input-help">0xFC302F000000000000FFFFF014054800008F7FEFFE7369C02EFE0052CCF500000000000A0008435545490000013562DBA30A</textarea>
+<div class="unit" id="sc-input-help">Paste from table_id 0xFC through the CRC_32. 0xFF packet stuffing after the section is ignored.</div>
+</div>
+<p class="err" id="sc-err" role="alert" aria-live="polite"></p>
+<div class="actions">
+<button type="submit" id="sc-run">Decode</button>
+<button type="button" class="secondary" id="sc-reset">Reset</button>
+</div>
+</form>
+<section class="out" id="sc-out" aria-live="polite" aria-atomic="true">
+<div class="label" id="sc-out-label">Splice command</div>
+<div class="big" id="sc-big"></div>
+<div class="sub" id="sc-sub"></div>
+<div class="cards" id="sc-cards"></div>
+<p class="note" id="sc-note"></p>
+</section>
+<details class="chart" id="sc-ref-wrap">
+<summary>Field reference: commands, descriptor tags, segmentation and UPID types</summary>
+<div class="cards" id="sc-ref"></div>
+</details>
+<p class="note" id="method">An SCTE-35 splice_info_section is an MPEG short section that starts with table_id 0xFC, a 1-bit section_syntax_indicator, a private_indicator, a 2-bit sap_type and a 12-bit section_length counting the bytes that follow it through the CRC_32. The fixed header that follows carries the protocol_version, encrypted_packet flag, 6-bit encryption_algorithm, 33-bit pts_adjustment, cw_index, 12-bit tier, 12-bit splice_command_length, the splice_command_type and the splice command itself. The decoder reads those header fields, then splice_insert (0x05) with its event id, out-of-network, program-splice, duration and immediate flags, optional splice_time(), break_duration(), component loop and avail numbers; time_signal (0x06) with its splice_time(); splice_null (0x00); bandwidth_reservation (0x07); and private_command (0xFF) with its identifier and data. splice_schedule (0x04) is recognised but not decoded, and an encrypted_packet is not decrypted. A splice_time() carries time_specified_flag, six reserved bits and a 33-bit pts_time on the 90 kHz clock; the intended splice time is (pts_time + pts_adjustment) mod 2^33 with the carry ignored, as the standard says. break_duration() carries auto_return, six reserved bits and a 33-bit duration. The descriptor loop is a sequence of tag, length, identifier and body: avail_descriptor (0x00) provider_avail_id; DTMF_descriptor (0x01) preroll and digits; segmentation_descriptor (0x02) with event id, flags, optional component loop, segmentation_duration, UPID type and value, segmentation_type_id, segment numbers and the sub-segment fields for types 0x30, 0x32, 0x34, 0x36, 0x38, 0x3A, 0x44 and 0x46; and time_descriptor (0x03) with TAI seconds, nanoseconds and UTC offset. A descriptor is parsed as a CUEI descriptor only when its 4-byte identifier is CUEI; any other identifier is shown as a private descriptor with its raw body. CRC_32 is the MPEG-2 CRC-32 (polynomial 0x04C11DB7, initial value 0xFFFFFFFF, no reflection, no final XOR) over every byte from table_id up to but not including the CRC_32 field, compared with the declared value. Bytes after the section must be 0xFF stuffing and alignment stuffing before the CRC is counted; anything else after the section is refused. Field names and values follow ANSI/SCTE 35-1 2023r2. Nothing is fetched, stored, uploaded or sent over the network; the whole tool runs in the browser.</p>
+</div>
+</main>
+<script src="/assets/app.js"></script>
+<script>
+/* scte35-core:start */
+var Scte35Core = (function(){
+  "use strict";
+  var DEFAULT_HEX = "0xFC302F000000000000FFFFF014054800008F7FEFFE7369C02EFE0052CCF500000000000A0008435545490000013562DBA30A";
+  var DEFAULTS = { format: "hex", input: DEFAULT_HEX };
+  var LIMITS = { maxSectionLength: 4093, minSectionLength: 17, ptsModulus: 8589934592, clock: 90000 };
+  var ERRORS = {
+    format: "Choose Hex or Base64.",
+    empty: "Paste a splice_info_section as hex or base64.",
+    hex: "Hex input must be an even number of digits using 0-9 and a-f.",
+    base64: "Base64 input is not valid.",
+    short: "A splice_info_section is at least 20 bytes long.",
+    protocol: "protocol_version is not 0; only version 0 is defined.",
+    encrypted: "encrypted_packet is set; this decoder does not decrypt sections.",
+    schedule: "splice_schedule (0x04) is deprecated and is not decoded here.",
+    commandMisaligned: "The splice command does not end on a byte boundary.",
+    commandTruncated: "The splice command runs past the end of the section.",
+    privateLength: "private_command needs a defined splice_command_length.",
+    fieldTruncated: "A field runs past the end of the section."
+  };
+  var SAP_TYPES = {
+    0: "Type 1 - closed GOP with no leading pictures",
+    1: "Type 2 - closed GOP with leading pictures",
+    2: "Type 3 - open GOP",
+    3: "SAP type not specified"
+  };
+  var COMMAND_TYPES = {
+    0: "splice_null",
+    4: "splice_schedule",
+    5: "splice_insert",
+    6: "time_signal",
+    7: "bandwidth_reservation",
+    255: "private_command"
+  };
+  var DESCRIPTOR_TAGS = {
+    0: "Avail descriptor",
+    1: "DTMF descriptor",
+    2: "Segmentation descriptor",
+    3: "Time descriptor",
+    4: "Audio descriptor"
+  };
+  var DEVICE_RESTRICTIONS = ["Restrict group 0", "Restrict group 1", "Restrict group 2", "None"];
+  var UPID_TYPES = {
+    0: "Not used",
+    1: "User defined (deprecated)",
+    2: "ISCI (deprecated)",
+    3: "Ad-ID",
+    4: "UMID",
+    5: "ISAN (deprecated)",
+    6: "ISAN",
+    7: "TID",
+    8: "TI (AiringID)",
+    9: "ADI",
+    10: "EIDR",
+    11: "ATSC content identifier",
+    12: "MPU",
+    13: "MID",
+    14: "ADS information",
+    15: "URI",
+    16: "UUID",
+    17: "SCR"
+  };
+  var SEGMENTATION_TYPES = {
+    0: "Not indicated",
+    1: "Content identification",
+    2: "Private",
+    16: "Program start",
+    17: "Program end",
+    18: "Program early termination",
+    19: "Program breakaway",
+    20: "Program resumption",
+    21: "Program runover planned",
+    22: "Program runover unplanned",
+    23: "Program overlap start",
+    24: "Program blackout override",
+    25: "Program join",
+    26: "Program immediate resumption",
+    32: "Chapter start",
+    33: "Chapter end",
+    34: "Break start",
+    35: "Break end",
+    36: "Opening credit start (deprecated)",
+    37: "Opening credit end (deprecated)",
+    38: "Closing credit start (deprecated)",
+    39: "Closing credit end (deprecated)",
+    48: "Provider advertisement start",
+    49: "Provider advertisement end",
+    50: "Distributor advertisement start",
+    51: "Distributor advertisement end",
+    52: "Provider placement opportunity start",
+    53: "Provider placement opportunity end",
+    54: "Distributor placement opportunity start",
+    55: "Distributor placement opportunity end",
+    56: "Provider overlay placement opportunity start",
+    57: "Provider overlay placement opportunity end",
+    58: "Distributor overlay placement opportunity start",
+    59: "Distributor overlay placement opportunity end",
+    60: "Provider promo start",
+    61: "Provider promo end",
+    62: "Distributor promo start",
+    63: "Distributor promo end",
+    64: "Unscheduled event start",
+    65: "Unscheduled event end",
+    66: "Alternate content opportunity start",
+    67: "Alternate content opportunity end",
+    68: "Provider ad block start",
+    69: "Provider ad block end",
+    70: "Distributor ad block start",
+    71: "Distributor ad block end",
+    80: "Network start",
+    81: "Network end"
+  };
+  var SUB_SEGMENT_TYPES = [48, 50, 52, 54, 56, 58, 68, 70];
+
+  function h2(value){ return (value < 16 ? "0" : "") + value.toString(16); }
+  function h8(value){ var text = (value >>> 0).toString(16); while (text.length < 8) text = "0" + text; return text; }
+  function hexOf(bytes){
+    var out = "";
+    for (var i = 0; i < bytes.length; i += 1) out += h2(bytes[i]);
+    return out;
+  }
+  function prefixed(bytes){ return bytes.length ? "0x" + hexOf(bytes) : ""; }
+  function asciiOrHex(bytes){
+    var text = "";
+    for (var i = 0; i < bytes.length; i += 1){
+      if (bytes[i] < 0x20 || bytes[i] > 0x7e) return "0x" + hexOf(bytes);
+      text += String.fromCharCode(bytes[i]);
+    }
+    return text || "0x" + hexOf(bytes);
+  }
+  function printableText(bytes){
+    if (!bytes.length) return null;
+    var text = "";
+    for (var i = 0; i < bytes.length; i += 1){
+      if (bytes[i] < 0x20 || bytes[i] > 0x7e) return null;
+      text += String.fromCharCode(bytes[i]);
+    }
+    return text;
+  }
+  function secondsText(ticks){
+    return (ticks / LIMITS.clock).toFixed(6);
+  }
+  function adjustedTicks(ptsTicks, adjustmentTicks){
+    return (ptsTicks + adjustmentTicks) % LIMITS.ptsModulus;
+  }
+
+  function hexBytes(text){
+    var body = text.replace(/\s+/g, "");
+    if (/^0x/i.test(body)) body = body.slice(2);
+    if (body.length === 0 || body.length % 2 !== 0 || !/^[0-9a-fA-F]+$/.test(body)) throw new Error(ERRORS.hex);
+    var bytes = [];
+    for (var i = 0; i < body.length; i += 2) bytes.push(parseInt(body.slice(i, i + 2), 16));
+    return bytes;
+  }
+
+  function base64Bytes(text){
+    var body = text.replace(/\s+/g, "").replace(/=+$/, "");
+    if (body.length === 0 || body.length % 4 === 1 || !/^[A-Za-z0-9+/]+$/.test(body)) throw new Error(ERRORS.base64);
+    var alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    var bytes = [];
+    var buffer = 0;
+    var bits = 0;
+    for (var i = 0; i < body.length; i += 1){
+      var value = alphabet.indexOf(body.charAt(i));
+      if (value < 0) throw new Error(ERRORS.base64);
+      buffer = buffer * 64 + value;
+      bits += 6;
+      if (bits >= 8){
+        bits -= 8;
+        var divisor = Math.pow(2, bits);
+        bytes.push(Math.floor(buffer / divisor) % 256);
+        buffer = buffer % divisor;
+      }
+    }
+    return bytes;
+  }
+
+  function BitReader(bytes, startByte, endByte, shortMessage){
+    this.bytes = bytes;
+    this.bit = startByte * 8;
+    this.end = endByte * 8;
+    this.shortMessage = shortMessage;
+  }
+  BitReader.prototype.read = function(count){
+    if (count < 0 || this.bit + count > this.end) throw new Error(this.shortMessage);
+    var value = 0;
+    for (var i = 0; i < count; i += 1){
+      var index = this.bit >> 3;
+      var shift = 7 - (this.bit & 7);
+      value = value * 2 + ((this.bytes[index] >> shift) & 1);
+      this.bit += 1;
+    }
+    return value;
+  };
+  BitReader.prototype.remainingBits = function(){ return this.end - this.bit; };
+  BitReader.prototype.bytePos = function(){ return this.bit / 8; };
+
+  function crc32(bytes, end){
+    var crc = 0xFFFFFFFF;
+    for (var i = 0; i < end; i += 1){
+      crc = (crc ^ (bytes[i] << 24)) >>> 0;
+      for (var b = 0; b < 8; b += 1){
+        if (crc & 0x80000000) crc = (((crc << 1) >>> 0) ^ 0x04C11DB7) >>> 0;
+        else crc = (crc << 1) >>> 0;
+      }
+    }
+    return crc >>> 0;
+  }
+
+  function readSpliceTime(reader, adjustmentTicks){
+    var specified = reader.read(1);
+    if (!specified){
+      reader.read(7);
+      return { timeSpecified: false, ptsTicks: null, ptsSeconds: null, adjustedSeconds: null };
+    }
+    reader.read(6);
+    var ticks = reader.read(33);
+    return {
+      timeSpecified: true,
+      ptsTicks: ticks,
+      ptsSeconds: secondsText(ticks),
+      adjustedSeconds: secondsText(adjustedTicks(ticks, adjustmentTicks))
+    };
+  }
+
+  function readBreakDuration(reader){
+    var autoReturn = reader.read(1);
+    reader.read(6);
+    var ticks = reader.read(33);
+    return { breakAutoReturn: autoReturn === 1, durationTicks: ticks, durationSeconds: secondsText(ticks) };
+  }
+
+  function parseTimeSignal(reader, adjustmentTicks){
+    var time = readSpliceTime(reader, adjustmentTicks);
+    return {
+      type: 6, name: "time_signal", length: 0,
+      timeSpecified: time.timeSpecified, ptsTicks: time.ptsTicks,
+      ptsSeconds: time.ptsSeconds, adjustedSeconds: time.adjustedSeconds
+    };
+  }
+
+  function parseSpliceInsert(reader, adjustmentTicks){
+    var eventId = reader.read(32);
+    var cancel = reader.read(1);
+    reader.read(7);
+    var command = {
+      type: 5, name: "splice_insert", length: 0,
+      eventId: "0x" + h8(eventId), cancel: cancel === 1,
+      outOfNetwork: null, programSplice: null, durationFlag: null, immediate: null, eventIdCompliance: null,
+      timeSpecified: false, ptsTicks: null, ptsSeconds: null, adjustedSeconds: null,
+      components: [],
+      breakAutoReturn: null, durationTicks: null, durationSeconds: null,
+      uniqueProgramId: null, availNum: null, availsExpected: null
+    };
+    if (command.cancel) return command;
+    command.outOfNetwork = reader.read(1) === 1;
+    command.programSplice = reader.read(1) === 1;
+    command.durationFlag = reader.read(1) === 1;
+    command.immediate = reader.read(1) === 1;
+    command.eventIdCompliance = reader.read(1) === 1;
+    reader.read(3);
+    if (command.programSplice){
+      if (!command.immediate){
+        var time = readSpliceTime(reader, adjustmentTicks);
+        command.timeSpecified = time.timeSpecified;
+        command.ptsTicks = time.ptsTicks;
+        command.ptsSeconds = time.ptsSeconds;
+        command.adjustedSeconds = time.adjustedSeconds;
+      }
+    } else {
+      var componentCount = reader.read(8);
+      for (var i = 0; i < componentCount; i += 1){
+        var tag = reader.read(8);
+        var component = { tag: tag, timeSpecified: false, ptsTicks: null, ptsSeconds: null, adjustedSeconds: null };
+        if (!command.immediate){
+          var componentTime = readSpliceTime(reader, adjustmentTicks);
+          component.timeSpecified = componentTime.timeSpecified;
+          component.ptsTicks = componentTime.ptsTicks;
+          component.ptsSeconds = componentTime.ptsSeconds;
+          component.adjustedSeconds = componentTime.adjustedSeconds;
+        }
+        command.components.push(component);
+      }
+    }
+    if (command.durationFlag){
+      var duration = readBreakDuration(reader);
+      command.breakAutoReturn = duration.breakAutoReturn;
+      command.durationTicks = duration.durationTicks;
+      command.durationSeconds = duration.durationSeconds;
+    }
+    command.uniqueProgramId = reader.read(16);
+    command.availNum = reader.read(8);
+    command.availsExpected = reader.read(8);
+    return command;
+  }
+
+  function parsePrivateCommand(reader, cmdLength){
+    if (cmdLength === 0xFFF || cmdLength < 4) throw new Error(ERRORS.privateLength);
+    var identifier = reader.read(32);
+    var dataLength = cmdLength - 4;
+    var data = [];
+    for (var i = 0; i < dataLength; i += 1) data.push(reader.read(8));
+    return {
+      type: 255, name: "private_command", length: 0,
+      identifier: "0x" + h8(identifier),
+      identifierText: asciiOrHex([(identifier >>> 24) & 255, (identifier >>> 16) & 255, (identifier >>> 8) & 255, identifier & 255]),
+      dataLength: data.length,
+      dataHex: prefixed(data)
+    };
+  }
+
+  function trailingWarning(reader, bodyEnd, index, warnings, label){
+    var left = bodyEnd * 8 - reader.bit;
+    if (left >= 8){
+      var bytes = Math.floor(left / 8);
+      warnings.push("Descriptor " + (index + 1) + " (" + label + ") has " + bytes + " trailing bytes beyond its defined fields.");
+    }
+  }
+
+  function parseDescriptor(section, pos, end, index, warnings){
+    if (pos + 2 > end) throw new Error("Descriptor " + (index + 1) + " runs past the descriptor loop.");
+    var tag = section[pos];
+    var length = section[pos + 1];
+    var bodyStart = pos + 2;
+    var bodyEnd = bodyStart + length;
+    if (bodyEnd > end) throw new Error("Descriptor " + (index + 1) + " runs past the descriptor loop.");
+    if (length < 4) throw new Error("Descriptor " + (index + 1) + " is shorter than the 4-byte identifier.");
+    var idBytes = section.slice(bodyStart, bodyStart + 4);
+    var identifier = asciiOrHex(idBytes);
+    var cuei = identifier === "CUEI";
+    var tagName = cuei ? DESCRIPTOR_TAGS[tag] : null;
+    var descriptor = {
+      tag: tag, tagHex: "0x" + h2(tag), length: length, identifier: identifier,
+      name: tagName || (cuei ? (tag >= 0xF0 ? "DVB descriptor" : "Reserved descriptor") : "Private descriptor")
+    };
+    var fieldStart = bodyStart + 4;
+    var shortMessage = "Descriptor " + (index + 1) + " is shorter than its fields claim.";
+    if (!cuei || tag === 4 || !tagName){
+      descriptor.bodyHex = prefixed(section.slice(fieldStart, bodyEnd));
+      return { descriptor: descriptor, next: bodyEnd };
+    }
+    var reader = new BitReader(section, fieldStart, bodyEnd, shortMessage);
+    if (tag === 0){
+      descriptor.providerAvailId = reader.read(32);
+      trailingWarning(reader, bodyEnd, index, warnings, "avail");
+    } else if (tag === 1){
+      descriptor.preroll = reader.read(8);
+      descriptor.prerollSeconds = (descriptor.preroll / 10).toFixed(1);
+      descriptor.dtmfCount = reader.read(3);
+      reader.read(5);
+      var chars = "";
+      for (var d = 0; d < descriptor.dtmfCount; d += 1) chars += String.fromCharCode(reader.read(8));
+      descriptor.chars = chars;
+      trailingWarning(reader, bodyEnd, index, warnings, "DTMF");
+    } else if (tag === 2){
+      var eventId = reader.read(32);
+      descriptor.eventId = "0x" + h8(eventId);
+      descriptor.cancel = reader.read(1) === 1;
+      descriptor.eventIdCompliance = reader.read(1) === 1;
+      reader.read(6);
+      descriptor.programSegmentation = null;
+      descriptor.durationFlag = null;
+      descriptor.durationTicks = null;
+      descriptor.durationSeconds = null;
+      descriptor.deliveryNotRestricted = null;
+      descriptor.webDeliveryAllowed = null;
+      descriptor.noRegionalBlackout = null;
+      descriptor.archiveAllowed = null;
+      descriptor.deviceRestrictions = null;
+      descriptor.deviceRestrictionsName = null;
+      descriptor.components = [];
+      descriptor.upidType = null;
+      descriptor.upidTypeName = null;
+      descriptor.upidLength = null;
+      descriptor.upidHex = null;
+      descriptor.upidText = null;
+      descriptor.typeId = null;
+      descriptor.typeName = null;
+      descriptor.segmentNum = null;
+      descriptor.segmentsExpected = null;
+      descriptor.subSegmentNum = null;
+      descriptor.subSegmentsExpected = null;
+      if (!descriptor.cancel){
+        descriptor.programSegmentation = reader.read(1) === 1;
+        descriptor.durationFlag = reader.read(1) === 1;
+        descriptor.deliveryNotRestricted = reader.read(1) === 1;
+        if (!descriptor.deliveryNotRestricted){
+          descriptor.webDeliveryAllowed = reader.read(1) === 1;
+          descriptor.noRegionalBlackout = reader.read(1) === 1;
+          descriptor.archiveAllowed = reader.read(1) === 1;
+          descriptor.deviceRestrictions = reader.read(2);
+          descriptor.deviceRestrictionsName = DEVICE_RESTRICTIONS[descriptor.deviceRestrictions];
+        } else {
+          reader.read(5);
+        }
+        if (!descriptor.programSegmentation){
+          var componentCount = reader.read(8);
+          for (var c = 0; c < componentCount; c += 1){
+            var componentTag = reader.read(8);
+            reader.read(7);
+            var ptsOffset = reader.read(33);
+            descriptor.components.push({
+              tag: componentTag,
+              ptsOffsetTicks: ptsOffset,
+              ptsOffsetSeconds: secondsText(ptsOffset)
+            });
+          }
+        }
+        if (descriptor.durationFlag){
+          var segDuration = reader.read(40);
+          descriptor.durationTicks = segDuration;
+          descriptor.durationSeconds = secondsText(segDuration);
+        }
+        descriptor.upidType = reader.read(8);
+        descriptor.upidTypeName = UPID_TYPES[descriptor.upidType] || "Reserved";
+        descriptor.upidLength = reader.read(8);
+        var upidBytes = [];
+        for (var u = 0; u < descriptor.upidLength; u += 1) upidBytes.push(reader.read(8));
+        descriptor.upidHex = prefixed(upidBytes);
+        descriptor.upidText = printableText(upidBytes);
+        descriptor.typeId = reader.read(8);
+        descriptor.typeName = SEGMENTATION_TYPES[descriptor.typeId] || "Reserved";
+        descriptor.segmentNum = reader.read(8);
+        descriptor.segmentsExpected = reader.read(8);
+        if (SUB_SEGMENT_TYPES.indexOf(descriptor.typeId) > -1){
+          if (reader.remainingBits() >= 16){
+            descriptor.subSegmentNum = reader.read(8);
+            descriptor.subSegmentsExpected = reader.read(8);
+          } else {
+            warnings.push("Descriptor " + (index + 1) + " has no sub-segment fields for segmentation type 0x" + h2(descriptor.typeId) + ".");
+          }
+        }
+        trailingWarning(reader, bodyEnd, index, warnings, "segmentation");
+      }
+    } else if (tag === 3){
+      descriptor.taiSeconds = reader.read(48);
+      descriptor.taiNanos = reader.read(32);
+      descriptor.utcOffset = reader.read(16);
+      trailingWarning(reader, bodyEnd, index, warnings, "time");
+    }
+    return { descriptor: descriptor, next: bodyEnd };
+  }
+
+  function commandSummary(command, adjustmentTicks){
+    if (command.type === 6){
+      if (!command.timeSpecified) return "Splice time not specified";
+      var text = "Splice time " + command.ptsSeconds + " s at 90 kHz";
+      if (adjustmentTicks !== 0) text += ", adjusted " + command.adjustedSeconds + " s";
+      return text;
+    }
+    if (command.type === 5){
+      if (command.cancel) return "Event " + command.eventId + " cancelled";
+      var parts = ["Event " + command.eventId];
+      parts.push(command.outOfNetwork ? "out of network" : "return to network");
+      if (command.immediate) parts.push("splice immediate");
+      else if (command.timeSpecified) parts.push("splice time " + command.ptsSeconds + " s");
+      if (command.durationFlag) parts.push("break " + command.durationSeconds + " s");
+      if (command.components.length) parts.push(command.components.length + (command.components.length === 1 ? " component" : " components"));
+      return parts[0] + " - " + parts.slice(1).join(", ");
+    }
+    if (command.type === 255) return "Identifier " + command.identifier + ", " + command.dataLength + (command.dataLength === 1 ? " data byte" : " data bytes");
+    return "No command payload";
+  }
+
+  function descriptorSummary(descriptors){
+    if (!descriptors.length) return "No splice descriptors.";
+    var parts = [];
+    for (var i = 0; i < descriptors.length; i += 1){
+      var d = descriptors[i];
+      if (d.name === "Segmentation descriptor" && d.typeName){
+        parts.push(d.name + " (" + d.typeName + ")");
+      } else {
+        parts.push(d.name);
+      }
+    }
+    return descriptors.length + (descriptors.length === 1 ? " descriptor: " : " descriptors: ") + parts.join("; ") + ".";
+  }
+
+  function decodeBytes(bytes, format){
+    if (bytes.length < 3) throw new Error(ERRORS.short);
+    if (bytes[0] !== 0xFC) throw new Error("table_id must be 0xFC; this section starts with 0x" + h2(bytes[0]) + ".");
+    if (bytes.length < 4) throw new Error(ERRORS.short);
+    var sectionSyntaxIndicator = ((bytes[1] >> 7) & 1) === 1;
+    var privateIndicator = ((bytes[1] >> 6) & 1) === 1;
+    var sapType = (bytes[1] >> 4) & 3;
+    var sectionLength = ((bytes[1] & 0x0F) << 8) | bytes[2];
+    if (sectionLength > LIMITS.maxSectionLength) throw new Error("section_length " + sectionLength + " exceeds the 4093-byte maximum.");
+    if (sectionLength < LIMITS.minSectionLength) throw new Error("section_length is " + sectionLength + "; a splice_info_section needs at least 17 bytes after the header.");
+    var need = 3 + sectionLength;
+    if (bytes.length < need) throw new Error("section_length is " + sectionLength + "; the input holds " + bytes.length + " bytes, not " + need + ".");
+    var trailing = 0;
+    if (bytes.length > need){
+      var extra = bytes.slice(need);
+      for (var e = 0; e < extra.length; e += 1){
+        if (extra[e] !== 0xFF) throw new Error(extra.length + " bytes follow the section and are not 0xFF stuffing.");
+      }
+      trailing = extra.length;
+    }
+    var section = bytes.slice(0, need);
+    var protocolVersion = section[3];
+    if (protocolVersion !== 0) throw new Error("protocol_version is " + protocolVersion + "; only version 0 is defined.");
+    var head = new BitReader(section, 4, 9, ERRORS.fieldTruncated);
+    var encryptedPacket = head.read(1) === 1;
+    var encryptionAlgorithm = head.read(6);
+    var ptsAdjustmentTicks = head.read(33);
+    var cwIndex = "0x" + h2(section[9]);
+    var tier = (section[10] << 4) | (section[11] >> 4);
+    var commandLength = ((section[11] & 0x0F) << 8) | section[12];
+    var commandType = section[13];
+    if (encryptedPacket) throw new Error(ERRORS.encrypted);
+    var commandName = COMMAND_TYPES[commandType];
+    if (!commandName) throw new Error("Unknown splice command type 0x" + h2(commandType) + ".");
+    if (commandType === 4) throw new Error(ERRORS.schedule);
+    var warnings = [];
+    var reader = new BitReader(section, 14, need - 4, ERRORS.commandTruncated);
+    var command;
+    if (commandType === 0 || commandType === 7){
+      command = { type: commandType, name: commandName, length: 0 };
+    } else if (commandType === 5){
+      command = parseSpliceInsert(reader, ptsAdjustmentTicks);
+    } else if (commandType === 6){
+      command = parseTimeSignal(reader, ptsAdjustmentTicks);
+    } else {
+      command = parsePrivateCommand(reader, commandLength);
+    }
+    if (reader.bit % 8 !== 0) throw new Error(ERRORS.commandMisaligned);
+    var parsedLength = reader.bytePos() - 14;
+    command.length = parsedLength;
+    if (commandLength !== 0xFFF && commandLength !== parsedLength){
+      warnings.push("splice_command_length is " + commandLength + " but the command decodes to " + parsedLength + " bytes.");
+    }
+    var descriptorsLength = reader.read(16);
+    var descriptorsStart = reader.bytePos();
+    var descriptorsEnd = descriptorsStart + descriptorsLength;
+    var crcStart = need - 4;
+    if (descriptorsEnd > crcStart){
+      throw new Error("descriptor_loop_length is " + descriptorsLength + " but only " + (crcStart - descriptorsStart) + " bytes remain before the CRC_32.");
+    }
+    var descriptors = [];
+    var pos = descriptorsStart;
+    while (pos < descriptorsEnd){
+      var parsed = parseDescriptor(section, pos, descriptorsEnd, descriptors.length, warnings);
+      descriptors.push(parsed.descriptor);
+      pos = parsed.next;
+    }
+    var stuffing = crcStart - descriptorsEnd;
+    if (stuffing > 0) warnings.push(stuffing + (stuffing === 1 ? " alignment stuffing byte follows" : " alignment stuffing bytes follow") + " the descriptor loop.");
+    var declaredCrc = ((section[crcStart] << 24) | (section[crcStart + 1] << 16) | (section[crcStart + 2] << 8) | section[crcStart + 3]) >>> 0;
+    var computedCrc = crc32(section, crcStart);
+    var crcValid = declaredCrc === computedCrc;
+    if (!crcValid) warnings.push("CRC-32 mismatch: the section declares 0x" + h8(declaredCrc) + " but the computed value is 0x" + h8(computedCrc) + ".");
+    var note = descriptorSummary(descriptors);
+    if (warnings.length) note += " " + warnings.join(" ");
+    return {
+      format: format,
+      byteLength: need,
+      trailingStuffing: trailing,
+      alignmentStuffing: stuffing,
+      tableId: "0xfc",
+      sectionSyntaxIndicator: sectionSyntaxIndicator,
+      privateIndicator: privateIndicator,
+      sapType: sapType,
+      sapName: SAP_TYPES[sapType],
+      sectionLength: sectionLength,
+      protocolVersion: protocolVersion,
+      encryptedPacket: encryptedPacket,
+      encryptionAlgorithm: encryptionAlgorithm,
+      ptsAdjustmentTicks: ptsAdjustmentTicks,
+      ptsAdjustmentSeconds: secondsText(ptsAdjustmentTicks),
+      cwIndex: cwIndex,
+      tier: "0x" + h2(tier).padStart(3, "0"),
+      tierNumber: tier,
+      spliceCommandLength: commandLength,
+      spliceCommandType: commandType,
+      spliceCommandTypeHex: "0x" + h2(commandType),
+      spliceCommandName: commandName,
+      descriptorLoopLength: descriptorsLength,
+      crcDeclared: "0x" + h8(declaredCrc),
+      crcComputed: "0x" + h8(computedCrc),
+      crcValid: crcValid,
+      command: command,
+      descriptors: descriptors,
+      warnings: warnings,
+      headline: commandName,
+      sub: commandSummary(command, ptsAdjustmentTicks),
+      note: note
+    };
+  }
+
+  function decode(input){
+    input = input || {};
+    var format = input.format === undefined || input.format === null ? DEFAULTS.format : String(input.format).toLowerCase();
+    if (format !== "hex" && format !== "base64") throw new Error(ERRORS.format);
+    var text = input.input === undefined || input.input === null ? DEFAULTS.input : String(input.input);
+    var compact = text.replace(/\s+/g, "");
+    if (compact === "") throw new Error(ERRORS.empty);
+    var bytes = format === "hex" ? hexBytes(compact) : base64Bytes(compact);
+    return decodeBytes(bytes, format);
+  }
+
+  return {
+    DEFAULTS: DEFAULTS,
+    LIMITS: LIMITS,
+    ERRORS: ERRORS,
+    SAP_TYPES: SAP_TYPES,
+    COMMAND_TYPES: COMMAND_TYPES,
+    DESCRIPTOR_TAGS: DESCRIPTOR_TAGS,
+    DEVICE_RESTRICTIONS: DEVICE_RESTRICTIONS,
+    UPID_TYPES: UPID_TYPES,
+    SEGMENTATION_TYPES: SEGMENTATION_TYPES,
+    SUB_SEGMENT_TYPES: SUB_SEGMENT_TYPES,
+    hexBytes: hexBytes,
+    base64Bytes: base64Bytes,
+    crc32: crc32,
+    secondsText: secondsText,
+    decode: decode
+  };
+})();
+/* scte35-core:end */
+</script>
+<script>
+(function(){
+  "use strict";
+  var C = Scte35Core;
+  var $ = function(id){ return document.getElementById(id); };
+  var els = {
+    form: $("sc-form"), format: $("sc-format"), input: $("sc-input"), err: $("sc-err"),
+    outLabel: $("sc-out-label"), big: $("sc-big"), sub: $("sc-sub"), cards: $("sc-cards"),
+    note: $("sc-note"), refWrap: $("sc-ref-wrap"), ref: $("sc-ref"), run: $("sc-run"), reset: $("sc-reset")
+  };
+
+  function showError(message){ els.err.textContent = message || ""; }
+
+  function addRow(dl, label, value){
+    var dt = document.createElement("dt");
+    dt.textContent = label;
+    var dd = document.createElement("dd");
+    dd.textContent = value;
+    dl.appendChild(dt);
+    dl.appendChild(dd);
+  }
+
+  function card(title, rows){
+    var box = document.createElement("section");
+    box.className = "match-card";
+    var h = document.createElement("h2");
+    h.textContent = title;
+    box.appendChild(h);
+    var dl = document.createElement("dl");
+    dl.className = "rows";
+    for (var i = 0; i < rows.length; i += 1){
+      if (rows[i][1] === null || rows[i][1] === undefined) continue;
+      addRow(dl, rows[i][0], String(rows[i][1]));
+    }
+    box.appendChild(dl);
+    return box;
+  }
+
+  function yesNo(value){ return value ? "yes" : "no"; }
+
+  function timeText(seconds, ticks){ return seconds + " s (" + ticks + " ticks)"; }
+
+  function sectionRows(out){
+    return [
+      ["Length", out.byteLength + " bytes (section_length " + out.sectionLength + ")"],
+      ["SAP type", out.sapType + " - " + out.sapName],
+      ["Protocol version", out.protocolVersion],
+      ["Encrypted", yesNo(out.encryptedPacket)],
+      ["PTS adjustment", out.ptsAdjustmentSeconds + " s (" + out.ptsAdjustmentTicks + " ticks)"],
+      ["CW index", out.cwIndex],
+      ["Tier", out.tier],
+      ["Command", out.spliceCommandName + " (" + out.spliceCommandTypeHex + ")"],
+      ["Command length", out.spliceCommandLength === 4095 ? "0xfff (unspecified)" : out.spliceCommandLength + " bytes"],
+      ["Descriptor loop", out.descriptorLoopLength + " bytes"],
+      ["CRC-32", out.crcValid ? out.crcDeclared + " (valid)" : out.crcDeclared + " (mismatch: computed " + out.crcComputed + ")"],
+      ["Trailing bytes", out.trailingStuffing ? out.trailingStuffing + " bytes of 0xFF ignored" : null]
+    ];
+  }
+
+  function commandRows(out){
+    var cmd = out.command;
+    var rows = [];
+    if (cmd.type === 6){
+      rows.push(["Splice time", cmd.timeSpecified ? timeText(cmd.ptsSeconds, cmd.ptsTicks) : "not specified"]);
+      if (cmd.timeSpecified && out.ptsAdjustmentTicks !== 0) rows.push(["Adjusted time", cmd.adjustedSeconds + " s"]);
+      return rows;
+    }
+    if (cmd.type === 5){
+      rows.push(["Event ID", cmd.eventId]);
+      rows.push(["Cancelled", yesNo(cmd.cancel)]);
+      if (cmd.cancel) return rows;
+      rows.push(["Out of network", yesNo(cmd.outOfNetwork)]);
+      rows.push(["Program splice", yesNo(cmd.programSplice)]);
+      rows.push(["Splice immediate", yesNo(cmd.immediate)]);
+      rows.push(["Event ID compliance", yesNo(cmd.eventIdCompliance)]);
+      if (cmd.programSplice && cmd.timeSpecified) rows.push(["Splice time", timeText(cmd.ptsSeconds, cmd.ptsTicks)]);
+      if (!cmd.programSplice && cmd.timeSpecified && out.ptsAdjustmentTicks !== 0) rows.push(["Adjusted time", cmd.adjustedSeconds + " s"]);
+      if (!cmd.programSplice && cmd.programSplice !== null) rows.push(["Components", String(cmd.components.length)]);
+      for (var i = 0; i < cmd.components.length; i += 1){
+        var comp = cmd.components[i];
+        rows.push(["Component " + (i + 1), "tag " + comp.tag + (comp.timeSpecified ? ", " + comp.ptsSeconds + " s" : ", immediate")]);
+      }
+      if (cmd.durationFlag) rows.push(["Break duration", timeText(cmd.durationSeconds, cmd.durationTicks) + (cmd.breakAutoReturn ? ", auto return" : ", manual return")]);
+      rows.push(["Unique program ID", cmd.uniqueProgramId]);
+      rows.push(["Avail number", cmd.availNum]);
+      rows.push(["Avails expected", cmd.availsExpected]);
+      return rows;
+    }
+    if (cmd.type === 255){
+      rows.push(["Identifier", cmd.identifier + " (" + cmd.identifierText + ")"]);
+      rows.push(["Data", cmd.dataLength ? cmd.dataLength + " bytes: " + cmd.dataHex : "none"]);
+      return rows;
+    }
+    rows.push(["Payload", "none"]);
+    return rows;
+  }
+
+  function descriptorRows(d){
+    var rows = [];
+    if (d.name === "Avail descriptor"){
+      rows.push(["Provider avail ID", d.providerAvailId]);
+    } else if (d.name === "DTMF descriptor"){
+      rows.push(["Preroll", d.preroll + " tenths of a second (" + d.prerollSeconds + " s)"]);
+      rows.push(["DTMF count", d.dtmfCount]);
+      rows.push(["Digits", d.chars || "none"]);
+    } else if (d.name === "Segmentation descriptor"){
+      rows.push(["Event ID", d.eventId]);
+      rows.push(["Cancelled", yesNo(d.cancel)]);
+      if (!d.cancel){
+        rows.push(["Event ID compliance", yesNo(d.eventIdCompliance)]);
+        rows.push(["Program segmentation", yesNo(d.programSegmentation)]);
+        rows.push(["Delivery not restricted", yesNo(d.deliveryNotRestricted)]);
+        if (!d.deliveryNotRestricted){
+          rows.push(["Web delivery allowed", yesNo(d.webDeliveryAllowed)]);
+          rows.push(["No regional blackout", yesNo(d.noRegionalBlackout)]);
+          rows.push(["Archive allowed", yesNo(d.archiveAllowed)]);
+          rows.push(["Device restrictions", d.deviceRestrictions + " - " + d.deviceRestrictionsName]);
+        }
+        for (var i = 0; i < d.components.length; i += 1){
+          rows.push(["Component " + (i + 1), "tag " + d.components[i].tag + ", " + d.components[i].ptsOffsetSeconds + " s offset"]);
+        }
+        if (d.durationFlag) rows.push(["Segmentation duration", timeText(d.durationSeconds, d.durationTicks)]);
+        rows.push(["UPID type", d.upidType + " - " + d.upidTypeName]);
+        rows.push(["UPID", d.upidLength ? d.upidHex + (d.upidText ? " (" + d.upidText + ")" : "") : "none"]);
+        rows.push(["Segmentation type", d.typeId + " (0x" + (d.typeId < 16 ? "0" : "") + d.typeId.toString(16) + ") - " + d.typeName]);
+        rows.push(["Segment number", d.segmentNum]);
+        rows.push(["Segments expected", d.segmentsExpected]);
+        if (d.subSegmentNum !== null){
+          rows.push(["Sub-segment number", d.subSegmentNum]);
+          rows.push(["Sub-segments expected", d.subSegmentsExpected]);
+        }
+      }
+    } else if (d.name === "Time descriptor"){
+      rows.push(["TAI seconds", d.taiSeconds]);
+      rows.push(["TAI nanoseconds", d.taiNanos]);
+      rows.push(["UTC offset", d.utcOffset + " s"]);
+    } else {
+      rows.push(["Tag", d.tagHex]);
+      rows.push(["Identifier", d.identifier]);
+      rows.push(["Body", d.bodyHex || "none"]);
+    }
+    return rows;
+  }
+
+  function renderResult(out){
+    els.outLabel.textContent = "Splice command";
+    els.big.textContent = out.headline;
+    els.sub.textContent = out.sub;
+    els.note.textContent = out.note;
+    els.cards.textContent = "";
+    els.cards.appendChild(card("Section", sectionRows(out)));
+    els.cards.appendChild(card("Command " + out.command.name, commandRows(out)));
+    for (var i = 0; i < out.descriptors.length; i += 1){
+      var d = out.descriptors[i];
+      els.cards.appendChild(card("Descriptor " + (i + 1) + ": " + d.name + " (tag " + d.tagHex + ")", descriptorRows(d)));
+    }
+  }
+
+  function clearResult(){
+    els.big.textContent = "\u2014";
+    els.sub.textContent = "";
+    els.note.textContent = "";
+    els.cards.textContent = "";
+  }
+
+  function run(announce){
+    try {
+      var out = C.decode({ format: els.format.value, input: els.input.value });
+      showError("");
+      renderResult(out);
+    } catch (error){
+      if (!announce) return;
+      showError(error.message);
+      clearResult();
+    }
+  }
+
+  function renderReference(){
+    var commandRowsRef = [];
+    var commandOrder = [0, 4, 5, 6, 7, 255];
+    for (var i = 0; i < commandOrder.length; i += 1){
+      var code = commandOrder[i];
+      commandRowsRef.push(["0x" + (code < 16 ? "0" : "") + code.toString(16), C.COMMAND_TYPES[code]]);
+    }
+    els.ref.appendChild(card("splice_command_type values", commandRowsRef));
+    var tagRows = [];
+    var tagOrder = [0, 1, 2, 3, 4];
+    for (var t = 0; t < tagOrder.length; t += 1){
+      tagRows.push(["0x0" + tagOrder[t].toString(16), C.DESCRIPTOR_TAGS[tagOrder[t]] + " (identifier CUEI)"]);
+    }
+    tagRows.push(["0x05-0xef", "Reserved for future SCTE descriptors"]);
+    tagRows.push(["0xf0-0xff", "Reserved for DVB use"]);
+    els.ref.appendChild(card("Splice descriptor tags", tagRows));
+    var segRows = [];
+    var segCodes = Object.keys(C.SEGMENTATION_TYPES).map(Number).sort(function(a, b){ return a - b; });
+    for (var s = 0; s < segCodes.length; s += 1){
+      segRows.push(["0x" + (segCodes[s] < 16 ? "0" : "") + segCodes[s].toString(16), C.SEGMENTATION_TYPES[segCodes[s]]]);
+    }
+    els.ref.appendChild(card("segmentation_type_id values", segRows));
+    var upidRows = [];
+    var upidCodes = Object.keys(C.UPID_TYPES).map(Number).sort(function(a, b){ return a - b; });
+    for (var u = 0; u < upidCodes.length; u += 1){
+      upidRows.push(["0x" + (upidCodes[u] < 16 ? "0" : "") + upidCodes[u].toString(16), C.UPID_TYPES[upidCodes[u]]]);
+    }
+    els.ref.appendChild(card("segmentation_upid_type values", upidRows));
+  }
+
+  els.input.addEventListener("input", function(){ run(false); });
+  els.format.addEventListener("change", function(){ run(true); });
+  els.form.addEventListener("submit", function(event){
+    event.preventDefault();
+    run(true);
+  });
+  els.reset.addEventListener("click", function(){
+    els.format.value = C.DEFAULTS.format;
+    els.input.value = C.DEFAULTS.input;
+    showError("");
+    run(true);
+    els.input.focus();
+  });
+
+  renderReference();
+  run(true);
+})();
+</script>
+</body>
+</html>

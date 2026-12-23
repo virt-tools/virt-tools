@@ -19,9 +19,9 @@ vm.runInContext(core + '\nmodule.exports = DiscBudgetCore;', sandbox);
 const C = sandbox.module.exports;
 
 const catalog = JSON.parse(fs.readFileSync(path.join(root, 'frontend/assets/tool-catalog.json'), 'utf8'));
-assert.equal(catalog.tools.length, 3164, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2902, 'public tools');
-assert.equal(catalog.tools.filter((tool) => tool.category === 'Video').length, 80, 'Video count');
+assert.equal(catalog.tools.length, 3165, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2903, 'public tools');
+assert.equal(catalog.tools.filter((tool) => tool.category === 'Video').length, 81, 'Video count');
 const matches = catalog.tools.filter((tool) => tool.slug === slug);
 assert.equal(matches.length, 1, 'catalog slug must exist exactly once');
 const entry = matches[0];

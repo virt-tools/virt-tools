@@ -162,7 +162,7 @@ for (const id of ['tl-form', 'tl-err', 'tl-out', 'submit', 'reset']) {
 }
 
 const publicCount = catalog.tools.filter((tool) => tool.listed).length;
-assert.equal(publicCount, 2902, 'public total');
+assert.equal(publicCount, 2903, 'public total');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Audio').length, 83, 'Audio count');
 
 console.log('sound transmission loss: ' + fixture.cases.length + ' catalog cases, the mass-law identities and page contracts passed');
