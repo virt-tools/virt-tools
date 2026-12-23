@@ -301,8 +301,8 @@ for (const [tasks, feeds, message] of refusals) {
 const catalog = JSON.parse(fs.readFileSync(path.join(root, 'frontend/assets/tool-catalog.json'), 'utf8'));
 const pageDirs = fs.readdirSync(path.join(root, 'frontend', 'tools'), { withFileTypes: true })
   .filter((entry) => entry.isDirectory()).length;
-assert.equal(catalog.tools.length, 3166, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed !== false).length, 2904, 'public tools');
+assert.equal(catalog.tools.length, 3167, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed !== false).length, 2905, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.listed !== false).length, pageDirs,
   'one page per listed tool');
 const record = catalog.tools.find((tool) => tool.slug === slug);

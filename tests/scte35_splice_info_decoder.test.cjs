@@ -375,8 +375,8 @@ assert.deepEqual(plain(C.decode({})).headline, 'splice_insert');
 assert.equal(C.decode({}).sub, 'Event 0x4800008f - out of network, splice time 21514.559089 s, break 60.293567 s');
 
 // ---------- Counts the release ships.
-assert.equal(catalog.tools.length, 3166, 'catalog records');
-assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2904, 'public tools');
+assert.equal(catalog.tools.length, 3167, 'catalog records');
+assert.equal(catalog.tools.filter((tool) => tool.listed).length, 2905, 'public tools');
 assert.equal(catalog.tools.filter((tool) => tool.category === 'Video').length, 81, 'Video count');
 
 // ---------- Uniqueness.
